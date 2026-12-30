@@ -101,7 +101,7 @@ internal static class RenderAccess
 {
     internal sealed record Request(CancellationToken Lifetime,EntityRenderStyle Style);
     internal sealed record EmissionRequest(CancellationToken Lifetime,EmissiveStyle Style);
-    internal sealed record ToolPose(Guid Animation,float Travel,CancellationToken Lifetime,long Stamp);
+    internal sealed record ToolPose(Guid Animation,float Travel,CancellationToken Lifetime,long Stamp,float Degrees);
     internal sealed class Target
     {
         internal volatile ImmutableDictionary<string,EmissionRequest> Rendered=ImmutableDictionary<string,EmissionRequest>.Empty;

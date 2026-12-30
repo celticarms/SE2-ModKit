@@ -5,18 +5,25 @@ namespace SE2ML;
 public sealed partial class ModContext
 {
     /// <summary>Submit one client-side translator sample. Refresh every frame. Requests expire after 250 ms.</summary>
-    public bool TrySetToolTravel(long blockId,Guid animation,float travel)
+    public bool TrySetToolTravel(long blockId,Guid animation,float travel) =>
+        TrySetToolPose(blockId,animation,travel,0);
+
+    public bool TrySetToolPose(long blockId,Guid animation,float travel,float degrees)
     {
-        if(animation==Guid.Empty || travel is not (>=0 and <=5) || EmitterTarget(blockId) is not {} target)return false;
+        if(!float.IsFinite(degrees) || animation==Guid.Empty || travel is not (>=0 and <=5) || EmitterTarget(blockId) is not {} target)return false;
         lock(target){
             long now=Environment.TickCount64;
             var token=JobStopping;
             if(token.IsCancellationRequested || target.Tool is {} old && old.Lifetime!=token &&
                 !old.Lifetime.IsCancellationRequested && now-old.Stamp<250)return false;
-            target.Tool=new(animation,travel,token,now);
+            target.Tool=new(animation,travel,token,now,degrees);
             return true;
         }
     }
+
+    public float? GetAppliedToolRotation(long blockId,Guid animation)=>
+        EmitterTarget(blockId)?.AppliedTool is {} applied && applied.Animation==animation &&
+        applied.Lifetime==JobStopping && Environment.TickCount64-applied.Stamp<=250?applied.Degrees:null;
 
     public float? GetAppliedToolTravel(long blockId,Guid animation)=>
         EmitterTarget(blockId)?.AppliedTool is {} applied && applied.Animation==animation &&

@@ -56,13 +56,15 @@ public sealed partial class BlockObserver
                     var lower=load?"ab50f673-55e2-4888-afc5-84e8e8a63e22":route?"51e6d0e7-6f67-4d22-8204-7b45453dbd1b":"b22450b6-ad1d-4902-a768-f54adb49516f";
                     blueprint+=$"51e6d0e7-6f67-4d22-8204-7b45453dbd1b|{x}|{gap}|{z}|0|0|0.5|0|4|1|\n"+
                         $"{lower}|0|{-below}|0|0|0|0.5|0|4|1|\n";
+                    if(args.Contains("-se2building"))
+                        blueprint+=$"b0f3d403-87d4-4202-9c2a-a47539f7fd02|{x}|{gap+10}|{z}|0|0|0.5|0|4|1|\n";
                     LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(load?"gravity generator":route?"cargo":"battery")} 0,{-below},0");
                 }
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
                 var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
-                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*(args.Contains("-se2glow") && rig==null ? 8 : 16),
-                    Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,reader))
+                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*((args.Contains("-se2glow") || args.Contains("-se2signals")) && rig==null ? 8 : 16),
+                    Quaternion.CreateFromForwardUp(forward,up),args.Contains("-se2building")?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,reader))
                     throw new InvalidOperationException("Studio prefab rejected.");
                 var owner=LocalIdentity();
                 if(owner.IsValid())builder.SetOwner(owner);
@@ -70,6 +72,19 @@ public sealed partial class BlockObserver
                 builder.SetDampeners(true);
                 var grid=builder.BuildOne();
                 LoaderRuntime.Log($"Studio placed {prefab} on {grid.DebugName}");
+                if(args.Contains("-se2impact") && rig==null && owner.IsValid()){
+                    var test=new GridBuilder(Session);
+                    using var cargo=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes("51e6d0e7-6f67-4d22-8204-7b45453dbd1b|0|0|0|0|0|0.5|0|4|1|\n")));
+                    var side=Vector3.Normalize(Vector3.Cross(forward,up));
+                    var above=Vector3.Normalize(Vector3.Cross(side,forward));
+                    if(!LegacyBlueprintImporterComponent.ImportGridFromFile(test,aim.origin+aim.direction*16+above*10,
+                        Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,cargo))
+                        throw new InvalidOperationException("Impact rig rejected.");
+                    test.SetOwner(owner);
+                    test.SetName("Studio impact sled");
+                    test.SetDampeners(false);
+                    test.BuildOne();
+                }
                 if(args.Contains("-se2exercise") && rig==null){
                     bool Active()=>!closed && scene.IsCurrentThreadDCS() && !Session.IsUnloading &&
                         ServerRole()==NetworkRole.SinglePlayer;

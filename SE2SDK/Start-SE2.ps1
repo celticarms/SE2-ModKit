@@ -1,5 +1,5 @@
 # Run from an extracted developer kit with the stock game runtime.
-param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$GlowTest)
+param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$ModuleTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest)
 $ErrorActionPreference = 'Stop'
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $exe = Join-Path $game 'SpaceEngineers2.exe'
@@ -42,10 +42,21 @@ if ($ContentProject) {
     $start.ArgumentList.Add("-projectPaths:"+$project.FullName)
     $start.ArgumentList.Add("-globalProjectDirs:$install\GameData;$install\VRage\GameData")
 }
-if(([int][bool]$PoweredRig+[int][bool]$ExerciseBlock+[int][bool]$ConveyorTest+[int][bool]$BatteryLoad+[int][bool]$ToolTest+[int][bool]$TimerTest) -gt 1){throw 'Choose one rig.'}
+if($GlowTest -and ($SignalTest -or $ImpactTest -or $BuildingTest -or $ModuleTest)){throw 'Run the glow test separately from these rigs.'}
+if(([int][bool]$SignalTest+[int][bool]$ModuleTest+[int][bool]$BuildingTest+[int][bool]$ImpactTest+[int][bool]$PoweredRig+[int][bool]$ExerciseBlock+[int][bool]$ConveyorTest+[int][bool]$BatteryLoad+[int][bool]$ToolTest+[int][bool]$TimerTest) -gt 1){throw 'Choose one rig.'}
+if($SignalTest){$StudioWorld=$true;$start.ArgumentList.Add('-se2signals')}
+if($ImpactTest){$StudioWorld=$true;$start.ArgumentList.Add('-se2impact')}
 if($GlowTest){$StudioWorld=$true;$start.ArgumentList.Add('-se2glow')}
-if($BatteryLoad -or $ToolTest -or $TimerTest){
+if($ModuleTest -or $BuildingTest -or $BatteryLoad -or $ToolTest -or $TimerTest){
     $PoweredRig=$true
+    if($ModuleTest){
+        if(!$ContentProject -or !(Get-Content "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json).Capacity){throw 'Choose a generated battery.'}
+        $start.ArgumentList.Add('-se2modules')
+    }
+    if($BuildingTest){
+        if(!$ContentProject -or !(Get-Content "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json).Recipe){throw 'Choose a production block.'}
+        $start.ArgumentList.Add('-se2building')
+    }
     if($BatteryLoad){
         if(!$ContentProject -or !(Get-Content "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json).Capacity){throw 'Select a generated battery.'}
         $start.ArgumentList.Add('-se2load')

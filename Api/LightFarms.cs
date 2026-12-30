@@ -60,7 +60,7 @@ public sealed partial class ModContext
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,cancellationToken);
         linked.Token.ThrowIfCancellationRequested();
         if(Session is not { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer } ||
-            !BlockSystems.CanEdit(this,id) || GetDevice(id)?.Light is not { } light ||
+            (!BlockSystems.CanEdit(this,id) && !OwnsUnrestrictedDeviceGrid(id,viewer)) || GetDevice(id)?.Light is not { } light ||
             !LightAccess.Valid(change,light.Spec) || Volatile.Read(ref LightAccess.Write) is not { } write) return false;
         return await write(id,viewer,change,linked.Token).ConfigureAwait(false);
     }

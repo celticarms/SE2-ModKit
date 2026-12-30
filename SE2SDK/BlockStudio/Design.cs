@@ -18,7 +18,7 @@ internal sealed partial class Studio
         Tab("Stages");
         Choice("BlockType","Block type",["Production","Cargo","Battery","Conveyor","Timer"]);
         Field("CargoKg","Cargo limit (kg)","67200");
-        Choice("Rig","Test setup",["Standalone","Powered","Build and destroy","Conveyor test","Battery load","Timer actions","Grind and weld","Collision and glow"]);
+        Choice("Rig","Test setup",["Standalone","Powered","Build and destroy","Conveyor test","Battery load","Timer actions","Grind and weld","Collision and glow","Module swap","Impact test","Lights and motion","Production building"]);
         Choice("AssemblyAt","Assembly ratio",["0.3","0.1","0.2","0.5333","0.7667"]);
         Field("Critical","Critical bands","3");
         Field("DamageTilt","Damage tilt (°)","4");

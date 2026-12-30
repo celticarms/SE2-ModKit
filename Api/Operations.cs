@@ -56,7 +56,7 @@ public sealed partial class Block
     }
 
     public Task<bool> TrySetLightAsync(LightChange change,CancellationToken token=default) =>
-        CanEditProperties ? context.SetLightAsync(Id,change,token) : Task.FromResult(false);
+        Exists ? context.SetLightAsync(Id,change,token) : Task.FromResult(false);
     public Task<bool> TrySetStockpileAsync(bool enabled,CancellationToken token=default) =>
         CanEditProperties ? context.SetGasTankStockpileAsync(Id,enabled,token) : Task.FromResult(false);
     public Task<bool> TrySetAntennaAsync(string text,bool visible,CancellationToken token=default) =>

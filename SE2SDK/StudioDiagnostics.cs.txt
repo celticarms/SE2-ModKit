@@ -30,6 +30,92 @@ internal static class StudioDiagnostics
             foreach(var ray in await b.ProbeCollisionAsync(ct))
                 api.Log($"Studio collision {ray.Face} distance {ray.Hit?.Distance.ToString("0.000")??"miss"}");
         }
+        if(args.Contains("-se2signals") && grid.Length==1){
+            var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
+            var path=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"ContentIds.json");
+            using var file=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(path,ct));
+            Guid? tool=file.RootElement.TryGetProperty("Animation",out var anim)?anim.GetGuid():null;
+            api.GetEmissiveParts(b.Id);
+            await Task.Delay(1000,ct);
+            const string lamp="EmissiveGreen";
+            var part=api.GetEmissiveParts(b.Id)?.Contains(lamp)==true?lamp:null;
+            if(tool==null && part==null){api.Log("No indicator or moving part");return;}
+            var sequence=new SignalSequence(new(0,new(255,40,0),.08f),
+                new(1,new(30,200,255),.1f,.01f,90),new(2,new(255,40,0),.08f,0,180),
+                new(3,new(30,200,255),.1f,.01f,270),new(4,new(255,40,0),.08f,0,360));
+            for(int n=0;n<2;n++){
+                var play=b.PlaySignalAsync(sequence,part,tool,false,ct);
+                while(!play.IsCompleted){
+                    await Task.Delay(400,ct);
+                    var degrees=tool is Guid t?api.GetAppliedToolRotation(b.Id,t):null;
+                    var color=part==null?null:api.GetAppliedEmission(b.Id,part);
+                    api.Log($"Studio signal rotation {degrees} light {color}");
+                }
+                if(!await play){api.Log("Signal rejected");break;}
+            }
+            await Task.Delay(600,ct);
+            api.Log($"Studio signal released {(tool==null || api.GetAppliedToolRotation(b.Id,tool.Value)==null) && (part==null || api.GetAppliedEmission(b.Id,part)==null)}");
+        }
+        if(args.Contains("-se2building") && grid.Length is 3 or 4){
+            if(api.GetGrid(b.Info.GridId)?.IsStatic!=true)throw new InvalidOperationException("Building is not static");
+            var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
+            var path=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"ContentIds.json");
+            using var file=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(path,ct));
+            Guid Id(string key)=>file.RootElement.GetProperty(key).GetGuid();
+            var machine=new MachineDefinition(Id("Block"),Id("Recipe"),Id("Item"));
+            var info=machine.Resolve(b);
+            var bin=new InventoryKey(grid.Single(x=>x.Id!=b.Id && api.Specializations.GetValueOrDefault(x.Info.DefinitionId) is CargoSpec).Id,0);
+            var output=new InventoryKey(b.Id,info.OutputIndex!.Value);
+            var recipe=api.RecipeCatalog.Recipes[machine.Recipe];
+            var steel=new Guid("292eba9e-e5f8-4951-8038-e476a677b584");
+            if(recipe.Inputs.Length!=1 || recipe.Inputs[0].Item!=steel || recipe.Inputs[0].Amount is <=0 or >100 ||
+                api.GetInventory(bin)?.Items.Length!=0)throw new InvalidOperationException("Expected fresh plate rig");
+            var lamp=grid.SingleOrDefault(x=>api.GetDevice(x.Id)?.Light!=null);
+            if(lamp!=null){
+                api.Log($"Studio lamp access {api.GetBlockOwnership(lamp.Id)}");
+                var flash=new SignalSequence(new(0,new(255,40,0),.1f),new(1,new(0,200,255),.7f),new(2,new(255,40,0),.1f));
+                var light=lamp.PlayLampAsync(flash,false,ct);
+                await Task.Delay(950,ct);
+                api.Log($"Studio building lamp {api.GetDevice(lamp.Id)?.Light} restored {await light}");
+            }
+            var added=await api.AddItemsAsync(bin,steel,recipe.Inputs[0].Amount,ct);
+            api.Log($"Studio static building stock {added}, children {string.Join(",",api.GetBlockSubparts(b.Id).Select(x=>x.Name))}");
+            await Task.Delay(800,ct);
+            var preview=await machine.StartBuildingBatchAsync(b,bin,true,ct);
+            api.Log($"Studio building plan {preview}");
+            if(preview.Status!="Planned")return;
+            var decision=await machine.StartBuildingBatchAsync(b,bin,false,ct);
+            api.Log($"Studio building commit {decision}");
+            if(decision.Status!="Queued")return;
+            var tool=Id("Animation");
+            float peak=0;
+            for(int i=0;i<300;i++){
+                await Task.Delay(100,ct);
+                peak=Math.Max(peak,api.GetAppliedToolTravel(b.Id,tool)??0);
+                if(api.GetInventory(output)?.GetAmount(machine.Item)>0){
+                    var route=await machine.CollectAsync(b,bin,1,false,ct);
+                    api.Log($"Studio building collected {route.Moved}, peak travel {peak} m");
+                    return;
+                }
+            }
+            api.Log($"Studio building pending after 30 seconds, peak travel {peak} m");
+        }
+        if(args.Contains("-se2impact") && grid.Length==1){
+            var sled=api.Blocks().Single(x=>x.Info.GridName=="Studio impact sled");
+            var body=api.GetGrid(sled.Info.GridId)?.Physics;
+            if(body?.Mass is not >0 || body.Speed>.05 || api.GetGrid(b.Info.GridId)?.Physics?.Speed is not <=.05)
+                throw new InvalidOperationException($"Expected stationary bodies, sled {body}");
+            var a=api.GetEntity(b.Id)!.Position!.Value;
+            var p=api.GetEntity(sled.Id)!.Position!.Value;
+            var x=a.X-p.X;var y=a.Y-p.Y;var z=a.Z-p.Z;
+            var d=Math.Sqrt(x*x+y*y+z*z);
+            if(d is <8 or >12)throw new InvalidOperationException("Unexpected sled distance");
+            var k=body.Mass.Value*4/d;
+            bool sent=await api.ApplyGridForceAsync(new(sled.Info.GridId,GridForceKind.WorldImpulse,
+                new(x*k,y*k,z*k),MaxSpeed:5),ct);
+            api.Log($"Studio impact impulse {sent} mass {body.Mass} distance {d}");
+            if(sent)api.Log($"Studio impact {await b.ObserveImpactAsync(sled,TimeSpan.FromSeconds(5),ct)}");
+        }
         if(args.Contains("-se2load")){
             var battery=api.GetDevice(b.Id)?.Battery;
             if(battery==null || grid.Length!=3 || grid.Count(x=>api.GetDevice(x.Id)?.Battery!=null)!=1){
@@ -52,6 +138,26 @@ internal static class StudioDiagnostics
             }
             await Task.Delay(4000,ct);
             api.Log($"Studio timer activations {Volatile.Read(ref actions)} expected 2");
+        }
+        if(args.Contains("-se2modules") && grid.Length==3){
+            var bin=new InventoryKey(grid.Single(x=>x.Id!=b.Id && api.Specializations.GetValueOrDefault(x.Info.DefinitionId) is CargoSpec).Id,0);
+            var initial=api.GetDevice(b.Id)?.Battery?.CapacityMWh;
+            if((await b.InventoriesAsync()).Count()<2 || api.GetInventory(bin)?.Items.Length!=0){
+                api.Log("Module test needs two slots and empty cargo");return;
+            }
+            async Task<bool> Step(int index,ModuleAction op){
+                var spare=op==ModuleAction.Remove?null:api.GetInventory(bin)?.Items.Single();
+                var check=await b.ServiceModuleAsync(index,bin,op,spare,true,ct);
+                var result=check.Status=="Ready"?await b.ServiceModuleAsync(index,bin,op,spare,false,ct):check;
+                await Task.Delay(1200,ct);
+                api.Log($"Studio module {index} {op} {result} capacity {api.GetDevice(b.Id)?.Battery?.CapacityMWh} cargo {api.GetInventory(bin)?.Items.Length}");
+                return result.Status=="Applied";
+            }
+            if(await Step(0,ModuleAction.Remove)){
+                try{await Step(1,ModuleAction.Replace);}
+                finally{if(!ct.IsCancellationRequested && api.GetInventory(bin)?.Items.Length==1)await Step(0,ModuleAction.Install);}
+            }
+            api.Log($"Studio capacity restored {initial==api.GetDevice(b.Id)?.Battery?.CapacityMWh}");
         }
         if(args.Contains("-se2tools") && grid.Length==3){
             var cargo=grid.Single(x=>x.Id!=b.Id && api.Specializations.GetValueOrDefault(x.Info.DefinitionId) is CargoSpec);

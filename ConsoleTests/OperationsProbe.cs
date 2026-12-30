@@ -17,6 +17,17 @@ internal static class OperationsProbe
             throw new Exception("Compound face isolation");
         try{await block.ProbeCompoundAsync([new(default,new(double.NaN,1,1))]);throw new Exception("Invalid collider accepted");}
         catch(ArgumentException){}
+        var program=new SignalSequence(new(0,new(255,0,0),0),new(2,new(0,0,255),1,2,360));
+        var midpoint=program.Sample(1);
+        if(midpoint.Brightness!=.5f || midpoint.Color!=new HudColor(128,0,128) ||
+            midpoint.Degrees!=180 || midpoint.Travel!=1 || program.Sample(4).Degrees!=360)
+            throw new Exception("Light and motion interpolation");
+        try{_ =new SignalSequence(new(0,default,0),new(1,default,1,0,float.NaN));throw new Exception("Nonfinite angle");}
+        catch(ArgumentException){}
+        try{await block.ServiceModuleAsync(0,new(id+1,0),ModuleAction.Replace);throw new Exception("Missing spare");}
+        catch(ArgumentException){}
+        try{await block.ObserveImpactAsync(block,TimeSpan.FromSeconds(3));throw new Exception("Self impact");}
+        catch(ArgumentException){}
         int fired=0;
         try{
             DeviceAccess.Current[id]=device with {Kind=DeviceKind.Timer};

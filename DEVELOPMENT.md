@@ -45,3 +45,15 @@ Survival runs used a separate local harness to spawn completed test grids in fre
 - A new 6 MWh battery in Survival showed six inventories and 6 MWh live capacity. Under a 1.6 MW gravity load, 33 readings over eight seconds measured a drop from 1.7984444 to 1.7948962 MWh. Grinding recovered eight units and welding consumed eight. The 1–8 module layouts were checked for matching definition keys. Only the six-module version was tested live in this pass.
 - In an isolated Studio Empty World, both plates, all four posts and the internal box returned hits at 0.100 m on a 3 × 5.5 × 4 m frame. The test samples a single clear face per box.
 - The initial unregistered material stayed white on screen. With registered runtime PBR materials the same port indicator visibly changed from bright green at 0.1 intensity to unlit grey at zero in two game-window observations. Verification used a close view of the generated body. Distant LODs omit the indicator.
+
+## 0.25.0-alpha
+
+Tests used local single-player worlds and the stock game runtime. The Survival harness placed a fresh, completed battery rig. Studio launched separate Empty Worlds. No multiplayer testing was performed.
+
+| Test | Observed result | Scope |
+| --- | --- | --- |
+| 0.24 Survival baseline | 6 MWh live capacity, 1.6 MW peak, 3.51 kWh delivered in eight seconds. Grind recovered eight units and weld spent eight. | The harness adds placement support to the 0.24 source build. |
+| Battery service | Studio and Survival both reported 6, 5, 5 and 6 MWh across baseline, remove, replace and install. Cargo ended empty. The subsequent Survival grind and weld also passed. | Both serviced cells read 30% charge. Swapping cells with differing charge remains unverified. |
+| Impact | Two runs with a 669.08 kg sled starting 10 m away reached 4 m/s closing speed and 0.525 m/s target speed. The second run sampled 100 times and read final health 2377.94, unchanged. | A low-speed momentum transfer on a compound battery. High-speed destruction remains untested. |
+| Production | A static forge took two steel plates from the rig cargo, queued one four-second recipe and returned one forged beam. Peak sampled tool travel reached 0.798 m for a 0.8 m stroke. | The companion added only test inputs. The forge uses the native production template. |
+| Lighting and motion | The client reported two cycles of interpolated colours and rotation to 360 degrees, then both overrides cleared. A separate native spotlight sample showed RGB 15,191,240 with brightness 465.62 and the restore write succeeded. | The camera showed the indicator. Rotation was confirmed by the client pose writes, with no clear camera view of the tool. The spotlight lacked a block permission component, so the fallback requires a local grid owner with build permission. |

@@ -1,4 +1,4 @@
-# SE2ML 0.24 scripting guide
+# SE2ML 0.25 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1437,3 +1437,41 @@ foreach (var probe in await target.ProbeCompoundAsync(boxes, ct))
 Supply all boxes so the probe can avoid adjacent geometry. It tries faces on the shortest axis first. Hit requires a physics return within 1 cm of the expected 10 cm. Offset reports another distance, Miss reports no target hit and Occluded means no clear face centre. This tests one location per box and infers the box from the layout. It does not identify a physics shape by ID.
 
 For a visible signal on a generated body, run Collision and glow. Watch a nearby port at full model detail. The companion requests a green strip for one minute with a five-second cycle. Intensity scales the material's original emissivity, so bright materials can saturate well below 1. Clear the override with `api.TrySetEmissive(target.Id, part, null)` after disposing playback. The renderer owns the runtime materials and the API releases its references on replacement or cleanup.
+
+## 0.25 module service, impacts and production buildings
+
+Use a live local battery, an editable cargo inventory on its grid and a fresh inventory snapshot. The slot index starts at zero. The spare is the actual inventory stack, including its stored charge. Choose the power module explicitly in a mixed inventory.
+
+```csharp
+var bin = new InventoryKey(cargo.Id, 0);
+var spare = api.GetInventory(bin)!.Items.Single();
+var plan = await battery.ServiceModuleAsync(1, bin, ModuleAction.Replace, spare, token: ct);
+if (plan.Status == "Ready")
+{
+    var result = await battery.ServiceModuleAsync(1, bin, ModuleAction.Replace, spare, false, ct);
+    api.Log($"{result.Status} old {result.RemovedFill} new {result.InstalledFill}");
+}
+```
+
+Remove needs no spare. Install needs an empty slot. Replace requires room to hold the outgoing module before installing the selected one. A failed installation attempts to return the old module. Refresh both inventories after errors. Preview checks current access, space and item compatibility. It cannot reserve a stack. Service uses the native inventory transfer on a locally owned grid and does not require a conveyor path.
+
+`await target.ObserveImpactAsync(sled, TimeSpan.FromSeconds(5), ct)` observes two grids. Only the Studio rig supplies an impulse. The report measures peak closing speed, target speed, closest sampled block centres and target health. These samples cannot identify a particular contact or estimate damage from speed alone.
+
+For a generated stationary production machine, call `await definition.StartBuildingBatchAsync(block, bin, true, ct)` to check one batch. Pass false to supply missing inputs over conveyors and queue it. Check for Queued, wait for the product, then use `definition.CollectAsync`. The API never supplies free inputs. A concurrent queue change can leave transferred ingredients in the input.
+
+### Programmable lights and tool motion
+
+```csharp
+var cycle = new SignalSequence(
+    new SignalKey(0, new HudColor(255, 40, 0), .08f),
+    new SignalKey(1, new HudColor(30, 200, 255), .1f, .3f, 180),
+    new SignalKey(2, new HudColor(255, 40, 0), .08f, 0, 360));
+await machine.PlaySignalAsync(cycle, "EmissiveGreen", animationGuid, token: ct);
+await spotlight.PlayLampAsync(cycle, token: ct);
+```
+
+Keys interpolate time in seconds, colour, normalized brightness, travel in metres and rotation in degrees around the tool axis. Read animationGuid from the generated ContentIds.json. Stay within the translator's configured travel. Omit the GUID for an indicator alone or pass null for the part to target just the tool. Use loop with a cancellation token to repeat. Avoid multiple writers on a single channel.
+
+PlaySignalAsync submits visual requests locally. Check GetAppliedToolRotation, GetAppliedToolTravel and GetAppliedEmission for recently applied samples. A successful submission does not guarantee that a compatible mesh is visible. Translation resumes the native animation when samples stop. Rotation returns to its original orientation. The program cannot turn collision geometry or create physical hinges.
+
+PlayLampAsync updates an authorized lamp's actual colour and brightness at up to 10 Hz. Brightness scales to the lamp definition's maximum. The method attempts to restore the original settings while the world remains available. Avoid saving mid-cycle. Both controls are intended for local single-player use.

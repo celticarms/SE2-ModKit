@@ -35,6 +35,34 @@ public sealed record MachineDefinition(Guid Block, Guid Recipe, Guid Item)
         return results;
     }
 
+    /// <summary>Plan or supply and enqueue one batch on a stationary production grid.
+    /// Stock already transferred stays in the input if the machine becomes busy.</summary>
+    public async Task<ProductionDecision> StartBuildingBatchAsync(Block block,InventoryKey source,
+        bool preview=true,CancellationToken token=default)
+    {
+        var api=block.Context;
+        var machine=Resolve(block);
+        if(api.GetGrid(block.Info.GridId)?.IsStatic!=true || source.BlockId==block.Id ||
+            api.GetBlock(source.BlockId)?.GridId!=block.Info.GridId)
+            throw new ArgumentException("Use external cargo on the same static grid.");
+        var output=api.GetInventory(new(block.Id,machine.OutputIndex!.Value))??
+            throw new InvalidOperationException("Missing output.");
+        decimal target=output.GetAmount(Item)+1;
+        var plan=await ProduceAsync(block,target,true,token).ConfigureAwait(false);
+        if(plan.Status!="Planned")return plan;
+        var input=api.GetInventory(new(block.Id,machine.InputIndex!.Value));
+        var cargo=api.GetInventory(source);
+        if(input==null || cargo==null || api.RecipeCatalog.Recipes[Recipe].Inputs.GroupBy(i=>i.Item)
+            .Any(g=>input.GetAmount(g.Key)+cargo.GetAmount(g.Key)<g.Sum(i=>i.Amount)))
+            return plan with {Status="MissingInputs",Batches=0};
+        var routes=await SupplyAsync(block,source,preview,token).ConfigureAwait(false);
+        if(routes.Any(r=>r.Steps.Sum(s=>preview?s.MassLimitedAmount:s.Moved)<r.Requested))
+            return plan with {Status="MissingInputs",Batches=0};
+        if(preview)return plan;
+        if(api.GetGrid(block.Info.GridId)?.IsStatic!=true)return plan with {Status="GridChanged",Batches=0};
+        return await ProduceAsync(block,target,false,token).ConfigureAwait(false);
+    }
+
     /// <summary>Send this recipe's product from the machine's native output port.</summary>
     public Task<RouteResult> CollectAsync(Block block,InventoryKey destination,decimal amount,
         bool preview=true,CancellationToken token=default)

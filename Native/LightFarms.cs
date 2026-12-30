@@ -91,7 +91,7 @@ public sealed partial class BlockObserver
         token.ThrowIfCancellationRequested();
         if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
-            session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) ||
+            session.LocalPlayerId!=viewer || (!MayUseUnrestricted(id,viewer) && !OwnsUnrestrictedDeviceGrid(id,viewer,true)) ||
             !powered.TryGetValue(id,out var block) || block.IsDestroyed ||
             Lamp(block) is not { } lamp || DescribeLamp(lamp.Definition,block.Definition.BlockKind?.Name.TextId.String) is not { } spec ||
             !LightAccess.Valid(change,spec)) return false;

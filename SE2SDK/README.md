@@ -1,4 +1,4 @@
-# SE2SDK 0.24.0-alpha
+# SE2SDK 0.25.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -7,7 +7,7 @@ Create a native C# mod for Space Engineers 2 on Windows. This independent previe
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.24.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.25.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
@@ -218,15 +218,27 @@ Use this minimal junction.json for two opposing ports.
 
 **Runtime animation.** Regenerate the production companion to include the animation GUID. During production it submits timeline travel to the matching local client translator. Model-only installs keep the native constant-speed fallback. A model needs an exposed emissive material to show brightness changes.
 
-### Block Studio 0.24 diagnostics
+### Block Studio 0.25 diagnostics
 
 Select a rig and use **Test in SE2**. For the command line use New-SE2Content.ps1 with `-CustomBody -TestInGame` and one flag below. Read Playtest/SE2ML.log. The companion runs in a new local Empty World. These tests can create autosaves. Use top and bottom mounts for the three-block rigs.
 
 | Setup | Flag | Expected observations |
 | --- | --- | --- |
+| Module swap | `-ModuleTest` | Use a battery of at least 2 MWh. Remove slot 0 into empty cargo, exchange that spare for slot 1 and put the displaced cell into slot 0. Watch the capacity and cargo count. |
+| Impact test | `-ImpactTest` | In a fresh Empty World the test launches a cargo grid from 10 m away at 4 m/s. Allow for movement and possible damage. Review approach speed, target speed and health over five seconds. |
+| Lights and motion | `-SignalTest` | Choose a production body with a port and a moving tool. Two four-second cycles mix orange and blue while rotating the visual tool. Other generated blocks can play the indicator alone. |
+| Production building | `-BuildingTest` | Choose Production with a large top port and both vertical mounts. The rig places a static machine, cargo, a spotlight and a battery. The lamp runs a two-second colour cycle and restores its previous setting. It adds steel plates for one batch to the test cargo and collects the finished unit. The companion waits up to 30 seconds. Use a short recipe. |
 | Battery load | `-BatteryLoad` | Choose Battery. A gravity generator draws power for the measurement. Compare eight seconds of peak flow and net stored energy. Creative can show flow without depletion. Check live capacity separately from the definition. |
 | Timer actions | `-TimerTest` | Choose Timer. Start and stop a three-second countdown, trigger immediately and start again. Expect two activations for this block. |
 | Grind and weld | `-ToolTest` | Preview then grind 20% into the cargo container and weld from the same stock. Inspect both statuses. If the weld fails the block can remain incomplete. |
 | Collision and glow | `-GlowTest` | Inspect each compound box and six face-centre rays on a standalone block, then watch the EmissiveGreen strip pulse for one minute. Regenerate older bodies with ports for the new emissive material. |
 
 Open faces can legitimately miss. Compare hits with the collider layout. The glow log measures renderer submissions. Check visibility in the game under the intended lighting.
+
+Build a static test forge with the generated shell and default ports. Change the name for each fresh export. The test flag applies to the launched rig. Placing the same machine in a normal world does not force the entire grid to become a station.
+
+```powershell
+./New-SE2Content.ps1 -Name ForgeDemo -BlockName 'Station Forge' -ItemName 'Forged Beam' -Seconds 4 -GameDir $game -Sdk $sdk -CustomBody -Timeline '0,0,0;1,0.8,0.1;2,0,0' -BuildingTest -TestInGame
+```
+
+The scripting guide covers ServiceModuleAsync, ObserveImpactAsync, StartBuildingBatchAsync, PlaySignalAsync and PlayLampAsync. The test companion source is in StudioDiagnostics.cs.txt.

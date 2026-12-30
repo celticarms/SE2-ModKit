@@ -20,7 +20,8 @@ public sealed partial class ModContext
         JobStopping.IsCancellationRequested ? [] : Volatile.Read(ref ActionAccess.Groups).GetValueOrDefault(gridId,[]);
 
     private bool OwnsTimerGrid(long id,long viewer) =>
-        GetDevice(id)?.Kind==DeviceKind.Timer &&
+        GetDevice(id)?.Kind==DeviceKind.Timer && OwnsUnrestrictedDeviceGrid(id,viewer);
+    private bool OwnsUnrestrictedDeviceGrid(long id,long viewer) =>
         GetBlockOwnership(id) is { UnrestrictedUse:null } owner && owner.OwnerId==viewer && owner.ViewerId==viewer &&
         GetGridOwnership(owner.GridId) is { CanBuild:true } grid && grid.OwnerId==viewer && grid.ViewerId==viewer;
 
