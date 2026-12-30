@@ -178,13 +178,19 @@ if(!$BodyFolder){
         $batteryModel=(Read-Base 'Blocks/Batteries/Battery/250/Battery250_BlockModelDefinition.def').'$Value'
         $cells=@($batteryModel.Dummies.Changed.Value|Where-Object Name -Match '^Cell(Slot|Action) [0-3]$')
         if($cells.Count -ne 8){throw 'Expected four battery cell slot and action pairs.'}
-        foreach($cell in $cells){
+        foreach($n in 0..($moduleCount-1)){
+          foreach($kind in 'CellSlot','CellAction'){
+            $template=$cells|Where-Object Name -eq "$kind $($n%4)"
+            $cell=$template|ConvertTo-Json -Depth 32|ConvertFrom-Json -AsHashtable
+            $cell.Name="$kind $n"
+            $cell.Transform.Transform.Position.Y=.125+([Math]::Ceiling($moduleCount/2.0)-1)*.25-[Math]::Floor($n/2.0)*.5
             $pos=$cell.Transform.Transform.Position
             $pos.Z+=1.25-$layout.Depth/2
             $row=1+[Math]::Clamp([int][Math]::Floor(($pos.Y-.125)*5/$layout.Height+2.5),0,4)
             $cell.SupportingFracture=@{Id=('Fracture_{0:00}' -f $row)}
             $newKeys+=New-ContentId $cell.Name
             $newEntries+=[ordered]@{Kind='Insert';Index=$newEntries.Count;Value=$cell}
+          }
         }
     }
     $bodyFields.Dummies=[ordered]@{'$DeltaEncoded'=$true;Keys=$newKeys;Changed=$newEntries;Removed=$removed}

@@ -1,4 +1,4 @@
-# SE2ML 0.23 scripting guide
+# SE2ML 0.24 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1420,3 +1420,20 @@ if (preview.Status == "Ready")
 - GrindAsync and WeldAsync preview by default. Each commit recomputes native component costs. Use an undamaged block without prepaid items and an editable separate inventory on the same locally owned grid in single player. Only supported stackable items qualify. Grinding leaves at least 5%. Check Status and Components after each call. Each step is immediate and independent.
 - ProbeCollisionAsync samples the grid along three axes in both directions. Neighbouring blocks can intercept rays. Isolate the block for model tests.
 - GetAppliedEmission reads the last local renderer override. Pass null to TrySetEmissive to release it. See SE2SDK/StudioDiagnostics.cs.txt for a timed pulse with cleanup.
+
+## 0.24 compound collision and indicators
+
+Pass grid-aligned boxes to `Block.ProbeCompoundAsync` in Layout.json order. Each box has a centre relative to the block centre and full dimensions in metres. For rotated blocks transform the centres and permute the extents into grid axes first. Use a stationary single-block grid.
+
+```csharp
+ColliderBox[] boxes = [
+    new(new(0, -2.53, 0), new(2.88, .32, 3.88)),
+    new(new(-1.28, 0, -1.78), new(.32, 4.74, .32))
+];
+foreach (var probe in await target.ProbeCompoundAsync(boxes, ct))
+    api.Log($"Box {probe.Index} {probe.Face} {probe.Status} {probe.Hit?.Distance}");
+```
+
+Supply all boxes so the probe can avoid adjacent geometry. It tries faces on the shortest axis first. Hit requires a physics return within 1 cm of the expected 10 cm. Offset reports another distance, Miss reports no target hit and Occluded means no clear face centre. This tests one location per box and infers the box from the layout. It does not identify a physics shape by ID.
+
+For a visible signal on a generated body, run Collision and glow. Watch a nearby port at full model detail. The companion requests a green strip for one minute with a five-second cycle. Intensity scales the material's original emissivity, so bright materials can saturate well below 1. Clear the override with `api.TrySetEmissive(target.Id, part, null)` after disposing playback. The renderer owns the runtime materials and the API releases its references on replacement or cleanup.

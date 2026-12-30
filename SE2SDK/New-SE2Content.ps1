@@ -46,6 +46,11 @@ if($Timeline){
     $AnimationSpeed=$speed
 }
 $root=(Resolve-Path "$GameDir/../GameData/Vanilla/Content").Path
+if($BlockType -eq 'Battery'){
+    $unit=(Get-Content "$root/Components/Complex/PowerModule/PowerModule_ResourceContainerItemDefinition.def" -Raw|ConvertFrom-Json).'$Value'.MaxStored
+    if(!$unit -or $BatteryCapacity%$unit -or $BatteryCapacity/$unit -gt 8){throw "Choose 1 to 8 whole power modules in steps of $unit kW·s."}
+    $moduleCount=[int]($BatteryCapacity/$unit)
+}
 $out=Join-Path (Resolve-Path -LiteralPath $Destination).Path $Name
 if(Test-Path -LiteralPath $out){throw "Choose a new folder. Already exists: $out"}
 $folder=New-Item -ItemType Directory -Path "$out/Assets"
@@ -225,8 +230,11 @@ foreach($side in 'Server','Client'){
     if($ids.Effects -and $side -eq 'Client'){$expected++}
     if($BlockType -ne 'Production'){$expected=3;if($side -eq 'Server' -and $BlockType -in 'Cargo','Battery'){$expected++}}
     if($delta.Changed.Count -ne $expected){throw "Unsupported $side composition. Check installed definitions."}
-    Write-Asset $comp $base @{Components=$delta}
-    Write-Asset $side (Read-Base "$($a)_$side.def") @{_entity=@{Definition=$ids[$comp]}}
+    $composition=@{Components=$delta}
+    $entity=@{Definition=New-ContentId $comp}
+    if($side -eq 'Server' -and $BlockType -eq 'Battery' -and $moduleCount -ne 4){Set-BatteryModules $composition $entity}
+    Write-Asset $comp $base $composition
+    Write-Asset $side (Read-Base "$($a)_$side.def") @{_entity=$entity}
 }
 Write-Asset Binding (Read-Base "$a.def") @{ServerComposite=$ids.ServerComposition;ClientPrefab=$ids.Client}
 Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockConfiguration.def') @{

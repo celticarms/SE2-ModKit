@@ -27,3 +27,34 @@ $base=Read-Base "$($a)_$type.def"
 $v=$base.'$Value'
 Write-Asset Block $base @{BlockKind=$ids.Kind;UIData=@{Name=$BlockName;Icon=$v.UIData.Icon};MountPointGeneratorSettings=@{Directions=$layout.Mounts}}
 $map[$v.Guid]=$ids.Block
+
+# Each installed power module contributes its own storage at runtime.
+function Set-BatteryModules($composition,$entity){
+    $components=$composition.Components
+    $objects=(Read-Base "$($a)_Server.def").'$Value'._entity.ObjectBuilders
+    $slot=$objects.Changed|Where-Object Index -eq 10
+    $inventory=(Read-Base "$($a)_ServerComposition.def").'$Value'.Components.Changed|Where-Object Index -eq 10
+    if($objects.Keys.Count -ne 13 -or ($objects.Keys -join ',') -ne ($components.Keys -join ',') -or
+       $slot.Value.Items.Count -ne 1 -or $inventory.Value.Type -notlike '*.InventoryComponent'){throw 'Unsupported battery slot layout.'}
+    $objects.Changed=@()
+    $objects.Removed=@()
+    $tags=[ordered]@{'$DeltaEncoded'=$true;RemovedKeys=@();ModifiedKeys=@()}
+    for($n=4;$n -lt $moduleCount;$n++){
+        $key=New-ContentId "module-$n"
+        $tags.ModifiedKeys+=[ordered]@{'$Key'="CellSlot $n";'$Value'=$key}
+        foreach($list in $components,$objects){
+            $value=if($list -eq $components){$inventory.Value}else{$slot.Value}
+            $list.Changed+=[ordered]@{Kind='Insert';Index=$list.Keys.Count;Value=$value}
+            $list.Keys+=@($key)
+        }
+    }
+    for($n=3;$n -ge $moduleCount;$n--){
+        $tags.RemovedKeys+="CellSlot $n"
+        foreach($list in $components,$objects){
+            $list.Removed+=$list.Keys[-1]
+            $list.Keys=@($list.Keys[0..($list.Keys.Count-2)])
+        }
+    }
+    $composition.TagSlots=$tags
+    $entity.ObjectBuilders=$objects
+}

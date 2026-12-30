@@ -14,6 +14,19 @@ internal static class StudioDiagnostics
             !args.Contains("-startContent:EmptyWorld"))return;
         var grid=api.Blocks().Where(x=>x.Info.GridId==b.Info.GridId).ToArray();
         if(grid.Length==1){
+            var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
+            var file=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"Layout.json");
+            if(System.IO.File.Exists(file)){
+                using var layout=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(file,ct));
+                var root=layout.RootElement;
+                if(root.GetProperty("Collider").GetString()=="Compound"){
+                    var boxes=root.GetProperty("Shapes").EnumerateArray().Select(row=>new ColliderBox(
+                        new(row[0].GetDouble(),row[1].GetDouble(),row[2].GetDouble()),
+                        new(row[3].GetDouble(),row[4].GetDouble(),row[5].GetDouble())));
+                    foreach(var probe in await b.ProbeCompoundAsync(boxes,ct))
+                        api.Log($"Studio collider {probe.Index} {probe.Face} {probe.Status} distance {probe.Hit?.Distance:0.000} expected {probe.ExpectedDistance:0.000}");
+                }
+            }
             foreach(var ray in await b.ProbeCollisionAsync(ct))
                 api.Log($"Studio collision {ray.Face} distance {ray.Hit?.Distance.ToString("0.000")??"miss"}");
         }
@@ -61,11 +74,11 @@ internal static class StudioDiagnostics
             var part=names?.FirstOrDefault(x=>x.Contains("EmissiveGreen",StringComparison.OrdinalIgnoreCase));
             if(part==null)return;
             try{
-                using var playback=api.PlayTimeline(AnimationTimeline.Parse("0,0,0.1;1,0,1;2,0,0.1"),
-                    k=>api.TrySetEmissive(b.Id,part,new(new(35,240,170),k.Light)));
-                for(int i=0;i<8;i++){
-                    await Task.Delay(400,ct);
-                    api.Log($"Studio glow {api.GetAppliedEmission(b.Id,part)?.Intensity}");
+                using var playback=api.PlayTimeline(AnimationTimeline.Parse("0,0,0;2,0,0;2.5,0,1;4.5,0,1;5,0,0"),
+                    k=>api.TrySetEmissive(b.Id,part,new(new(0,255,100),k.Light*.1f)));
+                for(int i=0;i<60;i++){
+                    await Task.Delay(1000,ct);
+                    api.Log($"Studio glow {api.GetAppliedEmission(b.Id,part)}");
                 }
             }finally{api.TrySetEmissive(b.Id,part,null);}
         }

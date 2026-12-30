@@ -70,7 +70,7 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
             for n in [-1,1]:
                 plate('Rim',n*.69,0,.12,1.5,.05,accent)
                 plate('Rim',0,n*.69,1.26,.12,.05,accent)
-            if not broken: plate('Status',0,0,.32,.09,.04,'EmissiveGreen')
+            if not broken: plate('Status',0,.37,.74,.16,.04,'EmissiveGreen')
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.convert(target='MESH')
     objects=sorted(bpy.context.selected_objects,key=lambda obj:(round(obj.location.z,1),obj.location.y,obj.location.x))

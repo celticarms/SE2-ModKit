@@ -35,10 +35,10 @@ internal sealed partial class Studio
         };
         AddColliders();
         Tab("Power");
-        Field("BatteryCapacity","Capacity (kW·s)","14400000");
+        Choice("BatteryCapacity","Capacity (MWh)",["4","1","2","3","5","6","7","8"]);
         Field("ChargeRate","Charge (kW)","9599");
         Field("DischargeRate","Discharge (kW)","9600");
-        page.Controls.Add(new Label{Bounds=new(16,y,410,130),Text="Battery template only. Divide capacity by 3,600,000 for MWh. Defaults match Battery250. Choose a test setup on Stages. Build and destroy runs only in a new, standalone test world."});
+        page.Controls.Add(new Label{Bounds=new(16,y,410,130),Text="Battery template only. Each MWh adds one power module and an interaction point. Default is 4 MWh. Choose a test setup on Stages. Build and destroy runs only in a new, standalone test world."});
         Tab("Timeline");
         Field("Timeline","Keyframes","");
         var scrub=new TrackBar{Bounds=new(16,124,410,46),Maximum=1000,TickFrequency=100};

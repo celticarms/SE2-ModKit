@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.23";
+        Text="SE2SDK  •  Block Studio 0.24";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -230,7 +230,8 @@ internal sealed partial class Studio : Form
                     if(id is "ModelFolder" or "EffectWav" or "UseSound" or "DestroyedSound")continue;
                     throw new ArgumentException("Enter "+id);
                 }
-                start.ArgumentList.Add("-"+id);start.ArgumentList.Add(Value(id));
+                start.ArgumentList.Add("-"+id);
+                start.ArgumentList.Add(id=="BatteryCapacity"?(int.Parse(Value(id))*3600000).ToString(System.Globalization.CultureInfo.InvariantCulture):Value(id));
             }
             status.Text="Building geometry, definitions and caches…";
             using var p=Process.Start(start)!;

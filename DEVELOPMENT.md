@@ -37,3 +37,11 @@ Survival runs used a separate local harness to spawn completed test grids in fre
 | Construction | Both modes recovered eight units into cargo at 80% progress and spent eight to restore 100%. | These are immediate component-funded build steps on an undamaged battery. Hand-tool reach and timing were outside this test. |
 | Compound collision | The isolated 3 × 5.5 × 4 m body with 0.06 m inset returned 0.310 m at top and bottom and four misses through the open sides. | Face centres only. Corner posts and dynamic impacts remain untested. |
 | Emissive | The regenerated body exposed EmissiveGreen and accepted changing client intensity values. | No visual brightness measurement. |
+
+## 0.24.0-alpha
+
+- A fresh Survival run of the 0.23 sources with a separate placement harness reproduced 4 MWh from the 6 MWh definition. The original rig lost cargo access during this baseline. The new run below completed both construction steps.
+- The engine recalculates capacity from installed modules. An intermediate six-slot prototype had only four model anchors and crashed the client in InventorySlotRenderComponent. The fixed generator pairs every module with a slot and action point. The launcher rejected the old capacity mismatch and the incomplete anchor set before starting SE2.
+- A new 6 MWh battery in Survival showed six inventories and 6 MWh live capacity. Under a 1.6 MW gravity load, 33 readings over eight seconds measured a drop from 1.7984444 to 1.7948962 MWh. Grinding recovered eight units and welding consumed eight. The 1–8 module layouts were checked for matching definition keys. Only the six-module version was tested live in this pass.
+- In an isolated Studio Empty World, both plates, all four posts and the internal box returned hits at 0.100 m on a 3 × 5.5 × 4 m frame. The test samples a single clear face per box.
+- The initial unregistered material stayed white on screen. With registered runtime PBR materials the same port indicator visibly changed from bright green at 0.1 intensity to unlit grey at zero in two game-window observations. Verification used a close view of the generated body. Distant LODs omit the indicator.

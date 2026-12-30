@@ -1,4 +1,4 @@
-# SE2SDK 0.23.0-alpha
+# SE2SDK 0.24.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -7,7 +7,7 @@ Create a native C# mod for Space Engineers 2 on Windows. This independent previe
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.23.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.24.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
@@ -168,7 +168,7 @@ For scripts, pass -CustomBody -LayoutFile layout.json and optionally -TrimTextur
 
 ### Block Studio 0.21 workflow
 
-Use Generated on Appearance. On Stages select Production, Cargo or Battery. Give the block a suitable name on Machine. Utility types use the shared generated shell, a native functional composition and a diagnostics tab. Cargo uses CargoKg as its maximum mass. Battery inherits the installed Battery250 capacity and requires its cell slots and action points. Check front clearance against the battery cells when arranging ports. Machine recipe fields only affect Production. Leave moving tool, timeline and audio overrides empty for utilities. A model port alone cannot add routing behavior to a component.
+Use Generated on Appearance. On Stages select Production, Cargo or Battery. Give the block a suitable name on Machine. Utility types use the shared generated shell, a native functional composition and a diagnostics tab. Cargo uses CargoKg as its maximum mass. Select 1–8 MWh on Power. The generator adds one stock power module, slot and action point per MWh. The CLI accepts whole multiples of 3,600,000 kW·s. Regenerate older batteries to update their slots. Existing saves retain their inventories. Check front clearance against the battery cells when arranging ports. Machine recipe fields only affect Production. Leave moving tool, timeline and audio overrides empty for utilities. A model port alone cannot add routing behavior to a component.
 
 On Layout select Compound. The intact shell uses two caps, four posts and a central box by default. For custom boxes enter rows such as `0,1,0,2,0.3,2;0,-1,0,2,0.3,2` on Stages. Each row is centre X/Y/Z followed by full width, height and depth in metres. Inset applies to generated defaults. The dotted outlines are design geometry. The engine owns the final physics shapes. Damaged and fractured models retain five horizontal boxes.
 
@@ -218,7 +218,7 @@ Use this minimal junction.json for two opposing ports.
 
 **Runtime animation.** Regenerate the production companion to include the animation GUID. During production it submits timeline travel to the matching local client translator. Model-only installs keep the native constant-speed fallback. A model needs an exposed emissive material to show brightness changes.
 
-### Block Studio 0.23 diagnostics
+### Block Studio 0.24 diagnostics
 
 Select a rig and use **Test in SE2**. For the command line use New-SE2Content.ps1 with `-CustomBody -TestInGame` and one flag below. Read Playtest/SE2ML.log. The companion runs in a new local Empty World. These tests can create autosaves. Use top and bottom mounts for the three-block rigs.
 
@@ -227,6 +227,6 @@ Select a rig and use **Test in SE2**. For the command line use New-SE2Content.ps
 | Battery load | `-BatteryLoad` | Choose Battery. A gravity generator draws power for the measurement. Compare eight seconds of peak flow and net stored energy. Creative can show flow without depletion. Check live capacity separately from the definition. |
 | Timer actions | `-TimerTest` | Choose Timer. Start and stop a three-second countdown, trigger immediately and start again. Expect two activations for this block. |
 | Grind and weld | `-ToolTest` | Preview then grind 20% into the cargo container and weld from the same stock. Inspect both statuses. If the weld fails the block can remain incomplete. |
-| Collision and glow | `-GlowTest` | Inspect six face-centre physics rays on a standalone block, then pulse EmissiveGreen on the client. Regenerate older bodies with ports for the new emissive material. |
+| Collision and glow | `-GlowTest` | Inspect each compound box and six face-centre rays on a standalone block, then watch the EmissiveGreen strip pulse for one minute. Regenerate older bodies with ports for the new emissive material. |
 
 Open faces can legitimately miss. Compare hits with the collider layout. The glow log measures renderer submissions. Check visibility in the game under the intended lighting.

@@ -1,3 +1,4 @@
+using Keen.VRage.Library.Reflection.DependencyInjections;
 using System.Collections.Immutable;
 using Keen.Game2.Client.WorldObjects.CubeBlocks.Render;
 using Keen.VRage.Core;
@@ -23,6 +24,15 @@ public sealed partial class ClientObserver
         private ImmutableDictionary<string,RenderAccess.EmissionRequest>? last;
         private ResourceHandle<ModelAsset> handle;
         private RenderAccess.Target? destination;
+        private List<IDisposable> leases=[];
+        private sealed record Lamp(ColorSRGB Tint,float Strength):IAssignableToDefinition<PBREmissiveMaterialDefinition>
+        {
+            public void AssignToDefinition(PBREmissiveMaterialDefinition material)
+            {
+                material.EmissiveColor=Tint;
+                material.EmissivityMultiplier=Strength;
+            }
+        }
         private bool installed;
         internal bool Matches(BlockModelRenderer model)=>ReferenceEquals(owner,model);
         internal void Clear()
@@ -31,9 +41,11 @@ public sealed partial class ClientObserver
             if(destination!=null)destination.Rendered=ImmutableDictionary<string,RenderAccess.EmissionRequest>.Empty;
             last=null;
             installed=false;
+            foreach(var lease in leases)lease.Dispose();
+            leases.Clear();
         }
 
-        private static MaterialDefinition? LocalCopy(MaterialDefinition material,EmissiveStyle style)
+        private static MaterialDefinition? LocalCopy(MaterialDefinition material,EmissiveStyle style,List<IDisposable> retain)
         {
             // Copy only render data. A registry clone could inherit the original definition ID.
             if(material.DefaultState==null) return null;
@@ -50,12 +62,10 @@ public sealed partial class ClientObserver
             }
             if(material is PBREmissiveMaterialDefinition pbr)
             {
-                var copy=new PBREmissiveMaterialDefinition();
-                pbr.AssignToDefinition(copy);
-                copy.SetRuntimeState(pbr.DefaultState);
-                var scaled=(color.ToLinear()*style.Intensity).ToSRGB();
-                copy.EmissiveColor=new ColorSRGB(scaled.R,scaled.G,scaled.B,c.A);
-                return copy;
+                var factory=DisposableSingleton<CachedRuntimeMaterialsFactory<PBREmissiveMaterialDefinitionObjectBuilder,PBREmissiveMaterialDefinition,Lamp>>.Instance;
+                var lease=factory.Create(new Lamp(color,pbr.EmissivityMultiplier*style.Intensity),pbr);
+                retain.Add(lease);
+                return lease.Material;
             }
             return null;
         }
@@ -83,21 +93,26 @@ public sealed partial class ClientObserver
             if(requests.IsEmpty) { Clear(); last=requests; return; }
             var accepted=ImmutableDictionary.CreateBuilder<string,RenderAccess.EmissionRequest>();
             var pairs=ImmutableArray.CreateBuilder<MeshPartMaterialPair>();
-            foreach(var (name,request) in requests)
-                if(originals.TryGetValue(name,out var source) && LocalCopy(source.Material,request.Style) is { } local)
-                { pairs.Add(new(source.Name,local)); accepted[name]=request; }
-            if(pairs.Count==0) Clear();
-            else
+            var next=new List<IDisposable>();
+            try
             {
-                var map=new Dictionary<ResourceHandle<ModelAsset>,ImmutableArray<MeshPartMaterialPair>>
-                    { [handle]=pairs.ToImmutable() };
-                owner.SetMaterialReplacements(this,
-                    new DictionaryReader<ResourceHandle<ModelAsset>,ImmutableArray<MeshPartMaterialPair>>(map));
-                destination=target;
-                target.Rendered=accepted.ToImmutable();
-                installed=true;
-            }
-            last=requests;
+                foreach(var (name,request) in requests)
+                    if(originals.TryGetValue(name,out var source) && LocalCopy(source.Material,request.Style,next) is { } local)
+                    { pairs.Add(new(source.Name,local)); accepted[name]=request; }
+                if(pairs.Count==0) Clear();
+                else
+                {
+                    var map=new Dictionary<ResourceHandle<ModelAsset>,ImmutableArray<MeshPartMaterialPair>>
+                        { [handle]=pairs.ToImmutable() };
+                    owner.SetMaterialReplacements(this,
+                        new DictionaryReader<ResourceHandle<ModelAsset>,ImmutableArray<MeshPartMaterialPair>>(map));
+                    destination=target;
+                    target.Rendered=accepted.ToImmutable();
+                    installed=true;
+                    (next,leases)=(leases,next);
+                }
+                last=requests;
+            }finally{foreach(var lease in next)lease.Dispose();}
         }
     }
 

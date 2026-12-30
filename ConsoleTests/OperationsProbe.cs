@@ -10,6 +10,13 @@ internal static class OperationsProbe
             throw new Exception("Route capacity limits.");
         var id=block.Id;
         var device=DeviceAccess.Current[id];
+        ColliderBox plate=new(default,new(3,.32,4));
+        if(Block.Approach([plate],0) is not {axis:1,sign:-1} ||
+           Block.Approach([plate,plate],0)!=null ||
+           Block.Approach([plate,new(new(0,-.32,0),plate.Size)],0) is not {axis:1,sign:1})
+            throw new Exception("Compound face isolation");
+        try{await block.ProbeCompoundAsync([new(default,new(double.NaN,1,1))]);throw new Exception("Invalid collider accepted");}
+        catch(ArgumentException){}
         int fired=0;
         try{
             DeviceAccess.Current[id]=device with {Kind=DeviceKind.Timer};

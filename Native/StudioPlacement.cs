@@ -61,7 +61,7 @@ public sealed partial class BlockObserver
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
                 var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
-                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*16,
+                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*(args.Contains("-se2glow") && rig==null ? 8 : 16),
                     Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,reader))
                     throw new InvalidOperationException("Studio prefab rejected.");
                 var owner=LocalIdentity();

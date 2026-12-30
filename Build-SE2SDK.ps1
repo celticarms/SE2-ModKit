@@ -44,6 +44,10 @@ try {
         try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Overlap accepted'}
         catch{if($_.Exception.Message -notlike 'Overlapping ports*'){throw}}
     }
+    try {
+        & "$out/New-SE2Content.ps1" -Name PartialCell -GameDir $game -Destination $probe -CustomBody -BlockType Battery -BatteryCapacity 5400000
+        throw 'Fractional stock cell accepted'
+    } catch { if($_.Exception.Message -notlike 'Choose 1 to 8 whole power modules*'){throw} }
     Copy-Item "$out/StudioDiagnostics.cs.txt" "$probe/StudioDiagnostics.cs"
     Copy-Item "$out/SE2ML.dll" $probe
     '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><Reference Include="SE2ML" HintPath="SE2ML.dll"/></ItemGroup></Project>' | Set-Content "$probe/KitTest.csproj"

@@ -22,6 +22,21 @@ if ($ContentProject) {
     foreach ($file in "contentcache.vrb","definitionsets.vrb") {
         if (!(Get-Item -LiteralPath (Join-Path $project.DirectoryName "Content/$file")).Length) { throw "Missing content cache." }
     }
+    # Native rendering indexes the dummy array with the replicated inventory slot number.
+    $content="$($project.DirectoryName)/Content"
+    if((Test-Path "$content/Capacity.def") -and (Test-Path "$($project.DirectoryName)/ContentIds.json")){
+        function Read-BatteryAsset($name){(Get-Content -LiteralPath "$content/$name.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'}
+        $keys=(Read-BatteryAsset ServerComposition).Components.Keys
+        $count=$keys.Count-9
+        $names=@((Read-BatteryAsset Body).Dummies.Changed.Value.Name)
+        $unit=(Get-Content -LiteralPath "$game/../GameData/Vanilla/Content/Components/Complex/PowerModule/PowerModule_ResourceContainerItemDefinition.def" -Raw|ConvertFrom-Json).'$Value'.MaxStored
+        if($count -lt 1 -or $count -gt 8 -or $unit*$count -ne (Read-BatteryAsset Capacity).MaxCapacity){
+            throw 'Battery capacity and module count differ. Regenerate the battery with this SDK.'
+        }
+        foreach($i in 0..($count-1)){
+            if("CellSlot $i" -notin $names -or "CellAction $i" -notin $names){throw "Missing battery anchor pair $i. Regenerate before launch."}
+        }
+    }
     $install=Split-Path $game
     $start.ArgumentList.Add("-startupTag:HUB")
     $start.ArgumentList.Add("-projectPaths:"+$project.FullName)
