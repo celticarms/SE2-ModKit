@@ -3,6 +3,11 @@ if(!$Sdk){throw 'Body generation needs -Sdk to resolve material and collision re
 $templates="$Sdk/GameData/Vanilla/Assets/Blocks/Assembler/Assembler/500/Models"
 $base="$templates/Non_Fractured/Base/Assembler_Base"
 $materialData=(Get-Content "$base.model" -Raw|ConvertFrom-Json -AsHashtable).'$Value'.MaterialAssignments
+if(!$BodyFolder){
+    $light=Read-Base 'BlockMaterials/PBRLightBulbColorIndicator.def'
+    if($light.'$Type' -notlike '*PBREmissiveMaterialDefinitionObjectBuilder'){throw 'Missing indicator material.'}
+    ($materialData|Where-Object MaterialName -eq 'EmissiveGreen').MaterialReference=$light.'$Value'.Guid
+}
 $art=New-Item -ItemType Directory "$folder/BodyArt"
 Save-Meta $art.FullName (New-ContentId 'body-art') @()
 if(!$BodyFolder){. "$PSScriptRoot/Layout.ps1"}

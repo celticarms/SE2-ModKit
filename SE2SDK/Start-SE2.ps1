@@ -1,5 +1,5 @@
 # Run from an extracted developer kit with the stock game runtime.
-param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest)
+param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$GlowTest)
 $ErrorActionPreference = 'Stop'
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $exe = Join-Path $game 'SpaceEngineers2.exe'
@@ -26,6 +26,17 @@ if ($ContentProject) {
     $start.ArgumentList.Add("-startupTag:HUB")
     $start.ArgumentList.Add("-projectPaths:"+$project.FullName)
     $start.ArgumentList.Add("-globalProjectDirs:$install\GameData;$install\VRage\GameData")
+}
+if(([int][bool]$PoweredRig+[int][bool]$ExerciseBlock+[int][bool]$ConveyorTest+[int][bool]$BatteryLoad+[int][bool]$ToolTest+[int][bool]$TimerTest) -gt 1){throw 'Choose one rig.'}
+if($GlowTest){$StudioWorld=$true;$start.ArgumentList.Add('-se2glow')}
+if($BatteryLoad -or $ToolTest -or $TimerTest){
+    $PoweredRig=$true
+    if($BatteryLoad){
+        if(!$ContentProject -or !(Get-Content "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json).Capacity){throw 'Select a generated battery.'}
+        $start.ArgumentList.Add('-se2load')
+    }
+    if($ToolTest){$start.ArgumentList.Add('-se2tools')}
+    if($TimerTest){$start.ArgumentList.Add('-se2timer')}
 }
 if($ConveyorTest){
     if($PoweredRig){throw 'Choose one rig.'}

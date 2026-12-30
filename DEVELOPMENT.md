@@ -24,3 +24,16 @@ These observations came from local single-player sessions with the stock game ru
 | Box editing | Studio checks seven default shapes, movement and resize bounds, projection and rendering. | Final contact behavior for each edited box requires an in-game collision test. |
 
 For safe retesting use the [Studio instructions](SE2SDK/README.md#block-studio-022-workflow). The destructive setup targets only the standalone block created for that run. Never use a normal save for a destructive diagnostic.
+
+## 0.23.0-alpha
+
+Survival runs used a separate local harness to spawn completed test grids in fresh Quick Start worlds. The distributed Studio launcher uses Empty World. No multiplayer testing was performed.
+
+| Run | Observed result | Limits |
+| --- | --- | --- |
+| 0.22 Survival | The powered timer rejected delay and action requests on its owner's grid. | No individual permissions component on this timer. |
+| Timer fix | Both Survival and Studio accepted a three-second delay, start, stop, immediate trigger and restart. Two target activations and a stopped final state. | The owner fallback requires local grid ownership and build permission. |
+| Battery load | With a gravity generator and no second battery, Survival reported 1.6 MW peak and a drop from 1.1975778 to 1.1941036 MWh in 33 readings over eight seconds. Creative showed the same flow without discharge. | The live container reported 4 MWh despite the generated 6 MWh definition. Use live readings for planning. The test does not establish the cause or the maximum output. |
+| Construction | Both modes recovered eight units into cargo at 80% progress and spent eight to restore 100%. | These are immediate component-funded build steps on an undamaged battery. Hand-tool reach and timing were outside this test. |
+| Compound collision | The isolated 3 × 5.5 × 4 m body with 0.06 m inset returned 0.310 m at top and bottom and four misses through the open sides. | Face centres only. Corner posts and dynamic impacts remain untested. |
+| Emissive | The regenerated body exposed EmissiveGreen and accepted changing client intensity values. | No visual brightness measurement. |

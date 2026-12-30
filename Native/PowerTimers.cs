@@ -125,10 +125,10 @@ public sealed partial class BlockObserver
         token.ThrowIfCancellationRequested();
         if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
-            session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) ||
-            !permissionBlocks.TryGetValue(id,out var tracked) || !instruments.TryGetValue(id,out var read)) return false;
+            session.LocalPlayerId!=viewer || (!MayUseUnrestricted(id,viewer) && !(edit.Mode==null && OwnsTimerGrid(id,viewer))) ||
+            !powered.TryGetValue(id,out var poweredBlock) || !instruments.TryGetValue(id,out var read)) return false;
 
-        var entity=tracked.Block.Entity;
+        var entity=poweredBlock.Entity;
         // Components can have custom tags. Never choose a write target arbitrarily.
         if(edit.Mode is { } mode)
         {
@@ -149,7 +149,7 @@ public sealed partial class BlockObserver
                 .Take(2).ToArray() is not [var timer]) return false;
             if(edit.Delay is { } delay)
             {
-                if(session.Specializations.GetValueOrDefault(tracked.Block.Definition.Guid) is not TimerSpec spec ||
+                if(session.Specializations.GetValueOrDefault(poweredBlock.Definition.Guid) is not TimerSpec spec ||
                     !PowerTimerAccess.Allowed(spec,delay)) return false;
                 if(timer.Duration!=delay) timer.Duration=delay;
             }

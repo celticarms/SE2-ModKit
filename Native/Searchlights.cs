@@ -22,11 +22,13 @@ public sealed partial class ClientObserver
         private readonly Dictionary<string,(StringId Name,MaterialDefinition Material)> originals=new(StringComparer.Ordinal);
         private ImmutableDictionary<string,RenderAccess.EmissionRequest>? last;
         private ResourceHandle<ModelAsset> handle;
+        private RenderAccess.Target? destination;
         private bool installed;
         internal bool Matches(BlockModelRenderer model)=>ReferenceEquals(owner,model);
         internal void Clear()
         {
             if(installed) owner.SetMaterialReplacements(this,null);
+            if(destination!=null)destination.Rendered=ImmutableDictionary<string,RenderAccess.EmissionRequest>.Empty;
             last=null;
             installed=false;
         }
@@ -79,10 +81,11 @@ public sealed partial class ClientObserver
             var requests=target.CurrentEmission();
             if(ReferenceEquals(last,requests)) return;
             if(requests.IsEmpty) { Clear(); last=requests; return; }
+            var accepted=ImmutableDictionary.CreateBuilder<string,RenderAccess.EmissionRequest>();
             var pairs=ImmutableArray.CreateBuilder<MeshPartMaterialPair>();
             foreach(var (name,request) in requests)
                 if(originals.TryGetValue(name,out var source) && LocalCopy(source.Material,request.Style) is { } local)
-                    pairs.Add(new(source.Name,local));
+                { pairs.Add(new(source.Name,local)); accepted[name]=request; }
             if(pairs.Count==0) Clear();
             else
             {
@@ -90,6 +93,8 @@ public sealed partial class ClientObserver
                     { [handle]=pairs.ToImmutable() };
                 owner.SetMaterialReplacements(this,
                     new DictionaryReader<ResourceHandle<ModelAsset>,ImmutableArray<MeshPartMaterialPair>>(map));
+                destination=target;
+                target.Rendered=accepted.ToImmutable();
                 installed=true;
             }
             last=requests;

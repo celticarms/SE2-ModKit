@@ -10,6 +10,23 @@ internal static class OperationsProbe
             throw new Exception("Route capacity limits.");
         var id=block.Id;
         var device=DeviceAccess.Current[id];
+        int fired=0;
+        try{
+            DeviceAccess.Current[id]=device with {Kind=DeviceKind.Timer};
+            using(var listener=api.OnTimer(id,hit=>{fired++;api.Publish(hit);})){
+                api.Publish(new TimerActivation(id+1,false));
+                api.Publish(new TimerActivation(id,false));
+            }
+            api.Publish(new TimerActivation(id,false));
+            if(fired!=1)throw new Exception("Timer identity, recursion or disposal failure");
+        }finally{DeviceAccess.Current[id]=device;}
+        var startCharge=new BatteryReading(3,6,2);
+        var load=new BatteryLoad(TimeSpan.FromMinutes(30),2,startCharge,startCharge with {CurrentMWh=2},2);
+        if(load.DeliveredMWh!=1 || load.AverageOutputMW!=2)throw new Exception("Battery energy accounting");
+        try{await block.GrindAsync(new(id,0),.2f,false);throw new Exception("Self salvage accepted");}
+        catch(ArgumentException){}
+        try{await block.WeldAsync(new(id+1,0),float.NaN);throw new Exception("Non-finite weld accepted");}
+        catch(ArgumentException){}
         var item=Guid.NewGuid();
         var queue=new QueueSnapshot(id,new(item,1),[]);
         var source=new InventoryKey(id,0);

@@ -59,7 +59,8 @@ public sealed partial class BlockObserver
         token.ThrowIfCancellationRequested();
         if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
-            session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) ||
+            session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) &&
+            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) ||
             !powered.TryGetValue(id,out var power) || power.IsDestroyed) return false;
 
         switch(operation)
@@ -79,7 +80,7 @@ public sealed partial class BlockObserver
             case TerminalOperation.StartTimer:
             case TerminalOperation.StopTimer:
             case TerminalOperation.TriggerTimer:
-                if(!power.Working || power.Entity.TryGet<TimerBlockServerComponent>() is not { } timer) return false;
+                if(!power.Working || power.Entity.Components.OfType<TimerBlockServerComponent>().Take(2).ToArray() is not [var timer]) return false;
                 if(operation==TerminalOperation.StartTimer) timer.Start(true);
                 else if(operation==TerminalOperation.StopTimer) timer.Reset();
                 else timer.Trigger();

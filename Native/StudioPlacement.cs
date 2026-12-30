@@ -51,10 +51,12 @@ public sealed partial class BlockObserver
                         !int.TryParse(fields[2],out int z)||Math.Abs((long)z)>17)
                         throw new ArgumentException("Invalid studio rig coordinates.");
                     bool route=args.Contains("-se2route");
-                    var lower=route?"51e6d0e7-6f67-4d22-8204-7b45453dbd1b":"b22450b6-ad1d-4902-a768-f54adb49516f";
+                    bool load=args.Contains("-se2load");
+                    int below=load?gap+5:gap;
+                    var lower=load?"ab50f673-55e2-4888-afc5-84e8e8a63e22":route?"51e6d0e7-6f67-4d22-8204-7b45453dbd1b":"b22450b6-ad1d-4902-a768-f54adb49516f";
                     blueprint+=$"51e6d0e7-6f67-4d22-8204-7b45453dbd1b|{x}|{gap}|{z}|0|0|0.5|0|4|1|\n"+
-                        $"{lower}|0|{-gap}|0|0|0|0.5|0|4|1|\n";
-                    LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(route?"cargo":"battery")} 0,{-gap},0");
+                        $"{lower}|0|{-below}|0|0|0|0.5|0|4|1|\n";
+                    LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(load?"gravity generator":route?"cargo":"battery")} 0,{-below},0");
                 }
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
@@ -62,6 +64,8 @@ public sealed partial class BlockObserver
                 if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*16,
                     Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,reader))
                     throw new InvalidOperationException("Studio prefab rejected.");
+                var owner=LocalIdentity();
+                if(owner.IsValid())builder.SetOwner(owner);
                 builder.SetName("Block Studio");
                 builder.SetDampeners(true);
                 var grid=builder.BuildOne();

@@ -23,6 +23,22 @@ public sealed partial class ModContext
 {
     /// <summary>Raised on the native activation signal, not when a request is queued.</summary>
     public event Action<TimerActivation>? TimerActivated;
+    /// <summary>Attach an action to one timer for the current world. Dispose to detach early.</summary>
+    public IDisposable OnTimer(long id,Action<TimerActivation> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if(GetDevice(id)?.Kind!=DeviceKind.Timer)throw new ArgumentException("Expected a timer.",nameof(id));
+        var token=JobStopping;
+        token.ThrowIfCancellationRequested();
+        void Run(TimerActivation hit){if(hit.BlockId==id && !token.IsCancellationRequested)action(hit);}
+        TimerActivated+=Run;
+        return new TimerBinding(this,Run,token.Register(()=>TimerActivated-=Run));
+    }
+    private sealed class TimerBinding(ModContext context,Action<TimerActivation> handler,CancellationTokenRegistration registration):IDisposable
+    {
+        public void Dispose(){context.TimerActivated-=handler;registration.Dispose();}
+    }
+
     internal void Publish(TimerActivation activation)
     {
         if(JobStopping.IsCancellationRequested || GetDevice(activation.BlockId)?.Kind!=DeviceKind.Timer) return;
@@ -55,7 +71,8 @@ public sealed partial class ModContext
     {
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,cancel);
         linked.Token.ThrowIfCancellationRequested();
-        if(!BlockSystems.CanEdit(this,id) || Session?.LocalPlayerId is not long viewer ||
+        if(Session?.LocalPlayerId is not long viewer || (!BlockSystems.CanEdit(this,id) &&
+            !(Session is {LocalOnly:true,IsServer:true,IsDedicated:false} && edit.Mode==null && OwnsTimerGrid(id,viewer))) ||
             Volatile.Read(ref PowerTimerAccess.Apply) is not { } apply || GetBlock(id) is not { } block) return false;
         var device=GetDevice(id);
         bool canEdit=edit switch

@@ -15,7 +15,7 @@ param(
     [ValidateRange(1,100000000)][int]$ChargeRate=9599,
     [ValidateRange(1,100000000)][int]$DischargeRate=9600,
     [ValidateRange(1,100000000)][int]$CargoKg=67200,
-    [ValidatePattern('^[0-9.,; +\-]+$')][string]$Timeline,[switch]$ConveyorTest,[switch]$ExerciseBlock,[switch]$PoweredRig,[switch]$TestInGame,[switch]$CustomBody,[string]$LayoutFile,[string]$TrimTexture,[string]$TrimMaterial,
+    [ValidatePattern('^[0-9.,; +\-]+$')][string]$Timeline,[switch]$GlowTest,[switch]$BatteryLoad,[switch]$TimerTest,[switch]$ToolTest,[switch]$ConveyorTest,[switch]$ExerciseBlock,[switch]$PoweredRig,[switch]$TestInGame,[switch]$CustomBody,[string]$LayoutFile,[string]$TrimTexture,[string]$TrimMaterial,
     [string]$BodyFolder,
     [ValidateSet('PaintedMetalYellow','GratingMetallic')][string]$Accent='PaintedMetalYellow',
     [string]$Blender='C:/Program Files/Blender Foundation/Blender 5.1/blender.exe',
@@ -26,8 +26,10 @@ param(
     [string]$Sdk
 )
 $ErrorActionPreference='Stop'
-if(([int][bool]$PoweredRig + [int][bool]$ExerciseBlock + [int][bool]$ConveyorTest) -gt 1){throw 'Select only one test setup.'}
-if(($PoweredRig -or $ConveyorTest) -and (!$CustomBody -or $BodyFolder)){throw 'Rig testing requires a generated body.'}
+if(([int][bool]$PoweredRig + [int][bool]$ExerciseBlock + [int][bool]$ConveyorTest + [int][bool]$BatteryLoad + [int][bool]$TimerTest + [int][bool]$ToolTest) -gt 1){throw 'Select only one test setup.'}
+if($BatteryLoad -and $BlockType -ne 'Battery'){throw 'Battery load requires the Battery template.'}
+if($TimerTest -and $BlockType -ne 'Timer'){throw 'Timer actions require the Timer template.'}
+if(($PoweredRig -or $ConveyorTest -or $BatteryLoad -or $TimerTest -or $ToolTest) -and (!$CustomBody -or $BodyFolder)){throw 'Rig testing requires a generated body.'}
 if(!$BlockName.Trim() -or !$ItemName.Trim()){throw 'Supply both display names.'}
 if($TestInGame -and (!$Sdk -or !(Test-Path "$PSScriptRoot/SE2ML.Native.dll") -or (Get-Process SpaceEngineers2 -ErrorAction SilentlyContinue))){throw "Use the extracted kit, set -Sdk and close SE2 first."}
 if($BlockType -ne 'Production' -and (!$CustomBody -or $BodyFolder -or $ModelFolder -or $EffectWav -or $UseSound -or $DestroyedSound)){throw 'Utility blocks require generated bodies without production tool or sound overrides.'}

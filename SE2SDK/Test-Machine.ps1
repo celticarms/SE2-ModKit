@@ -5,6 +5,7 @@ foreach($file in 'Start-SE2.ps1','SE2ML.dll','SE2ML.Loader.dll','SE2ML.Native.dl
     Copy-Item -LiteralPath "$PSScriptRoot/$file" -Destination $run
 }
 $source=New-Item -ItemType Directory -Path "$run/Source"
+Copy-Item -LiteralPath "$PSScriptRoot/StudioDiagnostics.cs.txt" -Destination "$source/StudioDiagnostics.cs"
 Copy-Item -LiteralPath "$out/$($Name)Machine.cs" -Destination $source
 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable><AssemblyName>StudioTest.mod</AssemblyName></PropertyGroup><ItemGroup><Reference Include="SE2ML" HintPath="../SE2ML.dll" Private="false" /></ItemGroup></Project>'|Set-Content "$source/StudioTest.csproj"
 @"
@@ -12,12 +13,13 @@ using SE2ML;
 using System.Linq;
 public sealed class StudioTest : SE2Mod
 {
+    private static int tested;
     protected override void OnLoad() => $($Name)Machine.Install(Api);
     protected override void OnWorldLoaded(WorldInfo world)
     {
         $($Name)Machine.Effects(Api);
         Api.Log("Block Studio loaded $Name");
-        _=Probe();
+        if(System.Threading.Interlocked.Exchange(ref tested,1)==0)_=Probe();
         async System.Threading.Tasks.Task Probe(){
             var token=Api.JobStopping;
             try{
@@ -31,6 +33,7 @@ public sealed class StudioTest : SE2Mod
                     }
                     if(!found){
                         found=true;
+                        await StudioDiagnostics.Run(Api,b,token);
                         if(Api.Specializations.TryGetValue(b.Info.DefinitionId,out var spec))Api.Log($"Studio spec {spec}");
                         Api.Log($"Studio rig grid {b.Info.GridId} blocks {Api.Blocks().Count(x=>x.Info.GridId==b.Info.GridId)}");
                         foreach(var inv in await b.InventoriesAsync())
@@ -67,5 +70,5 @@ public sealed class StudioTest : SE2Mod
 & dotnet build "$source/StudioTest.csproj" -c Release -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false *> "$run/companion.log"
 if($LASTEXITCODE){throw "Companion build failed. See $run/companion.log"}
 Copy-Item "$source/bin/Release/net9.0/StudioTest.mod.dll" $mods
-Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.22.0';maxApiExclusive='1.0.0';requires=@{}}
-& "$run/Start-SE2.ps1" -GameDir $GameDir -ContentProject $projectPath -StudioWorld -PoweredRig:$PoweredRig -ExerciseBlock:$ExerciseBlock -ConveyorTest:$ConveyorTest
+Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.23.0';maxApiExclusive='1.0.0';requires=@{}}
+& "$run/Start-SE2.ps1" -GameDir $GameDir -ContentProject $projectPath -StudioWorld -PoweredRig:$PoweredRig -ExerciseBlock:$ExerciseBlock -ConveyorTest:$ConveyorTest -BatteryLoad:$BatteryLoad -ToolTest:$ToolTest -TimerTest:$TimerTest -GlowTest:$GlowTest

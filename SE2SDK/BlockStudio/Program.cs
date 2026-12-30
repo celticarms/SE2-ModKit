@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.22";
+        Text="SE2SDK  •  Block Studio 0.23";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -210,6 +210,10 @@ internal sealed partial class Studio : Form
                 start.ArgumentList.Add("-ExerciseBlock");
             }
             if(launch && Value("Rig")=="Conveyor test")start.ArgumentList.Add("-ConveyorTest");
+            if(launch && Value("Rig")=="Battery load")start.ArgumentList.Add("-BatteryLoad");
+            if(launch && Value("Rig")=="Timer actions")start.ArgumentList.Add("-TimerTest");
+            if(launch && Value("Rig")=="Grind and weld")start.ArgumentList.Add("-ToolTest");
+            if(launch && Value("Rig")=="Collision and glow")start.ArgumentList.Add("-GlowTest");
             if(launch && Value("Rig")=="Powered")start.ArgumentList.Add("-PoweredRig");
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)

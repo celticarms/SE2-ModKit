@@ -19,11 +19,17 @@ public sealed partial class ModContext
     public ImmutableArray<TerminalBlockGroup> GetTerminalGroups(long gridId) =>
         JobStopping.IsCancellationRequested ? [] : Volatile.Read(ref ActionAccess.Groups).GetValueOrDefault(gridId,[]);
 
+    private bool OwnsTimerGrid(long id,long viewer) =>
+        GetDevice(id)?.Kind==DeviceKind.Timer &&
+        GetBlockOwnership(id) is { UnrestrictedUse:null } owner && owner.OwnerId==viewer && owner.ViewerId==viewer &&
+        GetGridOwnership(owner.GridId) is { CanBuild:true } grid && grid.OwnerId==viewer && grid.ViewerId==viewer;
+
     public bool CanApplyTerminalOperation(long id,TerminalOperation operation)
     {
         if(JobStopping.IsCancellationRequested ||
             Session is not { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer } ||
-            viewer==0 || GetBlockOwnership(id) is not { UnrestrictedUse:true } owner || owner.ViewerId!=viewer ||
+            viewer==0 || (GetBlockOwnership(id) is not { UnrestrictedUse:true } owner || owner.ViewerId!=viewer) &&
+            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) ||
             GetDevice(id) is not { } device || Volatile.Read(ref ActionAccess.Apply)==null) return false;
         return operation switch
         {

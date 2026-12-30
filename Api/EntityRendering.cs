@@ -21,6 +21,11 @@ public sealed record EmissiveStyle(HudColor Color,float Intensity);
 
 public sealed partial class ModContext
 {
+    /// <summary>Last material override submitted to the local renderer. Null until accepted.</summary>
+    public EmissiveStyle? GetAppliedEmission(long id,string part) =>
+        EmitterTarget(id)?.Rendered.GetValueOrDefault(part) is {} sample &&
+        sample.Lifetime==JobStopping && !sample.Lifetime.IsCancellationRequested?sample.Style:null;
+
     private RenderAccess.Target? EmitterTarget(long id)
     {
         if(id==0 || JobStopping.IsCancellationRequested ||
@@ -99,6 +104,7 @@ internal static class RenderAccess
     internal sealed record ToolPose(Guid Animation,float Travel,CancellationToken Lifetime,long Stamp);
     internal sealed class Target
     {
+        internal volatile ImmutableDictionary<string,EmissionRequest> Rendered=ImmutableDictionary<string,EmissionRequest>.Empty;
         internal volatile ToolPose? Tool;
         internal volatile ToolPose? AppliedTool;
         internal volatile bool FindEmitters;

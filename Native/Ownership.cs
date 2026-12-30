@@ -117,6 +117,18 @@ public sealed partial class BlockObserver
                 block.Entity,block.Grid.Entity,viewer,permissionTypes.UnrestrictedUse)==true;
     }
 
+    // Some timers have no individual permission component. Only the local grid owner can edit these.
+    private bool OwnsTimerGrid(long id,long identity)
+    {
+        if(!powered.TryGetValue(id,out var block) || block.IsDestroyed ||
+           block.Entity.TryGet<BlockPermissionsComponent>()!=null ||
+           !block.Entity.Components.OfType<Keen.Game2.Simulation.WorldObjects.CubeBlocks.Toolbar.TimerBlockServerComponent>().Any())return false;
+        var grid=block.Grid.Entity;
+        var viewer=LocalIdentity();
+        return viewer.IsValid() && (long)viewer==identity && grid.TryGet<OwnershipComponent>()?.Owner==viewer &&
+            Session.SessionComponents.TryGet<PermissionsSessionComponent>()?.CanPlaceBlock(grid,viewer)==true;
+    }
+
     private void SampleOwners()
     {
         long now=Environment.TickCount64;

@@ -14,7 +14,7 @@ try {
     if ($LASTEXITCODE) { throw 'Native build failed' }
     dotnet build DevConsole -c Release
     if ($LASTEXITCODE) { throw 'Console build failed' }
-    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
+    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
     Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
     Copy-Item -LiteralPath DevConsole/bin/Release/net9.0-windows/DevConsole.dll -Destination "$mods/DevConsole.mod.dll"
     & "$out/Start-SE2.ps1" -GameDir $game -Check
@@ -44,6 +44,7 @@ try {
         try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Overlap accepted'}
         catch{if($_.Exception.Message -notlike 'Overlapping ports*'){throw}}
     }
+    Copy-Item "$out/StudioDiagnostics.cs.txt" "$probe/StudioDiagnostics.cs"
     Copy-Item "$out/SE2ML.dll" $probe
     '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><Reference Include="SE2ML" HintPath="SE2ML.dll"/></ItemGroup></Project>' | Set-Content "$probe/KitTest.csproj"
     dotnet build "$probe/KitTest.csproj" -c Release

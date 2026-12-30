@@ -181,6 +181,7 @@ public sealed partial class BlockObserver : SessionComponent
         OpenRadio();
         OpenGasTanks();
         OpenPowerTimers();
+        ConstructionAccess.Change=ChangeConstruction;
         OpenProjects();
         OpenGravity();
         OpenVoxels();
@@ -302,6 +303,7 @@ public sealed partial class BlockObserver : SessionComponent
         warheads.Clear();
         CloseRadio();
         ClosePowerTimers();
+        if(ConstructionAccess.Change?.Target==this)ConstructionAccess.Change=null;
         CloseGasTanks();
         CloseMissiles();
         CloseButtons();

@@ -1,4 +1,4 @@
-# SE2ML 0.22 scripting guide
+# SE2ML 0.23 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1387,3 +1387,36 @@ if (plan.Remaining == 0 && confirmed)
 ```
 
 Supply InventoryKey values on other blocks in priority order. Preview checks live filters, mass and connectivity and consumes the proposed allocation in order without moving stock. Committing rechecks the native route for each destination and can yield a different result. Earlier successful moves survive later rejection, cancellation or exceptions. Re-read inventory before retrying. The game selects the physical path. This API does not force a particular intermediate port.
+
+## 0.23 block diagnostics
+
+The following examples assume a live ModContext named api, Block handles for the named devices and a cancellation token named ct. Run the examples asynchronously. Keep the timer binding alive for the whole observation period.
+
+```csharp
+using var binding = api.OnTimer(timer.Id, hit => api.Log($"Activated {hit.BlockId}"));
+if (await api.SetTimerDelayAsync(timer.Id, TimeSpan.FromSeconds(3), ct))
+    await api.ApplyTerminalOperationAsync(timer.Id, TerminalOperation.StartTimer, ct);
+
+var load = await battery.MeasureLoadAsync(TimeSpan.FromSeconds(8), ct);
+api.Log($"{load.PeakAbsoluteMW} MW peak, {load.DeliveredMWh} MWh net");
+foreach (var probe in await target.ProbeCollisionAsync(ct))
+    api.Log($"{probe.Face} {probe.Hit?.Distance}");
+
+var bin = new InventoryKey(cargo.Id, 0);
+var preview = await target.GrindAsync(bin, .2f, token: ct);
+if (preview.Status == "Ready")
+{
+    var cut = await target.GrindAsync(bin, .2f, preview: false, token: ct);
+    if (cut.Status == "Ground")
+    {
+        var repair = await target.WeldAsync(bin, cut.Before - cut.After, preview: false, token: ct);
+        api.Log(repair.Status);
+    }
+}
+```
+
+- OnTimer filters native activations by block and detaches on disposal or world cancellation. Timer actions require local authority. A timer without individual permissions requires grid ownership and build access.
+- MeasureLoadAsync samples every 250 ms for 1 second to 30 minutes. DeliveredMWh is negative during net charging. AverageOutputMW uses wall time. Capacity changes abort the measurement.
+- GrindAsync and WeldAsync preview by default. Each commit recomputes native component costs. Use an undamaged block without prepaid items and an editable separate inventory on the same locally owned grid in single player. Only supported stackable items qualify. Grinding leaves at least 5%. Check Status and Components after each call. Each step is immediate and independent.
+- ProbeCollisionAsync samples the grid along three axes in both directions. Neighbouring blocks can intercept rays. Isolate the block for model tests.
+- GetAppliedEmission reads the last local renderer override. Pass null to TrySetEmissive to release it. See SE2SDK/StudioDiagnostics.cs.txt for a timed pulse with cleanup.

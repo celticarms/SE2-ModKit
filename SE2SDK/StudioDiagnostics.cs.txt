@@ -1,0 +1,73 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using SE2ML;
+
+internal static class StudioDiagnostics
+{
+    internal static async Task Run(ModContext api,Block b,CancellationToken ct)
+    {
+        var args=Environment.GetCommandLineArgs();
+        if(b.Info.GridName!="Block Studio" || api.Session is not {LocalOnly:true,IsServer:true} ||
+            !args.Contains("-startContent:EmptyWorld"))return;
+        var grid=api.Blocks().Where(x=>x.Info.GridId==b.Info.GridId).ToArray();
+        if(grid.Length==1){
+            foreach(var ray in await b.ProbeCollisionAsync(ct))
+                api.Log($"Studio collision {ray.Face} distance {ray.Hit?.Distance.ToString("0.000")??"miss"}");
+        }
+        if(args.Contains("-se2load")){
+            var battery=api.GetDevice(b.Id)?.Battery;
+            if(battery==null || grid.Length!=3 || grid.Count(x=>api.GetDevice(x.Id)?.Battery!=null)!=1){
+                api.Log("Studio load rig incomplete");return;
+            }
+            var load=await b.MeasureLoadAsync(TimeSpan.FromSeconds(8),ct);
+            if(api.Specializations.GetValueOrDefault(b.Info.DefinitionId) is BatterySpec spec &&
+               Math.Abs(spec.CapacityMWh-load.First.CapacityMWh)>.0001f)
+                api.Log($"Studio capacity mismatch definition {spec.CapacityMWh} MWh live {load.First.CapacityMWh} MWh");
+            api.Log($"Studio load {load.First} to {load.Last}, {load.Samples} readings peak {load.PeakAbsoluteMW} MW delivered {load.DeliveredMWh} MWh average {load.AverageOutputMW} MW");
+        }
+        if(args.Contains("-se2timer") && grid.Length==3){
+            int actions=0;
+            using var binding=api.OnTimer(b.Id,a=>{Interlocked.Increment(ref actions);api.Log($"Studio timer fired {a.BlockId}");});
+            if(!await api.SetTimerDelayAsync(b.Id,TimeSpan.FromSeconds(3),ct)){api.Log("Studio timer delay rejected");return;}
+            foreach(var op in new[]{TerminalOperation.StartTimer,TerminalOperation.StopTimer,TerminalOperation.TriggerTimer,TerminalOperation.StartTimer}){
+                bool sent=await api.ApplyTerminalOperationAsync(b.Id,op,ct);
+                await Task.Delay(650,ct);
+                api.Log($"Studio timer {op} sent {sent} state {api.GetDevice(b.Id)?.Timer?.State}");
+            }
+            await Task.Delay(4000,ct);
+            api.Log($"Studio timer activations {Volatile.Read(ref actions)} expected 2");
+        }
+        if(args.Contains("-se2tools") && grid.Length==3){
+            var cargo=grid.Single(x=>x.Id!=b.Id && api.Specializations.GetValueOrDefault(x.Info.DefinitionId) is CargoSpec);
+            var bin=new InventoryKey(cargo.Id,0);
+            var plan=await b.GrindAsync(bin,.2f,true,ct);
+            api.Log($"Studio grind preview {plan.Status} kinds {plan.Components.Length}");
+            if(plan.Status!="Ready")return;
+            var removed=await b.GrindAsync(bin,.2f,false,ct);
+            api.Log($"Studio grind {removed.Status} {removed.Before} to {removed.After} units {removed.Components.Sum(c=>c.Quantity)}");
+            if(removed.Status!="Ground")return;
+            await Task.Delay(1500,ct);
+            var restored=await b.WeldAsync(bin,removed.Before-removed.After,false,ct);
+            api.Log($"Studio weld {restored.Status} {restored.Before} to {restored.After} units {restored.Components.Sum(c=>c.Quantity)}");
+        }
+        if(args.Contains("-se2glow")){
+            api.GetEmissiveParts(b.Id);
+            await Task.Delay(1000,ct);
+            var names=api.GetEmissiveParts(b.Id);
+            api.Log("Studio emitters "+string.Join(",",names??Array.Empty<string>()));
+            var part=names?.FirstOrDefault(x=>x.Contains("EmissiveGreen",StringComparison.OrdinalIgnoreCase));
+            if(part==null)return;
+            try{
+                using var playback=api.PlayTimeline(AnimationTimeline.Parse("0,0,0.1;1,0,1;2,0,0.1"),
+                    k=>api.TrySetEmissive(b.Id,part,new(new(35,240,170),k.Light)));
+                for(int i=0;i<8;i++){
+                    await Task.Delay(400,ct);
+                    api.Log($"Studio glow {api.GetAppliedEmission(b.Id,part)?.Intensity}");
+                }
+            }finally{api.TrySetEmissive(b.Id,part,null);}
+        }
+    }
+}
