@@ -1,7 +1,23 @@
 namespace SE2ML;
 
+/// <summary>Ideal double acting cylinder model. Units are mm, MPa and litres per minute.</summary>
+public readonly record struct HydraulicCylinder(float BoreMm,float RodMm,float PressureMPa,float FlowLpm)
+{
+    public (float Newtons,float MetresPerSecond) Stroke(bool retract)
+    {
+        if(!(BoreMm is >0 and <=2000 && RodMm>=0 && RodMm<BoreMm &&
+             PressureMPa is >0 and <=100 && FlowLpm is >0 and <=100000))
+            throw new ArgumentOutOfRangeException(nameof(HydraulicCylinder));
+        float area=MathF.PI/4*(BoreMm*BoreMm-(retract?RodMm*RodMm:0));
+        float speed=FlowLpm*1000/(60*area);
+        if(!float.IsFinite(speed) || area*PressureMPa<1)throw new ArgumentOutOfRangeException(nameof(BoreMm));
+        return (area*PressureMPa,retract?-speed:speed);
+    }
+}
+
 internal static class JointAccess
 {
+    internal static Func<long,long,float,CancellationToken,Task<bool>>? Force;
     internal static Func<long,long,float,float,CancellationToken,Task<bool>>? Limits;
     internal static Func<long,long,float,int,CancellationToken,Task<bool>>? Drive;
 }
@@ -17,6 +33,35 @@ public sealed partial class Block
         return Exists && context.Session is {LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer} &&
             Volatile.Read(ref JointAccess.Limits) is {} set &&
             await set(Id,viewer,min,max,linked.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>Set an idle owned cylinder's persistent force ceiling in newtons.</summary>
+    public async Task<bool> SetPistonForceAsync(float newtons,CancellationToken token=default)
+    {
+        if(!float.IsFinite(newtons) || newtons<=0)throw new ArgumentOutOfRangeException(nameof(newtons));
+        using var active=CancellationTokenSource.CreateLinkedTokenSource(world,token);
+        return Exists && context.Session is {LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer} &&
+            context.Specializations.GetValueOrDefault(Info.DefinitionId) is PistonSpec p && newtons<=p.MaxForce &&
+            Volatile.Read(ref JointAccess.Force) is {} set && await set(Id,viewer,newtons,active.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>Start a group on one base grid. Cancel peer leases if a drive refuses or faults.</summary>
+    public async Task<bool> DriveAssemblyAsync(IEnumerable<Block> followers,float velocity,TimeSpan duration,CancellationToken token=default)
+    {
+        var axes=followers.Prepend(this).Take(17).ToArray();
+        var kind=context.GetConnection(Id)?.Kind;
+        if(axes.Length>16 || axes.DistinctBy(x=>x.Id).Count()!=axes.Length ||
+            axes.Any(x=>x.context!=context || !x.Exists || x.Info.GridId!=Info.GridId ||
+                context.GetConnection(x.Id) is not {Attached:true} link || link.Kind!=kind ||
+                velocity!=0 && !x.AllowsSpeed(velocity)))return false;
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(world,token);
+        async Task<bool> Run(Block axis){
+            bool ok=false;
+            try{return ok=await axis.DriveJointAsync(velocity,duration,stop.Token).ConfigureAwait(false);}
+            catch(OperationCanceledException) when(stop.IsCancellationRequested && !token.IsCancellationRequested){return false;}
+            finally{if(!ok)stop.Cancel();}
+        }
+        return (await Task.WhenAll(axes.Select(Run)).ConfigureAwait(false)).All(ok=>ok);
     }
 
     /// <summary>Drive an attached physical joint in m/s or rad/s. A zero speed stops it immediately.</summary>

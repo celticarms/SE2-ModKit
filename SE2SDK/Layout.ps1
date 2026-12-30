@@ -10,6 +10,11 @@ if($LayoutFile){
 }
 $minSize=if($joint){.5}else{2.5}
 if($joint){
+    if($Assembly -eq 'Pair' -and ($layout.Width -gt 6 -or
+       ($assetPrefix -and $BlockType -ne 'Piston' -and
+        ($layout.Width+$layout.Depth+2*[Math]::Abs($HeadShiftZ)+2*[Math]::Abs($HeadShiftX)) -gt 7))){
+        throw 'Reduce the width or swept head envelope for the 7.5 m pair spacing.'
+    }
     $layout.PortList=@()
     $layout.Ports=@{}
     $layout.Extra=@{}
@@ -22,6 +27,11 @@ if($joint){
         if(!$ShaftWidth){$ShaftWidth=[Math]::Min(1.5,$limit*.8)}
         if($ShaftWidth -lt .1 -or $ShaftWidth -gt $limit){throw 'Shaft width must fit within 85% of the base cross section.'}
         if($autoRange){$JointRange=[Math]::Min(15.0,3.0*$layout.Height)}
+        if($PressureMPa){
+            $fast=$JointRange*$annulus*60/($FlowLpm*1000)
+            $slow=$JointRange*$area*60/($FlowLpm*1000)
+            if($fast -lt 4 -or $slow -gt 28){throw 'Adjust flow so both strokes take 4 to 28 seconds for sampling.'}
+        }
         if($JointRange -gt 3.6*$layout.Height){throw 'Each of the four shaft sections needs at least 10% overlap. Shorten the stroke or increase base height.'}
     }
 }

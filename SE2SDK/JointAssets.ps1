@@ -19,6 +19,12 @@ function Set-JointPivot {
         $pivot.Transform.Transform.Orientation=[ordered]@{X=0;Y=0;Z=0;W=1}
         $pivot.Transform.EulerHint=[ordered]@{X=0;Y=0;Z=0}
     }
+    if($assetPrefix){
+        if([Math]::Abs($HeadShiftX) -gt $layout.Width/2 -or [Math]::Abs($HeadShiftZ) -gt $layout.Depth/2 -or
+           ($BlockType -eq 'Hinge' -and $HeadShiftX)){throw 'Keep pivot on the head face. Hinges support Z offset only.'}
+        $p.X-=$HeadShiftX
+        $p.Z-=$HeadShiftZ
+    }
     $ports=@($newEntries|Where-Object {$_.Value.Name -match "Conveyor_"})
     $bodyFields.Dummies=[ordered]@{
         '$DeltaEncoded'=$true;Keys=@(New-ContentId 'pivot')

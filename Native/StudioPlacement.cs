@@ -24,7 +24,7 @@ public sealed partial class BlockObserver
         LoaderRuntime.Log($"Studio world '{worldName}', grids {nextGrid}, role {ServerRole()}");
         if(!args.Contains("-startContent:EmptyWorld") || !Guid.TryParseExact(request[prefix.Length..],"D",out var prefab)
             || nextGrid!=0 || ServerRole()!=NetworkRole.SinglePlayer ||
-            !worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase)){
+            worldName.Length!=0 && !worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase)){
             LoaderRuntime.Log("Studio placement skipped outside the empty test session.");
             return;
         }
@@ -41,6 +41,13 @@ public sealed partial class BlockObserver
                 await scene.MoveToDCS();
                 if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading || nextGrid!=0 ||
                     ServerRole()!=NetworkRole.SinglePlayer)return;
+                // The server can start before the new world's display name has been assigned.
+                if(worldName.Length==0){
+                    worldName=FindWorld?.Invoke(Session)?.DisplayName ?? "";
+                    if(worldName.Length==0)continue;
+                    if(!worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase))return;
+                    LoaderRuntime.Log($"Studio confirmed delayed world name '{worldName}'.");
+                }
                 var builder=new GridBuilder(Session);
                 string blueprint=$"{prefab:D}|0|0|0|0|0|0.5|0|4|1|\n";
                 var jointArg=args.FirstOrDefault(a=>a.StartsWith("-se2joint:",StringComparison.Ordinal));
@@ -48,6 +55,11 @@ public sealed partial class BlockObserver
                     if(!int.TryParse(jointArg[10..],out int offset) || offset is <6 or >25)
                         throw new ArgumentException("Invalid joint rig height.");
                     blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|0|{-offset}|0|0|0|0.5|0|4|1|\n";
+                    if(args.Contains("-se2pair")){
+                        for(int dx=10;dx<=30;dx+=10)
+                            blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|{dx}|{-offset}|0|0|0|0.5|0|4|1|\n";
+                        blueprint+=$"{prefab:D}|30|0|0|0|0|0.5|0|4|1|\n";
+                    }
                 }
                 var rig=args.FirstOrDefault(a=>a.StartsWith("-se2rig:",StringComparison.Ordinal));
                 if(rig!=null){

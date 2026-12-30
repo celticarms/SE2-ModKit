@@ -48,6 +48,16 @@ internal sealed partial class Studio
         Choice("JointPorts","Conveyor",["None","Small","Large"]);
         Choice("Sweep","Joint test",["Short stroke","Full stroke"]);
         page.Controls.Add(new Label{Bounds=new(16,y,408,202),Text="Use metres for piston travel and degrees for rotation. Zero selects automatic limits and shaft width. Four nested shaft sections need travel ≤ 3.6 × body height. A small port needs 0.5 m and a large port needs 1.5 m across both mounting faces. Full stroke drives out and back in an isolated test world."});
+        Tab("Actuator");
+        Field("HeadShiftX","Head X shift (m)","0");
+        Field("HeadShiftZ","Head Z shift (m)","0");
+        Choice("Assembly","Test assembly",["Single","Pair"]);
+        Field("LoadPlates","Payload (plates)","0");
+        Field("PressureMPa","Pressure (MPa)","0");
+        Field("BoreMm","Bore (mm)","100");
+        Field("RodMm","Rod (mm)","40");
+        Field("FlowLpm","Flow (L/min)","300");
+        page.Controls.Add(new Label{Bounds=new(16,y,408,192),Text="Pressure above zero enables the hydraulic piston test. Pair drives two bases together. Payload adds cargo buffers and moves 1–1900 plates during travel. Choose conveyor ports on Motion first. These tests run a full stroke. Hinges allow Z shift only."});
         Tab("Joint");
         Field("HeadName","Head name","Mechanical head");
         Field("HeadWidth","Head width (m)","3");
@@ -64,6 +74,7 @@ internal sealed partial class Studio
             view.Joint=inputs["BlockType"].Text;
             try{
                 view.HeadSize=new(Number("HeadWidth"),Number("HeadHeight"),Number("HeadDepth"));
+                view.HeadShift=new(Number("HeadShiftX"),0,Number("HeadShiftZ"));
                 view.HeadInset=Number("HeadInset");
                 view.HeadCompound=inputs["HeadCollider"].Text=="Compound";
                 view.HeadBoxes=HeadBoxes();
@@ -81,7 +92,7 @@ internal sealed partial class Studio
             }catch(FormatException){caption.Text="Enter head dimensions in metres.";view.HeadSize=default;}
             view.Invalidate();
         }
-        foreach(string id in new[]{"BlockType","JointRange","ShaftWidth","JointPorts","HeadWidth","HeadHeight","HeadDepth","HeadInset","HeadCollider","HeadShapes"})
+        foreach(string id in new[]{"BlockType","JointRange","ShaftWidth","JointPorts","HeadShiftX","HeadShiftZ","HeadWidth","HeadHeight","HeadDepth","HeadInset","HeadCollider","HeadShapes"})
             inputs[id].TextChanged+=(_,_)=>RefreshJoint();
         pose.ValueChanged+=(_,_)=>RefreshJoint();
         RefreshJoint();

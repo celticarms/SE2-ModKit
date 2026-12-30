@@ -1,5 +1,5 @@
 # Run from an extracted developer kit with the stock game runtime.
-param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$ModuleTest,[switch]$MachineryTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest)
+param([Parameter(Mandatory)][string]$GameDir, [switch]$Check,[switch]$Net10, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$ModuleTest,[switch]$MachineryTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest)
 $ErrorActionPreference = 'Stop'
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $exe = Join-Path $game 'SpaceEngineers2.exe'
@@ -13,6 +13,11 @@ $start.UseShellExecute = $false
 $start.WorkingDirectory = $game
 $null = $start.Environment.Remove('DOTNET_STARTUP_HOOKS')
 $null = $start.Environment.Remove('SE2ML_REFINERY_TEST')
+if($Net10){
+    [void][Reflection.Assembly]::LoadFrom((Resolve-Path "$PSScriptRoot/SE2ML.PlayNet10.dll").Path)
+    $runtime=[SE2ML.Hosting.Net10Runtime]::Configure($start,"$env:ProgramFiles/dotnet")
+    Write-Output "Requested .NET $runtime for the game process"
+}
 $start.Environment['SteamAppId'] = '1133870'
 $start.Environment['SteamGameId'] = '1133870'
 $start.ArgumentList.Add('-plugins:' + (Join-Path $PSScriptRoot 'SE2ML.Native.dll'))
@@ -96,6 +101,10 @@ if($StudioWorld){
         if($PoweredRig -or $ExerciseBlock -or $GlowTest -or $ImpactTest -or $SignalTest){throw 'Use Standalone for the joint rig.'}
         $layout=Get-Content "$($project.DirectoryName)/Layout.json" -Raw|ConvertFrom-Json
         if($layout.Mounts -ne 'All' -and 'Down' -notin ($layout.Mounts -split ', ')){throw 'Joint rig needs a bottom mount.'}
+        $motionPath="$($project.DirectoryName)/Motion.json"
+        if((Test-Path $motionPath) -and (Get-Content $motionPath -Raw|ConvertFrom-Json).Assembly -eq 'Pair'){
+            $start.ArgumentList.Add('-se2pair')
+        }
         $start.ArgumentList.Add("-se2joint:$([int](2*$layout.Height+5))")
     }
     $prefab=[guid]$manifest.Server

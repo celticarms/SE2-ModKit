@@ -40,6 +40,17 @@ public sealed partial class BlockObserver
         return true;
     }
 
+    private async Task<bool> SetPistonForce(long id,long player,float force,CancellationToken token)
+    {
+        var scene=Session.Scene;
+        if(!scene.IsCurrentThreadDCS())await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(!float.IsFinite(force) || force<=0 || !JointOwner(id,player,out var e) || drives.ContainsKey(id) ||
+           e.Link is not PistonComponent {Locked:false,Velocity:0} piston)return false;
+        piston.SetForce(force);
+        return piston.Force==force;
+    }
+
     private async Task<bool> SetJointLimits(long id,long player,float min,float max,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

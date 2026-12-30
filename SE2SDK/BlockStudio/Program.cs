@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.28";
+        Text="SE2SDK  •  Block Studio 0.29";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -235,6 +235,13 @@ internal sealed partial class Studio : Form
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
+                if(id is "HeadShiftX" or "HeadShiftZ" or "Assembly" or "LoadPlates" or "PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm"){
+                    if(Value("BlockType") is not ("Hinge" or "Piston" or "Rotor"))continue;
+                    if(Value("BlockType")!="Piston" && id is ("PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm"))continue;
+                    start.ArgumentList.Add("-"+id);
+                    start.ArgumentList.Add(Value(id));
+                    continue;
+                }
                 if(id is "Sweep" or "JointPorts" or "JointRange" or "ShaftWidth"){
                     if(Value("BlockType") is not ("Hinge" or "Piston" or "Rotor"))continue;
                     if(id=="ShaftWidth" && Value("BlockType")!="Piston")continue;
@@ -339,6 +346,9 @@ internal sealed partial class Studio : Form
         inputs["HeadCollider"].Text="Box";
         foreach(string field in new[]{"Width","Depth","Height","HeadWidth","HeadDepth","HeadHeight"})inputs[field].Text="0.5";
         inputs["JointRange"].Text="1.5";inputs["ShaftWidth"].Text="0.3";inputs["JointPorts"].Text="Small";
+        inputs["HeadShiftZ"].Text="0.125";
+        var shift=view.HeadShift;
+        if(shift.Z!=.125f)throw new Exception("Head offset mismatch");
         if(view.Span!=1.5f || view.PortWidth!=.5f || view.ShaftWidth!=.3f)throw new Exception("Compact joint control mismatch");
         view.Phase=1;view.DrawToBitmap(bitmap,view.ClientRectangle);
         inputs["BlockType"].Text="Production";

@@ -1,4 +1,4 @@
-# SE2ML 0.28 scripting guide
+# SE2ML 0.29 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1517,3 +1517,18 @@ bool applied = await axis.SetJointLimitsAsync(0f, MathF.PI / 2, token);
 ```
 
 The example sets a 90 degree upper limit on a compatible rotary joint. For pistons use metres. Bounds must be finite, increasing, inside the definition range and include the current position. Local writes require an attached, idle, unlocked joint and the local owner's build and block permissions. Read back Hinge.Minimum and Hinge.Maximum or Piston.MinLimit and Piston.MaxLimit after the next snapshot. ConveyorConnected is nullable when there is no mechanical conveyor component. Verify actual item routes using inventory snapshots.
+
+## 0.29 actuator control
+
+The example assumes two idle, locally owned pistons on one base grid with attached heads. Use a negative stroke for retraction by passing true to Stroke. Setting force persists until changed. Establish travel bounds before starting.
+
+```csharp
+var ram = new HydraulicCylinder(100, 40, 20, 300);
+var stroke = ram.Stroke(false);
+foreach (var axis in new[] { lead, follower })
+    if (!await axis.SetPistonForceAsync(stroke.Newtons, token)) return;
+bool finished = await lead.DriveAssemblyAsync(
+    new[] { follower }, stroke.MetresPerSecond, TimeSpan.FromSeconds(7.8), token);
+```
+
+DriveAssemblyAsync accepts up to 16 axes including the lead. A refused drive cancels peer leases. Starting several drives does not guarantee mechanical synchronization. Measure travel from device snapshots and check each endpoint. To move cargo, resolve the attached head with GetConnection, confirm ConveyorConnected and use RouteAsync with preview set to false. Verify Moved and both inventory snapshots. See the StudioDiagnostics companion for an example.

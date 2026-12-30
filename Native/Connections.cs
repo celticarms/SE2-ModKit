@@ -146,6 +146,7 @@ public sealed partial class BlockObserver
                 connectionsStarted=true;
                 JointAccess.Drive=DriveJoint;
                 JointAccess.Limits=SetJointLimits;
+                JointAccess.Force=SetPistonForce;
                 Volatile.Write(ref ConnectionAccess.Request,RequestLink);
                 try
                 {
@@ -251,6 +252,7 @@ public sealed partial class BlockObserver
     private void CloseConnections()
     {
         if(JointAccess.Drive?.Target==this)JointAccess.Drive=null;
+        if(JointAccess.Force?.Target==this)JointAccess.Force=null;
         if(JointAccess.Limits?.Target==this)JointAccess.Limits=null;
         StopDrives(true);
         connections.Clear();

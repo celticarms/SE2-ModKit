@@ -14,6 +14,14 @@ param(
     [ValidateRange(0,8)][double]$ShaftWidth=0,
     [ValidateRange(0,360)][double]$JointRange=0,
     [ValidateSet("None","Small","Large")][string]$JointPorts="None",
+    [ValidateRange(-5,5)][double]$HeadShiftX=0,
+    [ValidateRange(-5,5)][double]$HeadShiftZ=0,
+    [ValidateRange(0,1900)][int]$LoadPlates=0,
+    [ValidateSet('Single','Pair')][string]$Assembly='Single',
+    [ValidateRange(0,100)][double]$PressureMPa=0,
+    [ValidateRange(1,1000)][double]$BoreMm=100,
+    [ValidateRange(0,999)][double]$RodMm=40,
+    [ValidateRange(.01,100000)][double]$FlowLpm=300,
     [switch]$FullStroke,
     [ValidateSet('Production','Cargo','Battery','Conveyor','Timer','Hinge','Rotor','Piston')][string]$BlockType='Production',
     [ValidateRange(1,2000000000)][int]$BatteryCapacity=14400000,
@@ -36,6 +44,14 @@ $assetPrefix=''
 if($joint -and !$PSBoundParameters.ContainsKey("ItemName")){$ItemName="$BlockName head"}
 if(!$joint -and ($JointRange -or $ShaftWidth -or $JointPorts -ne 'None' -or $FullStroke)){throw 'Motion options require a joint.'}
 if($BlockType -ne 'Piston' -and $ShaftWidth){throw 'Shaft width applies to pistons.'}
+if(!$joint -and ($HeadShiftX -or $HeadShiftZ -or $LoadPlates -or $Assembly -eq 'Pair')){throw 'Select a mechanical block.'}
+if($LoadPlates -and $JointPorts -eq 'None'){throw 'Payload transfers require conveyor ports.'}
+if($PressureMPa){
+    $area=[Math]::PI/4*$BoreMm*$BoreMm
+    $annulus=$area-[Math]::PI/4*$RodMm*$RodMm
+    if($BlockType -ne 'Piston' -or $annulus*$PressureMPa -lt 1 -or $area*$PressureMPa -gt 1e8 -or $FlowLpm*1000/60 -gt 5*$annulus){throw 'Use a piston, smaller rod, force 1 to 100 million N and stroke speeds up to 5 m/s.'}
+}
+if($LoadPlates -or $PressureMPa -or $Assembly -eq 'Pair'){$FullStroke=$true}
 $autoRange=!$JointRange
 if($joint -and !$JointRange){$JointRange=switch($BlockType){Piston {15} Hinge {180} Rotor {360}}}
 if($joint -and ($JointRange -lt .1 -or ($BlockType -eq 'Hinge' -and $JointRange -gt 180) -or ($BlockType -eq 'Piston' -and $JointRange -gt 15))){throw 'Choose travel from 0.1 to 15 m, hinge up to 180 degrees or rotor up to 360 degrees.'}
@@ -63,9 +79,9 @@ if($TestInGame -and (!$Sdk -or !(Test-Path "$PSScriptRoot/SE2ML.Native.dll") -or
 if($BlockType -ne 'Production' -and (!$CustomBody -or $BodyFolder -or $ModelFolder -or $EffectWav -or $UseSound -or $DestroyedSound)){throw 'Utility blocks require generated bodies without production tool or sound overrides.'}
 if($Timeline){
     if($BlockType -ne 'Production'){throw 'Timelines require production blocks.'}
-    $assembly=Join-Path $PSScriptRoot 'SE2ML.dll'
-    if(!(Test-Path $assembly)){$assembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
-    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
+    $apiAssembly=Join-Path $PSScriptRoot 'SE2ML.dll'
+    if(!(Test-Path $apiAssembly)){$apiAssembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
+    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $apiAssembly).Path)
     $curve=[SE2ML.AnimationTimeline]::Parse($Timeline)
     $peak=($Timeline.Split(';')|ForEach-Object {[double]($_.Split(',')[1])}|Measure-Object -Maximum -Minimum)
     $speed=2*$peak.Maximum/$curve.Duration
@@ -253,7 +269,7 @@ Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockCon
     Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
 } Override
 Save-Json "$out/ContentIds.json" $ids
-if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke}}
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
 $helper=@'
 using System;
 using System.Linq;
@@ -316,6 +332,10 @@ public static class PROJECTMachine
 '@
 }
 if($joint){
+    if($PressureMPa){
+        $argsText=(@($BoreMm,$RodMm,$PressureMPa,$FlowLpm)|ForEach-Object {$_.ToString([cultureinfo]::InvariantCulture)+'f'}) -join ','
+        $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicCylinder Cylinder=new($argsText);`n    public static IDisposable Install")
+    }
     $helper=$helper.Replace('public static IDisposable Install','public static readonly JointDefinition Joint=new(BlockId,new Guid("'+$ids.HeadBlock+'"));'+[Environment]::NewLine+'    public static IDisposable Install')
 }
 if($Timeline){
@@ -323,9 +343,9 @@ if($Timeline){
     if($CustomBody -and !$BodyFolder -and $layout.PortList.Count){$helper=$helper.Replace('string? material=null','string? material="EmissiveGreen"')}
 }
 if($EffectWav){
-    $assembly=Join-Path $PSScriptRoot 'SE2ML.dll'
-    if(!(Test-Path $assembly)){$assembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
-    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
+    $apiAssembly=Join-Path $PSScriptRoot 'SE2ML.dll'
+    if(!(Test-Path $apiAssembly)){$apiAssembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
+    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $apiAssembly).Path)
     $wave=(Get-Item -LiteralPath $EffectWav).FullName
     $null=[SE2ML.WaveEffect]::Load($wave)
     $encoded=[Convert]::ToBase64String([IO.File]::ReadAllBytes($wave))

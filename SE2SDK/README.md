@@ -1,4 +1,4 @@
-# SE2SDK 0.28.0-alpha
+# SE2SDK 0.29.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -7,7 +7,7 @@ Create a native C# mod for Space Engineers 2 on Windows. This independent previe
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.28.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.29.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
@@ -24,6 +24,8 @@ dotnet build .\MyFirstMod -c Release "-p:SE2Kit=$PWD"
 ./Start-SE2.ps1 -GameDir $game -Check
 ./Start-SE2.ps1 -GameDir $game
 ```
+
+To opt into the installed x64 .NET 10 Desktop Runtime, add `-Net10` to Start-SE2.ps1. Check the line beginning with “Starting SpaceEngineers2 on” in SE2ML.log. The switch applies only to the launched process. The template still targets net9.0. For an existing Studio fixture, run its Playtest/Start-SE2.ps1 with -GameDir, -ContentProject, -StudioWorld and -Net10.
 
 The optional SE2Kit property checks the host DLL against your project reference and copies only your mod DLL and manifest. It replaces files with the same ID. To iterate, rebuild with that property and reload the running mod in F8 after the build succeeds. A new mod needs a fresh launch.
 
@@ -217,6 +219,19 @@ Use this minimal junction.json for two opposing ports.
 - Build and destroy is destructive. The editor asks before launch. The CLI equivalent is `-ExerciseBlock` with `-TestInGame`. The native test requires the newly spawned standalone grid in the initial single-player Empty World. It changes build progress to 5%, 30%, 80% and 100%, requests damage and logs the observed state. It skips existing grids and does not simulate component consumption, welding time or grinder recovery. Check Playtest/SE2ML.log for Studio build, Studio damage and Studio removed.
 
 **Runtime animation.** Regenerate the production companion to include the animation GUID. During production it submits timeline travel to the matching local client translator. Model-only installs keep the native constant-speed fallback. A model needs an exposed emissive material to show brightness changes.
+
+### Block Studio 0.29 actuators
+
+Choose a generated piston under Stages and Standalone for the rig. On Motion set a 4 m stroke, 0.75 m shaft and large ports. Use a 1.5 × 2 × 1.5 m base and a 1.5 × 0.5 × 1.5 m head. On Actuator choose Pair, set Z shift to 0.125, payload to 100 plates and pressure to 20 MPa. Leave the 100 mm bore, 40 mm rod and 300 L/min flow defaults. Select Test in SE2. Read the sweep, cargo, grid mass, axis error and endpoint results in Playtest/SE2ML.log.
+
+| Generator option | Effect |
+| --- | --- |
+| HeadShiftX / HeadShiftZ | Shift the head relative to its pivot in local metres. Hinges allow Z only. Keep the pivot inside the face. |
+| Assembly | Pair adds a matching follower 7.5 m away on the same test grid. Both get the same speed command. The heads are independent. |
+| LoadPlates | 1–1900 adds a 67,200 kg cargo buffer to each generated base and head. The test seeds only the lead base and routes plates in both directions during motion. Zero leaves inventories unchanged. |
+| PressureMPa | Positive values enable an ideal double-acting cylinder on a piston. BoreMm, RodMm and FlowLpm set effective area and travel speed. Plan 4–28 s in each direction. Zero selects normal motor control. |
+
+Pair, pressure and payload enable the full stroke test. The generated project saves the parameters in Motion.json. Generated C# exposes Cylinder when pressure is positive. The test applies the profile at runtime. In a gameplay mod, call SetPistonForceAsync before driving each direction. The game uses a mechanical motor with a force ceiling. Fluid storage, leaks and shared pumps are outside this model.
 
 ### Block Studio 0.28 diagnostics
 

@@ -2,7 +2,16 @@
 
 Native C# modding API, SDK and Block Studio for Space Engineers 2. This independent Windows developer preview uses the SE2ML loader. Existing mods can keep their SE2ML namespace and assembly references.
 
-**0.28.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
+## Choose your download
+
+| What you want to do | Download for Windows | Start here |
+| --- | --- | --- |
+| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.29.0-alpha/SE2-Player-0.29.0-alpha.zip) | [Install and run mods](Players/README.md) |
+| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.29.0-alpha/SE2SDK-0.29.0-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
+
+**Single-player developer alpha.** Only use trusted mods. Back up saves first. Each download is self-contained for its role and includes no game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
+
+**0.29.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
 
 ## Start developing
 

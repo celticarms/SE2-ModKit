@@ -12,6 +12,9 @@ try {
     if ($LASTEXITCODE) { throw 'API package failed' }
     dotnet build Native/SE2ML.Native.csproj -c Release "-p:GameDir=$game"
     if ($LASTEXITCODE) { throw 'Native build failed' }
+    dotnet build Launcher -c Release
+    if ($LASTEXITCODE) { throw 'Runtime selector build failed' }
+    Copy-Item Launcher/bin/Release/net9.0-windows/SE2ML.PlayNet10.dll $out
     dotnet build DevConsole -c Release
     if ($LASTEXITCODE) { throw 'Console build failed' }
     Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/JointAssets.ps1,SE2SDK/ShaftAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
@@ -71,7 +74,15 @@ try {
     '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><Reference Include="SE2ML" HintPath="SE2ML.dll"/></ItemGroup></Project>' | Set-Content "$probe/KitTest.csproj"
     dotnet build "$probe/KitTest.csproj" -c Release
     if($LASTEXITCODE){throw 'Generated machine companion failed to compile'}
+    if([SE2ML.ScriptingApi]::Version.ToString() -ne ($version -split '-')[0]){throw 'Runtime API version mismatch'}
+    $cylinder=[SE2ML.HydraulicCylinder]::new(100,40,20,300)
+    $extend=$cylinder.Stroke($false)
+    $retract=$cylinder.Stroke($true)
+    if([Math]::Abs($extend.Item1-157079.63) -gt 1 -or [Math]::Abs($retract.Item1-131946.89) -gt 1 -or
+       [Math]::Abs($extend.Item2-.63662) -gt .001 -or [Math]::Abs($retract.Item2+.75788) -gt .001){throw 'Cylinder conversion mismatch'}
+    & "$PSScriptRoot/Players/Package.ps1" -GameDir $game
     $archive = Join-Path $PSScriptRoot "dist/SE2SDK-$version.zip"
+    foreach($pdb in Get-ChildItem "$out/Studio" -Filter '*.pdb'){Remove-Item -LiteralPath $pdb.FullName}
     Compress-Archive -Path "$out/*" -DestinationPath $archive -Force
     Get-Item -LiteralPath $archive | Select-Object FullName,Length
 }

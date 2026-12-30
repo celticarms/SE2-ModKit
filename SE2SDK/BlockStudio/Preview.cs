@@ -9,7 +9,7 @@ internal sealed partial class Preview : Control
     internal FbxMesh? Mesh,ToolMesh;
     internal bool Convex,Compound,AnchorEdit,Animating;
     internal string Joint="";
-    internal Vector3 HeadSize;
+    internal Vector3 HeadSize,HeadShift;
     internal float HeadInset,Phase,Range,ShaftWidth,PortWidth;
     internal float Span=>float.IsFinite(Range) && Range>0?Math.Min(Range,360):Joint switch{
         "Piston"=>Math.Min(15,SizeM.Y*3),"Hinge"=>180,_=>360
@@ -107,7 +107,7 @@ internal sealed partial class Preview : Control
             if(head){
                 var edge=Joint=="Hinge"?Vector3.UnitX:Vector3.Zero;
                 var pivot=Vector3.UnitY*(SizeM.Y/2+(Joint=="Piston"?Span*Phase:0))-edge*SizeM.X/2;
-                pos=pivot+Rotate(pos+Vector3.UnitY*HeadSize.Y/2+edge*HeadSize.X/2);
+                pos=pivot+Rotate(pos+HeadShift+Vector3.UnitY*HeadSize.Y/2+edge*HeadSize.X/2);
             }
             for(int i=0;i<6;i++){
                 float light=Vector3.Dot(Rotate(Normal(i)),eye);
