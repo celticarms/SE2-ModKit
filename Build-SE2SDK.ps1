@@ -81,6 +81,16 @@ try {
     if([Math]::Abs($extend.Item1-157079.63) -gt 1 -or [Math]::Abs($retract.Item1-131946.89) -gt 1 -or
        [Math]::Abs($extend.Item2-.63662) -gt .001 -or [Math]::Abs($retract.Item2+.75788) -gt .001){throw 'Cylinder conversion mismatch'}
     & "$PSScriptRoot/Players/Package.ps1" -GameDir $game
+    Copy-Item Manager/bin/Release/net9.0-windows/ModManager.* -Exclude *.pdb -Destination $out
+    Copy-Item SE2SDK/Pack-SE2Mod.ps1 $out
+    dotnet build HelloWorld -c Release
+    if($LASTEXITCODE){throw 'Sample build failed'}
+    $sample=New-Item -Type Directory "$probe/Sample"
+    Copy-Item HelloWorld/bin/Release/net9.0/HelloWorld.dll "$sample/HelloWorld.mod.dll"
+    $apiVersion=($version -split '-')[0]
+    @{id='HelloWorld';version=$apiVersion;minApi=$apiVersion;maxApiExclusive='1.0.0';requires=@{}}|ConvertTo-Json|Set-Content "$sample/HelloWorld.mod.json"
+    & "$out/Pack-SE2Mod.ps1" -Dll "$sample/HelloWorld.mod.dll" -Destination $sample
+    Copy-Item "$sample/HelloWorld-$apiVersion.se2mod" dist -Force
     $archive = Join-Path $PSScriptRoot "dist/SE2SDK-$version.zip"
     foreach($pdb in Get-ChildItem "$out/Studio" -Filter '*.pdb'){Remove-Item -LiteralPath $pdb.FullName}
     Compress-Archive -Path "$out/*" -DestinationPath $archive -Force

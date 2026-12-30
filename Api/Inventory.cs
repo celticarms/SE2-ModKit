@@ -29,6 +29,26 @@ public static partial class InventoryAccess
     public static Task<InventoryInfo[]> ReadInventoriesAsync(this ModContext context) =>
         (Volatile.Read(ref Scan) ?? throw new InvalidOperationException("No native session"))();
 
+    /// <summary>Wait for a streamed grid to appear. Cancel with the world or return empty on timeout.</summary>
+    public static async Task<InventoryInfo[]> WaitForInventoriesAsync(this ModContext context,string gridName,
+        TimeSpan timeout,CancellationToken token=default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gridName);
+        if(timeout<=TimeSpan.Zero || timeout>TimeSpan.FromMinutes(5))throw new ArgumentOutOfRangeException(nameof(timeout));
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(context.WorldStopping,context.Stopping,token);
+        using var until=CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+        until.CancelAfter(timeout);
+        try{
+            while(true){
+                until.Token.ThrowIfCancellationRequested();
+                var all=await context.ReadInventoriesAsync().WaitAsync(until.Token).ConfigureAwait(false);
+                var matches=all.Where(x=>x.GridName.Trim().Equals(gridName.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+                if(matches.Length!=0)return matches;
+                await Task.Delay(1500,until.Token).ConfigureAwait(false);
+            }
+        }catch(OperationCanceledException) when(!linked.IsCancellationRequested && until.IsCancellationRequested){return [];}
+    }
+
     // Null means no eligible transfer. The server restores the quantity before returning.
     public static Task<InventoryTrial?> TestTransferAsync(this ModContext context,
         InventoryKey source, InventoryKey destination, Guid definition) =>

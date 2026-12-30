@@ -254,5 +254,6 @@ Check(Manage("enable","Consumer").Contains("Provider"));
 Check(Manage("enable","TooNew").Contains("incompatible"));
 Check(Manage("enable","Provider").EndsWith("enabled."));
 Check(Manage("enable","Consumer").EndsWith("enabled."));
+DistributionTests.Run(modsFolder);
 ModManager.Shutdown();
 Console.WriteLine("Manifest checks passed for ordering, version gates, missing, malformed and cyclic dependencies");

@@ -32,12 +32,14 @@ internal static class Play
             var mods=Directory.CreateDirectory(Path.Combine(home,"Mods"));
             if(File.Exists(Path.Combine(mods.FullName,"sources.json")))
                 throw new IOException("Developer source overrides are not supported. Use a clean Player folder.");
-            var projects=Directory.CreateDirectory(Path.Combine(home,"ContentMods")).GetFiles("*.vrgproj",SearchOption.AllDirectories);
+            bool safe=args.Contains("--safe") || File.Exists(Path.Combine(home,"Session.active"));
+            var projects=safe?new FileInfo[0]:Directory.CreateDirectory(Path.Combine(home,"ContentMods")).GetFiles("*.vrgproj",SearchOption.AllDirectories);
             if (projects.Length>1) throw new IOException("Keep only one built content project in ContentMods.");
             var dir=Path.GetDirectoryName(game);
             var start=new ProcessStartInfo(game) { UseShellExecute=false, WorkingDirectory=dir,
                 Arguments="\"-plugins:"+Path.Combine(home,"SE2ML.Native.dll")+"\"" };
             start.EnvironmentVariables.Remove("DOTNET_STARTUP_HOOKS");
+            start.EnvironmentVariables["SE2ML_SAFE_MODE"]=safe?"1":"0";
             start.EnvironmentVariables.Remove("SE2ML_REFINERY_TEST");
             start.EnvironmentVariables["SteamAppId"]=start.EnvironmentVariables["SteamGameId"]="1133870";
             if (projects.Length==1) {
@@ -51,9 +53,10 @@ internal static class Play
                     "\" \"-globalProjectDirs:"+root+"\\GameData;"+root+"\\VRage\\GameData\"";
             }
             if(check) return 0;
+            using(var gate=new FileStream(Path.Combine(home,"Manager.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){}
             if(Process.GetProcessesByName("SpaceEngineers2").Length!=0)throw new IOException("Close SE2 before launching.");
-            var names=mods.GetFiles("*.mod.dll").Concat(projects).Select(f=>f.Name).ToArray();
-            if(MessageBox.Show("Start "+game+"?\n\n"+(names.Length==0?"No mods installed.":string.Join("\n",names))+
+            var names=mods.GetFiles("*.mod.dll").Where(f=>!File.Exists(Path.Combine(mods.FullName,f.Name.Substring(0,f.Name.Length-8)+".disabled"))).Concat(projects).Select(f=>f.Name).ToArray();
+            if(MessageBox.Show("Start "+game+"?\n\n"+(safe?"Safe mode. All startup mods and content skipped.":names.Length==0?"No mods enabled.":string.Join("\n",names))+
                 "\n\nMods can run code with your account's permissions. Only load trusted files. Use a backup save.",
                 "SE2 ModKit Player", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 0;
             if(!File.Exists(setting) || File.ReadAllText(setting).Trim()!=game) File.WriteAllText(setting,game);

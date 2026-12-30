@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 namespace SE2ML;
 
 internal sealed class ModHost : IModHost
@@ -13,7 +14,7 @@ internal sealed class ModHost : IModHost
         // A flat DLL never grants file access to its siblings. Its optional data directory has the mod's name.
         var root=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source))!,id);
         return new(id,log) { Host=Instance,Package=new(id,id,"SE2ML",manifest.Version)
-            { DirectoryPath=id is "" or "." or ".." ? null : root } };
+            { Requirements=manifest.Requires.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase), DirectoryPath=id is "" or "." or ".." ? null : root } };
     }
 
     public SessionMod[] ActiveMods() => ModManager.Packages();

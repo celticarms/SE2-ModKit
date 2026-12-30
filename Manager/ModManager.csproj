@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>WinExe</OutputType>
+    <RollForward>Major</RollForward>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="../Launcher/Net10Runtime.cs" Link="Net10Runtime.cs"/><ProjectReference Include="../Loader/SE2ML.Loader.csproj"/></ItemGroup>
+</Project>

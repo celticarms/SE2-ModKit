@@ -2,16 +2,18 @@
 
 Native C# modding API, SDK and Block Studio for Space Engineers 2. This independent Windows developer preview uses the SE2ML loader. Existing mods can keep their SE2ML namespace and assembly references.
 
+[Project roadmap](ROADMAP.md) · [Release history](DEVELOPMENT.md) · [Report an issue](https://github.com/celticarms/SE2-ModKit/issues)
+
 ## Choose your download
 
 | What you want to do | Download for Windows | Start here |
 | --- | --- | --- |
-| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.29.0-alpha/SE2-Player-0.29.0-alpha.zip) | [Install and run mods](Players/README.md) |
-| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.29.0-alpha/SE2SDK-0.29.0-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
+| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.30.0-alpha/SE2-Player-0.30.0-alpha.zip) | [Install and run mods](Players/README.md) |
+| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.30.0-alpha/SE2SDK-0.30.0-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
 
-**Single-player developer alpha.** Only use trusted mods. Back up saves first. Each download is self-contained for its role and includes no game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
+**Single-player developer alpha.** Only use trusted mods. Back up saves first. Start with ModManager.exe or press F7 in a managed game. The [HelloWorld sample](https://github.com/celticarms/SE2-ModKit/releases/download/v0.30.0-alpha/HelloWorld-0.30.0.se2mod) logs a greeting and registers a command. Neither ZIP includes game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
 
-**0.29.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
+**0.30.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
 
 ## Start developing
 
@@ -308,7 +310,7 @@ $mod = (Resolve-Path ../SE2IM/bin/Release/net9.0/SE2IM.mod.dll).Path
 ./Test-Loader.ps1 -GameDir $game -Native -Launch -DeveloperConsole -ModPath $mod
 ```
 
-The example loads the mod with its default settings. Keep any configuration environment variables your mod needs set at launch. Rebuild the original .mod.dll, then enter `mods reload SE2IM` in F8. The launcher records original paths in the generated Mods/sources.json. For the bundled HelloWorld sample, replace Mods/HelloWorld.mod.dll beside the printed SE2ML.log. Only files discovered at startup have slots. IDs ignore case. DevConsole stays enabled. A game restart resets all switches.
+The example loads the mod with its default settings. Keep any configuration environment variables your mod needs set at launch. Rebuild the original .mod.dll, then enter `mods reload SE2IM` in F8. The launcher records original paths in the generated Mods/sources.json. For the bundled HelloWorld sample, replace Mods/HelloWorld.mod.dll beside the printed SE2ML.log. The F7 window can add new package slots while playing. Development folders with sources.json keep the original command workflow. IDs ignore case. DevConsole stays enabled outside safe mode. A .disabled marker preserves each disabled mod across restarts in the same folder.
 
 Each ordinary mod loads from bytes in a collectible .NET AssemblyLoadContext and shares the host SE2ML API. Use single-file mods. Assembly.Location can be empty. Keep constructors free of side effects because the replacement is constructed before shutdown. An unreadable or invalid DLL leaves the old instance active. If OnLoad fails, the loader tries to start a new instance from the previous bytes. In-memory state and world edits are not rolled back.
 

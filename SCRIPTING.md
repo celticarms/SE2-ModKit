@@ -1,4 +1,4 @@
-# SE2ML 0.29 scripting guide
+# SE2ML 0.30 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -766,7 +766,7 @@ Put a JSON file beside the compiled DLL. For example, use Example.mod.json besid
 
 The ID must match the filename. Use numeric major.minor.patch. The API minimum is inclusive and maximum exclusive. Each required mod version is a minimum. Omit requires for independent mods. Legacy DLLs without a manifest remain eligible to load as version 0.0.0. `ScriptingApi.Version` reports the feature level. Assembly identity stays compatible with 0.1.
 
-Provide all required mod paths to -ModPath. The loader orders dependencies first and isolates invalid, missing, incompatible or cyclic entries. It does not download dependencies or share private mod assemblies. Disable dependents before disabling or reloading a provider. Enable providers first. Restart after changing versions or dependencies. Use `mods list` for status.
+Provide all required mod paths to -ModPath. The loader orders dependencies first and isolates invalid, missing, incompatible or cyclic entries. The F7 manager can resolve dependencies from a selected release catalog. Separate mods do not automatically share private assemblies. Disable dependents before disabling or reloading a provider. Enable providers first. Use a newer .se2mod package to update a manifest live. Manual manifest edits still need a restart. Use `mods list` for status.
 
 ## Functional block names
 
@@ -1532,3 +1532,17 @@ bool finished = await lead.DriveAssemblyAsync(
 ```
 
 DriveAssemblyAsync accepts up to 16 axes including the lead. A refused drive cancels peer leases. Starting several drives does not guarantee mechanical synchronization. Measure travel from device snapshots and check each endpoint. To move cargo, resolve the attached head with GetConnection, confirm ConveyorConnected and use RouteAsync with preview set to false. Verify Moved and both inventory snapshots. See the StudioDiagnostics companion for an example.
+
+## 0.30 package lifecycle
+
+ModContext.HasMod("Example",new Version(1,0,0)) checks an active code dependency. ThisMod.Requirements contains an immutable manifest snapshot. To wait for inventory blocks on a streamed grid inside a world callback, use the following pattern in an async method.
+
+```csharp
+var bins = await api.WaitForInventoriesAsync("Green Station", TimeSpan.FromSeconds(60), token);
+if (bins.Length == 0) return;
+api.Log($"Found {bins.Length} station inventories");
+```
+
+The query samples every 1.5 s until a matching inventory appears. It returns an empty array on timeout and observes world, mod and caller cancellation. A first match does not mean that every grid has streamed in. Recheck grid identity before writing.
+
+Use the SDK Pack-SE2Mod.ps1 script for distribution. F7 manages code in a running game. Unload callbacks should cancel outstanding work and release subscriptions. OnLoad and OnUnload can run several times within the same world. An updated package is prepared before the old instance stops. A startup failure triggers an attempt to restore its predecessor. External side effects of mod code cannot be reverted automatically.

@@ -5,6 +5,8 @@ namespace SE2ML;
 /// <summary>A running SE2ML mod or a mod project mounted for this world. IDs can be nonnumeric.</summary>
 public sealed record SessionMod(string Id,string Name,string Service,Version? Version=null)
 {
+    public ImmutableDictionary<string,Version> Requirements { get; internal init; } =
+        ImmutableDictionary.Create<string,Version>(StringComparer.OrdinalIgnoreCase);
     public bool IsProject { get; internal init; }
     public bool IsDependency { get; internal init; }
     public Guid? ProjectId { get; internal init; }
@@ -25,6 +27,10 @@ public sealed partial class ModContext
 {
     internal SessionMod? Package { get; init; }
     public SessionMod ThisMod => Package ?? new(Id,Id,"SE2ML");
+    /// <summary>Check active code packages without loading or starting a dependency.</summary>
+    public bool HasMod(string id,Version? minimum=null) =>
+        !JobStopping.IsCancellationRequested && Host?.ActiveMods().Any(m=>
+            string.Equals(m.Id,id,StringComparison.OrdinalIgnoreCase) && (minimum==null || m.Version>=minimum))==true;
     public string? GameContentPath => JobStopping.IsCancellationRequested ? null : ProjectAccess.Content;
 
     // Only loose vanilla definitions and localization metadata are supported. No model,

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace SE2ML;
 
-internal static class ModManager
+internal static partial class ModManager
 {
     // Serialize management separately from game callbacks. Never hold Events for disk I/O or OnLoad.
     private static readonly object Operations = new();
@@ -38,10 +38,12 @@ internal static class ModManager
 
     private sealed record Instance(ModContext Context, IMod Mod, ModSpace? Space, byte[] Image);
 
-    internal static void Start(DirectoryInfo folder)
+    internal static void Start(DirectoryInfo folder,bool offline=false,bool safe=false)
     {
         lock (Operations)
         {
+            directory=folder.FullName;
+            catalogOnly=offline;
             var map = Path.Combine(folder.FullName, "sources.json");
             var sources = File.Exists(map)
                 ? JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(map)) : null;
@@ -59,11 +61,14 @@ internal static class ModManager
             }
             var visiting = new HashSet<Slot>();
             var visited = new HashSet<Slot>();
-            foreach (var slot in Slots.Values) Load(slot);
+            foreach(var slot in Slots.Values)
+                if(!slot.Status.StartsWith("incompatible") && !slot.Pinned && File.Exists(DisabledFile(slot)))slot.Status="disabled by user";
+                else if(!slot.Status.StartsWith("incompatible") && (safe || offline))slot.Status=safe?"safe mode":"enabled on launch";
+            if(!offline && !safe)foreach (var slot in Slots.Values) Load(slot);
 
             void Load(Slot slot)
             {
-                if (visited.Contains(slot) || slot.Status.StartsWith("incompatible")) return;
+                if (slot.Status=="disabled by user" || visited.Contains(slot) || slot.Status.StartsWith("incompatible")) return;
                 if (!visiting.Add(slot)) throw new InvalidDataException($"Dependency cycle through {slot.Id}");
                 try
                 {
@@ -176,6 +181,7 @@ internal static class ModManager
             if (action == "disable")
             {
                 if (running == null) return $"{slot.Id} is already inactive.";
+                Persist(slot,false);
                 Stop(slot);
                 return $"{slot.Id} disabled.";
             }
@@ -196,11 +202,13 @@ internal static class ModManager
             Stop(slot);
             try
             {
+                if(running==null) Persist(slot,true);
                 Activate(slot, candidate);
                 return $"{slot.Id} {(running == null ? "enabled" : "reloaded")}.";
             }
             catch (Exception ex)
             {
+                if(running==null)Persist(slot,false);
                 slot.Status = "failed";
                 LoaderRuntime.Log($"Cannot start {slot.Id}: {ex}");
                 if (running != null)

@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -59,6 +59,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProductionTest", "ProductionTest\ProductionTest.csproj", "{0EF8992C-6DC3-43B2-959D-DE8C1C7E53A6}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerTest", "PowerTest\PowerTest.csproj", "{5BF0357B-2E6D-48DA-AD50-043163DCFEE8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Manager", "Manager", "{E023F327-27BA-B6D0-E082-B7782DED3E0E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ModManager", "Manager\ModManager.csproj", "{EB661FD2-116F-4049-8A50-A80DBD1526F3}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -250,6 +254,18 @@ Global
 		{5BF0357B-2E6D-48DA-AD50-043163DCFEE8}.Release|x64.Build.0 = Release|Any CPU
 		{5BF0357B-2E6D-48DA-AD50-043163DCFEE8}.Release|x86.ActiveCfg = Release|Any CPU
 		{5BF0357B-2E6D-48DA-AD50-043163DCFEE8}.Release|x86.Build.0 = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|x64.Build.0 = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Debug|x86.Build.0 = Debug|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|x64.ActiveCfg = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|x64.Build.0 = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|x86.ActiveCfg = Release|Any CPU
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -270,5 +286,6 @@ Global
 		{2C08A6D4-9A00-44BB-908E-31B416A087E4} = {86610E61-950E-070A-D389-D8AE417CCB8E}
 		{0EF8992C-6DC3-43B2-959D-DE8C1C7E53A6} = {86610E61-950E-070A-D389-D8AE417CCB8E}
 		{5BF0357B-2E6D-48DA-AD50-043163DCFEE8} = {86610E61-950E-070A-D389-D8AE417CCB8E}
+		{EB661FD2-116F-4049-8A50-A80DBD1526F3} = {E023F327-27BA-B6D0-E082-B7782DED3E0E}
 	EndGlobalSection
 EndGlobal

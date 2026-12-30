@@ -19,7 +19,12 @@ internal sealed record Manifest(Version Version, Dictionary<string, Version> Req
     internal static Manifest Read(string file, string id)
     {
         if (!File.Exists(file)) return Legacy;
-        var data = JsonSerializer.Deserialize<FileData>(File.ReadAllBytes(file), Options)
+        return ParsePackage(File.ReadAllBytes(file),id);
+    }
+
+    internal static Manifest ParsePackage(byte[] json,string id)
+    {
+        var data = JsonSerializer.Deserialize<FileData>(json, Options)
             ?? throw new InvalidDataException("Empty mod manifest.");
         if (!string.Equals(data.Id, id, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"Manifest ID must match {id}.");

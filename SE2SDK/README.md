@@ -1,4 +1,4 @@
-# SE2SDK 0.29.0-alpha
+# SE2SDK 0.30.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -7,12 +7,24 @@ Create a native C# mod for Space Engineers 2 on Windows. This independent previe
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.29.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.30.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
 
 Choose a unique name starting with an ASCII letter and using letters, numbers or underscores. Open MyFirstMod.csproj in your editor. The lib folder contains the compile-time API and IntelliSense documentation. The generated project has no dependency on the game, Git checkout, Workshop or a package feed. To remove the installed template, run `dotnet new uninstall SE2ML.SE2SDK`.
+
+## Package a code mod
+
+Build your project first. In the extracted kit run
+
+```powershell
+./Pack-SE2Mod.ps1 -Dll ./MyFirstMod/bin/Release/net9.0/MyFirstMod.mod.dll -Destination ./Packages
+```
+
+The script reads the matching MyFirstMod.mod.json and creates MyFirstMod-1.0.0.se2mod. Use an ASCII letter followed by up to 63 letters, numbers or underscores for the ID. Keep the exact filename. Each update requires a greater three-part version in the manifest. Match the minimum API to what the code uses. Map each required mod ID to its minimum version in requires. Use only a managed mod DLL and a manifest. Distribute built content and instructions separately.
+
+Upload the .se2mod as a public GitHub release asset. Give players your owner/repository and mention whether to include previews. The manager verifies GitHub's SHA-256 digest before offering installation. Local installs allow several packages in one selection. Disable dependents before updating a provider. Package operations are separate from the F8 development console and source overrides.
 
 ## Try the command in SE2
 

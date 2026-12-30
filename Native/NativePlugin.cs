@@ -26,6 +26,7 @@ public sealed class NativePlugin : IPlugin, IDisposable
     public void Dispose()
     {
         ModManager.Shutdown();
+        LoaderRuntime.StopManager();
         LoaderRuntime.Log("Native plugin disposed");
     }
 }

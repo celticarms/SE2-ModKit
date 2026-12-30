@@ -1,15 +1,27 @@
 # Playing with SE2 mods
 
-[Download the Player ZIP for 0.29.0-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.29.0-alpha/SE2-Player-0.29.0-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.30.0-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.30.0-alpha/SE2-Player-0.30.0-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
-For Windows and the Steam edition of Space Engineers 2. The Player uses the game's runtime and Windows .NET Framework. No SDK, Blender, PowerShell or compiler needed. This unofficial alpha targets single-player. The launcher is unsigned. Verify the download against the release checksum.
+For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 
-1. Close SE2, start Steam, and extract the whole ZIP to a writable folder outside the game. Keep each version in its own folder.
-2. Get a compiled SE2 ModKit mod compatible with your Player version from an author you trust. Copy **Example.mod.dll** and **Example.mod.json** directly into **Mods** along with any required companion mods. Keep the names intact. Leave the three SE2ML libraries in the root untouched.
-3. If the author supplies built block content, put the whole project folder containing its .vrgproj and Content caches inside **ContentMods**. This launcher accepts one content project at a time.
-4. Double-click **Play-SE2.exe**, choose Game2/SpaceEngineers2.exe if asked, and review the listed files. Mods run with your Windows account's permissions. Back up saves and try a new world first.
-5. Check **SE2ML.log** next to the launcher for loaded or skipped mods. A mod may need a newer API or a dependency. Share only relevant log lines after removing personal paths.
+## First launch
 
-Launch normally from Steam to play without this loader. Move a mod and its manifest outside Mods with SE2 closed to disable it. Delete GamePath.txt to choose the game again. Keep old folders and saves when upgrading. Avoid opening a save with required content removed.
+1. Start Steam and close SE2. Extract the entire Player ZIP to a writable folder outside the game. Use a separate folder for each release.
+2. Open **ModManager.exe**. Select **Install or update** and choose the author's .se2mod file. Include any required packages in the same selection. Check the confirmation list before accepting. Offline installs start when you play.
+3. Choose **Play** for the stock runtime or **.NET 10** if you installed the x64 .NET 10 Desktop Runtime. Locate Game2/SpaceEngineers2.exe if asked. Review the enabled files, then confirm.
+4. In SE2 press **F7** to open the mod library window. Use a fresh single-player world first. Select a mod to disable, enable, reload or remove it. Updates to enabled mods take effect immediately. Disabled mods stay disabled across restarts and updates.
+5. Press F7 or Escape to hide the window. Refresh the list after changes from another tool. See SE2ML.log next to the launcher for startup and compatibility messages.
 
-This package contains the loader only. It does not convert SE1 mods or automatically download Workshop dependencies.
+## Get mods from GitHub
+
+Enter an author's public **owner/repository** and press **Check releases**. For a sample, enter **celticarms/SE2-ModKit** and tick **Include previews**. Select **HelloWorld** and choose **Get selected**. Its greeting appears in SE2ML.log. Only compatible .se2mod packages with a GitHub SHA-256 digest are eligible. Verify the author independently. A matching digest verifies file integrity.
+
+Checks are manual by default. Tick **Check on open** before checking a repository to remember that source for the next time the library opens. Clear the box to stop automatic checks. Downloads and installs still need your selection and confirmation. The library highlights newer versions in gold. It scans the 30 most recent releases, skips drafts and excludes previews unless selected. Missing dependencies from the same catalog appear in the confirmation. Install dependencies from other authors separately. Disable dependent mods before replacing a shared dependency, then re-enable them in dependency order.
+
+## Recovery and upgrades
+
+- **Safe mode** skips startup mods and local content. An interrupted managed session leaves Session.active, so the next Player launch enters recovery automatically. Disable or remove suspect packages, close SE2 normally and launch again.
+- **Remove** moves the DLL and manifest into Mods/Removed. Settings are retained. Keep saves that need a particular mod separate. A failed live startup attempts to restore the previous files and instance. Packages already installed earlier in a batch stay installed.
+- Launch normally from Steam to bypass ModKit. Close SE2 before changing files manually. Move trusted .mod.dll and .mod.json pairs directly into Mods if the author provides loose files. Do not replace the SE2ML libraries. Leave developer source overrides out of the Player folder.
+- For built block content, put one full project folder with its .vrgproj and Content caches under ContentMods before launch. Content changes require a restart. This release does not automatically import SE1 or Workshop subscriptions.
+- Remove GamePath.txt to choose the executable again. When reporting issues, include the versions and relevant log excerpts after removing personal paths.
