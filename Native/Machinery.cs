@@ -24,21 +24,54 @@ public sealed partial class BlockObserver
             }catch(Exception ex){d.Done.TrySetException(ex);}
         }
     }
+    private bool JointOwner(long id,long player,out Endpoint e)
+    {
+        e=null!;
+        var scene=Session.Scene;
+        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
+           ClientAccess.Current?.Session is not {LocalOnly:true,IsServer:true,IsDedicated:false} session ||
+           session.LocalPlayerId!=player || !connections.TryGetValue(id,out e!) || e.Block.IsDestroyed ||
+           e.Link?.IsConnected!=true)return false;
+        var grid=e.Block.Grid.Entity;
+        var viewer=LocalIdentity();
+        if(!viewer.IsValid() || (long)viewer!=player || grid.TryGet<OwnershipComponent>()?.Owner!=viewer ||
+           Session.SessionComponents.TryGet<PermissionsSessionComponent>()?.CanPlaceBlock(grid,viewer)!=true ||
+           e.Block.Entity.TryGet<BlockPermissionsComponent>()!=null && !MayUseUnrestricted(id,player))return false;
+        return true;
+    }
+
+    private async Task<bool> SetJointLimits(long id,long player,float min,float max,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var scene=Session.Scene;
+        if(!scene.IsCurrentThreadDCS())await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(!JointOwner(id,player,out var e) || drives.ContainsKey(id))return false;
+        switch(e.Link){
+            case PistonComponent p when !p.Locked && p.Velocity==0 && min>=p.DistanceMin && max<=p.DistanceMax:
+                if(p.CurrentPosition<min-.01f || p.CurrentPosition>max+.01f)return false;
+                p.SetLocalDistanceMin(min);
+                p.SetLocalDistanceMax(max);
+                p.SetLocalDistanceMin(min);
+                return p.LocalDistanceMin==min && p.LocalDistanceMax==max;
+            case HingeComponent h when !h.Locked && h.Velocity==0 && min>=h.MinLimit && max<=h.MaxLimit:
+                float angle=h.Entity.Data.Get<HingeComponent.HingeData>().CurrentAngle;
+                if(angle<min-.01f || angle>max+.01f)return false;
+                h.SetLocalMinLimit(min);
+                h.SetLocalMaxLimit(max);
+                h.SetLocalMinLimit(min);
+                h.SetEnableLocalLimits(true);
+                return h.EnableLocalLimits && h.LocalMinLimit==min && h.LocalMaxLimit==max;
+            default:return false;
+        }
+    }
     private async Task<bool> DriveJoint(long id,long player,float speed,int ms,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var scene=Session.Scene;
         if(!scene.IsCurrentThreadDCS())await scene.MoveToDCS();
         token.ThrowIfCancellationRequested();
-        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
-           ClientAccess.Current?.Session is not {LocalOnly:true,IsServer:true,IsDedicated:false} session ||
-           session.LocalPlayerId!=player || !connections.TryGetValue(id,out var e) || e.Block.IsDestroyed ||
-           e.Link?.IsConnected!=true || !float.IsFinite(speed))return false;
-        var grid=e.Block.Grid.Entity;
-        var viewer=LocalIdentity();
-        if(!viewer.IsValid() || (long)viewer!=player || grid.TryGet<OwnershipComponent>()?.Owner!=viewer ||
-           Session.SessionComponents.TryGet<PermissionsSessionComponent>()?.CanPlaceBlock(grid,viewer)!=true ||
-           e.Block.Entity.TryGet<BlockPermissionsComponent>()!=null && !MayUseUnrestricted(id,player))return false;
+        if(!float.IsFinite(speed) || !JointOwner(id,player,out var e))return false;
         StopDrives();
         if(speed!=0 && drives.ContainsKey(id))return false;
         Action<float> set;

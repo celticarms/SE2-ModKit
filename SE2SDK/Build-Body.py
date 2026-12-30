@@ -10,6 +10,7 @@ collision=[a-2*cfg['Inset'] for a in dims]
 steel='PaintedMetalColorable'
 dark='PaintedMetalDarker'
 joint='--joint' in sys.argv
+bands=2 if joint and min(dims)<1 else 5
 for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
   last=2 if stage in ("Frame","Assembly") or (joint and stage in ("Damaged","Fracture")) else 3
   for lod in range(last+1):
@@ -94,9 +95,9 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
         hull=[tuple(v.co) for v in verts]
         tris=[indices[v] for f in bm.faces for v in f.verts]
         bm.free()
-    groups=5 if broken and lod<last else 1
+    groups=bands if broken and lod<last else 1
     slices=[[] for _ in range(groups)]
-    for obj in objects: slices[max(0,min(groups-1,int((obj.location.z-.125)/scale[1]+2.5)))].append(obj)
+    for obj in objects: slices[max(0,min(groups-1,int(((obj.location.z-.125)/dims[1]+.5)*groups)))].append(obj)
     for j in range(groups):
         group=slices[j]
         if not group: continue
@@ -118,7 +119,7 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
 # Named box colliders in the VRage glTF physics dialect.
 import json
 for fragmented in [False, True]:
-    count=5 if fragmented else 1
+    count=bands if fragmented else 1
     parts=[]
     nodes=[]
     for i in range(count):
@@ -155,3 +156,26 @@ for fragmented in [False, True]:
               dict(buffer=0,byteOffset=len(positions),byteLength=len(faces),target=34963)],
           buffers=[dict(byteLength=len(buf),uri='data:application/octet-stream;base64,'+base64.b64encode(buf).decode())])
     (root/('Pieces.gltf' if fragmented else 'Shell.gltf')).write_text(json.dumps(data))
+
+# Four nested sliding members, authored around the centre of each section.
+if '--shaft' in sys.argv:
+    outer=float(sys.argv[sys.argv.index('--shaft')+1])
+    for i in range(4):
+        name=f'Shaft{i+1}'
+        width=outer*(1-.14*i)
+        length=dims[1]-.02
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        obj=bpy.context.object
+        obj.name=name
+        obj.dimensions=(width,width,length)
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+        obj.data.materials.append(bpy.data.materials.new(steel if i%2 else dark))
+        bpy.ops.export_scene.fbx(filepath=str(root/(name+'.fbx')),object_types={'MESH'},use_selection=True,
+            axis_forward='-Z',axis_up='Y',apply_unit_scale=True,apply_scale_options='FBX_SCALE_ALL',
+            bake_space_transform=True,use_custom_props=True,use_triangles=True,bake_anim=False,mesh_smooth_type='FACE')
+        shape=dict(collisionSystems=['System_0'],collideWithSystems=['System_0'],box=dict(size=[width,length,width]))
+        node=dict(name=name,translation=[0,0,0],extensions=dict(MSFT_rigid_bodies=dict(rigidBody=dict(inverseMass=1),collider=0,physicsMaterial=0)))
+        ext['MSFT_collision_primitives']['colliders']=[shape]
+        (root/(name+'.gltf')).write_text(json.dumps(dict(asset=dict(version='2.0'),extensionsUsed=list(ext),extensions=ext,scene=0,
+            scenes=[dict(nodes=[0])],nodes=[node])))

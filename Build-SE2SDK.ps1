@@ -14,7 +14,7 @@ try {
     if ($LASTEXITCODE) { throw 'Native build failed' }
     dotnet build DevConsole -c Release
     if ($LASTEXITCODE) { throw 'Console build failed' }
-    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/JointAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
+    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/JointAssets.ps1,SE2SDK/ShaftAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
     Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
     Copy-Item -LiteralPath DevConsole/bin/Release/net9.0-windows/DevConsole.dll -Destination "$mods/DevConsole.mod.dll"
     & "$out/Start-SE2.ps1" -GameDir $game -Check
@@ -51,6 +51,16 @@ try {
         '{"PortList":[{"Face":"Front","U":0,"V":0,"Size":1.5},{"Face":"Front","U":0,"V":0.75,"Size":0.5}]}'|Set-Content $LayoutFile
         try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Overlap accepted'}
         catch{if($_.Exception.Message -notlike 'Overlapping ports*'){throw}}
+        $joint=$true;$BlockType='Piston';$assetPrefix='';$autoRange=$true;$JointPorts='Small';$ShaftWidth=0
+        '{"Width":0.5,"Height":0.5,"Depth":0.5}'|Set-Content $LayoutFile
+        . "$PSScriptRoot/SE2SDK/Layout.ps1"
+        if($JointRange -ne 1.5 -or $layout.PortList[0].Face -ne 'Bottom' -or $ShaftWidth -gt .425){throw 'Compact joint mismatch'}
+        $JointPorts='Large'
+        try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Oversize port accepted'}
+        catch{if($_.Exception.Message -notlike 'Port outside*'){throw}}
+        $JointPorts='Small';$autoRange=$false;$JointRange=3
+        try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Overextension accepted'}
+        catch{if($_.Exception.Message -notlike 'Each of the four*'){throw}}
     }
     try {
         & "$out/New-SE2Content.ps1" -Name PartialCell -GameDir $game -Destination $probe -CustomBody -BlockType Battery -BatteryCapacity 5400000

@@ -10,11 +10,14 @@ internal sealed partial class Preview : Control
     internal bool Convex,Compound,AnchorEdit,Animating;
     internal string Joint="";
     internal Vector3 HeadSize;
-    internal float HeadInset,Phase;
+    internal float HeadInset,Phase,Range,ShaftWidth,PortWidth;
+    internal float Span=>float.IsFinite(Range) && Range>0?Math.Min(Range,360):Joint switch{
+        "Piston"=>Math.Min(15,SizeM.Y*3),"Hinge"=>180,_=>360
+    };
     internal bool HeadCompound;
     internal float[][] HeadBoxes=[];
     private bool HasHead=>!Editing && !BoxEdit && Joint is ("Hinge" or "Piston" or "Rotor") &&
-        HeadSize.X is >=2.5f and <=10 && HeadSize.Y is >=2.5f and <=10 && HeadSize.Z is >=2.5f and <=10 &&
+        HeadSize.X is >=.5f and <=10 && HeadSize.Y is >=.5f and <=10 && HeadSize.Z is >=.5f and <=10 &&
         HeadInset is >=0 and <=.12f;
     internal float Travel;
     internal float[][] Shapes=[];
@@ -32,7 +35,7 @@ internal sealed partial class Preview : Control
     public Action? Changed;
     private float yaw=.65f,pitch=.36f,zoom=1;
     private Point last;
-    private float Pixels=>.88f*Math.Min(Width,Height)*zoom/(HasHead?SizeM.Length()+HeadSize.Length()+(Joint=="Piston"?3:0):SizeM.Length());
+    private float Pixels=>.88f*Math.Min(Width,Height)*zoom/(HasHead?SizeM.Length()+HeadSize.Length()+(Joint=="Piston"?Span:0):SizeM.Length());
     private Vector3 Normal(int i)=>i switch{0=>-Vector3.UnitZ,1=>Vector3.UnitZ,2=>-Vector3.UnitX,3=>Vector3.UnitX,4=>Vector3.UnitY,_=>-Vector3.UnitY};
     private Vector3 U(int i)=>i is 2 or 3 ? Vector3.UnitZ:Vector3.UnitX;
     private Vector3 V(int i)=>i>=4?Vector3.UnitZ:Vector3.UnitY;
@@ -89,21 +92,21 @@ internal sealed partial class Preview : Control
         var right=Editing||BoxEdit?U(Selected):new Vector3(c,0,s);
         var up=Editing||BoxEdit?V(Selected):new Vector3(-b*s,a,b*c);
         var eye=Editing||BoxEdit?Normal(Selected):new Vector3(a*s,b,-a*c);
-        var origin=HasHead?Vector3.UnitY*HeadSize.Y/2:Vector3.Zero;
+        var origin=HasHead?Vector3.UnitY*(HeadSize.Y+(Joint=="Piston"?Span:0))/2:Vector3.Zero;
         PointF P(Vector3 p)=>new(Pixels*Vector3.Dot(right,p-origin),-Pixels*Vector3.Dot(up,p-origin));
         using var grid=new Pen(Color.FromArgb(31,51,66));
         for(int i=-40;i<=40;i++){float f=i*Pixels*.5f;g.DrawLine(grid,f,-250,f,250);g.DrawLine(grid,-250,f,250,f);}
         List<(float depth,PointF[] points,Color color)> faces=[];
         void Box(Vector3 pos,Vector3 size,Color color,Pen? pen=null,bool head=false){
             var rotation=head?Joint switch{
-                "Hinge"=>Quaternion.CreateFromAxisAngle(Vector3.UnitZ,Phase*MathF.PI/2),
-                "Rotor"=>Quaternion.CreateFromAxisAngle(Vector3.UnitY,Phase*MathF.Tau),
+                "Hinge"=>Quaternion.CreateFromAxisAngle(Vector3.UnitZ,Phase*Span*MathF.PI/180),
+                "Rotor"=>Quaternion.CreateFromAxisAngle(Vector3.UnitY,Phase*Span*MathF.PI/180),
                 _=>Quaternion.Identity
             }:Quaternion.Identity;
             Vector3 Rotate(Vector3 v)=>Vector3.Transform(v,rotation);
             if(head){
                 var edge=Joint=="Hinge"?Vector3.UnitX:Vector3.Zero;
-                var pivot=Vector3.UnitY*(SizeM.Y/2+(Joint=="Piston"?3*Phase:0))-edge*SizeM.X/2;
+                var pivot=Vector3.UnitY*(SizeM.Y/2+(Joint=="Piston"?Span*Phase:0))-edge*SizeM.X/2;
                 pos=pivot+Rotate(pos+Vector3.UnitY*HeadSize.Y/2+edge*HeadSize.X/2);
             }
             for(int i=0;i<6;i++){
@@ -136,7 +139,19 @@ internal sealed partial class Preview : Control
             return;
         }
         if(HasHead){
-            if(Joint=="Piston" && Phase>0)Box(Vector3.UnitY*(SizeM.Y/2+Phase*1.5f),new(.6f,Phase*3,.6f),dark);
+            if(Joint=="Piston" && Phase>0){
+                float width=ShaftWidth>0 && ShaftWidth<=8?ShaftWidth:Math.Min(1.5f,.68f*Math.Min(SizeM.X,SizeM.Z));
+                for(int index=0;index<4;index++){
+                    float from=Span*index/4,to=Math.Min(Phase*Span,Span*(index+1)/4);
+                    if(to<=from)break;
+                    float w=width*(1-.14f*index);
+                    Box(Vector3.UnitY*(SizeM.Y/2+(from+to)/2),new(w,to-from,w),index%2==0?dark:shell);
+                }
+            }
+            if(PortWidth>0){
+                Box(Vector3.UnitY*(-SizeM.Y/2),new(PortWidth,.05f,PortWidth),Color.Gold);
+                Box(Vector3.UnitY*(HeadSize.Y/2),new(PortWidth,.05f,PortWidth),Color.Gold,null,true);
+            }
             Box(Vector3.Zero,HeadSize,Color.CadetBlue,null,true);
             Box(new(0,HeadSize.Y*.4f,0),HeadSize*new Vector3(1.01f,.08f,1.01f),trim,null,true);
         }

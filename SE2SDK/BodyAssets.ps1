@@ -37,12 +37,15 @@ $stages='Frame','Assembly','Body','Damaged','Fracture'
 if(!$BodyFolder){
     $geometryOptions=@()
     if($joint){$geometryOptions+=@("--joint")}
+    if($BlockType -eq "Piston" -and !$assetPrefix){$geometryOptions+=@("--shaft",$ShaftWidth.ToString([cultureinfo]::InvariantCulture))}
     & $Blender --background --factory-startup --python-exit-code 1 --python "$PSScriptRoot/Build-Body.py" -- $art.FullName $Accent @geometryOptions *> "$out/$($assetPrefix)geometry.log"
     if($LASTEXITCODE){throw "Geometry generation failed. See $out/$($assetPrefix)geometry.log"}
 }
 if(!$BodyFolder){
     foreach($shape in 'Pieces','Shell'){ Save-Meta "$art/$shape.gltf" (New-ContentId "$shape.gltf") @() }
     $break=Read-Base "$($a)_BreakableBlockDefinition.def"
+    $bands=5
+    if($joint -and @($layout.Width,$layout.Height,$layout.Depth).Where({$_ -lt 1}).Count){$bands=2;$layout.Critical=@(1)}
     $add=@(foreach($i in $layout.Critical|Sort-Object -Unique){if($i -ne 3){@{Id=('Fracture_{0:00}' -f [int]$i)}}})
     $remove=@(@{Id='Fracture_12'},@{Id='Fracture_13'})
     if(3 -notin $layout.Critical){$remove+=@{Id='Fracture_03'}}
@@ -129,7 +132,7 @@ if(!$BodyFolder){
     $dummies=$bodyBase.'$Value'.Dummies
     $links=@(foreach($entry in $dummies.Changed){
         $point=Get-LayoutPosition $entry.Value
-        $row=1+[Math]::Clamp([int][Math]::Floor(($point.Y-.125)*5/$layout.Height+2.5),0,4)
+        $row=1+[Math]::Clamp([int][Math]::Floor(($point.Y-.125)*$bands/$layout.Height+$bands/2),0,($bands-1))
         $change=@{Transform=@{Transform=@{Position=$point}}}
         if($entry.Value.SupportingFracture.Id){$change.SupportingFracture=@{Id=('Fracture_{0:00}' -f $row)}}
         [ordered]@{Kind='Update';Index=$entry.Index;Value=$change}
@@ -160,7 +163,7 @@ if(!$BodyFolder){
                 $pos=$copy.Transform.Transform.Position
                 $pos[[string]$axes[$face][0]]=.125+$port.U
                 $pos[[string]$axes[$face][1]]=.125+$port.V
-                $row=1+[Math]::Clamp([int][Math]::Floor(($pos.Y-.125)*5/$layout.Height+2.5),0,4)
+                $row=1+[Math]::Clamp([int][Math]::Floor(($pos.Y-.125)*$bands/$layout.Height+$bands/2),0,($bands-1))
                 $copy.SupportingFracture.Id='Fracture_{0:00}' -f $row
                 if($serial -eq 1){
                     $newKeys+=$dummies.Keys[$entry.Index]
@@ -188,7 +191,7 @@ if(!$BodyFolder){
             $cell.Transform.Transform.Position.Y=.125+([Math]::Ceiling($moduleCount/2.0)-1)*.25-[Math]::Floor($n/2.0)*.5
             $pos=$cell.Transform.Transform.Position
             $pos.Z+=1.25-$layout.Depth/2
-            $row=1+[Math]::Clamp([int][Math]::Floor(($pos.Y-.125)*5/$layout.Height+2.5),0,4)
+            $row=1+[Math]::Clamp([int][Math]::Floor(($pos.Y-.125)*$bands/$layout.Height+$bands/2),0,($bands-1))
             $cell.SupportingFracture=@{Id=('Fracture_{0:00}' -f $row)}
             $newKeys+=New-ContentId $cell.Name
             $newEntries+=[ordered]@{Kind='Insert';Index=$newEntries.Count;Value=$cell}

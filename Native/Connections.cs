@@ -1,3 +1,4 @@
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks.ResourceDistribution.Conveyors;
 using System.Collections.Immutable;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
@@ -130,6 +131,7 @@ public sealed partial class BlockObserver
         }
         return new(id,grid,endpoint.Kind,attached,blockId,gridId)
         {
+            ConveyorConnected=endpoint.Block.Entity.TryGet<MechanicalConveyorComponent>()?.IsConnected,
             VoxelMapId=voxel,Ready=ready,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
             Hinge=reading,MinDistance=piston?.DistanceMin,MaxDistance=piston?.DistanceMax
         };
@@ -143,6 +145,7 @@ public sealed partial class BlockObserver
             {
                 connectionsStarted=true;
                 JointAccess.Drive=DriveJoint;
+                JointAccess.Limits=SetJointLimits;
                 Volatile.Write(ref ConnectionAccess.Request,RequestLink);
                 try
                 {
@@ -248,6 +251,7 @@ public sealed partial class BlockObserver
     private void CloseConnections()
     {
         if(JointAccess.Drive?.Target==this)JointAccess.Drive=null;
+        if(JointAccess.Limits?.Target==this)JointAccess.Limits=null;
         StopDrives(true);
         connections.Clear();
         ConnectionAccess.Reset();

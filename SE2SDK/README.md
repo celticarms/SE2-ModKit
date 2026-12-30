@@ -1,4 +1,4 @@
-# SE2SDK 0.27.0-alpha
+# SE2SDK 0.28.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -7,7 +7,7 @@ Create a native C# mod for Space Engineers 2 on Windows. This independent previe
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.27.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.28.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
@@ -218,7 +218,7 @@ Use this minimal junction.json for two opposing ports.
 
 **Runtime animation.** Regenerate the production companion to include the animation GUID. During production it submits timeline travel to the matching local client translator. Model-only installs keep the native constant-speed fallback. A model needs an exposed emissive material to show brightness changes.
 
-### Block Studio 0.27 diagnostics
+### Block Studio 0.28 diagnostics
 
 Select a rig and use **Test in SE2**. For the command line use New-SE2Content.ps1 with `-CustomBody -TestInGame` and one flag below. Read Playtest/SE2ML.log. The companion runs in a new local Empty World. These tests can create autosaves. Use top and bottom mounts for the three-block rigs.
 
@@ -256,11 +256,11 @@ On Timeline, click either lane to insert a key. Drag vertically for travel or br
 ./New-SE2Content.ps1 -Name ForgeDemo -GameDir $game -Sdk $sdk -Destination $projects -CustomBody -BlockName 'Station Forge' -ItemName 'Forged Beam' -Ingredients 'SteelPlate=2,Wire=1' -OutputCount 2 -Seconds 4 -Timeline '0,0,0;1,0.8,0.1;2,0,0' -MachineryTest -TestInGame
 ```
 
-### Custom physical joints in 0.27
+### Custom physical joints in 0.28
 
 1. On Appearance choose Generated. On Stages select Hinge, Piston or Rotor and the Standalone rig. Choose a new project ID and name the base on Machine.
-2. Set the base dimensions and keep the Down mount. On Joint name the head and set its width, height and depth independently. Both sets of dimensions use 2.5–10 m in 0.5 m increments. Head inset is in metres from 0 to 0.12.
-3. Choose Box or Compound for the moving head. Blank compound boxes create a seven-piece shell. For custom shapes enter rows such as `0,0,0,2,1,1;0,0.75,0,1,0.5,1`. Each row gives local centre X,Y,Z then full width,height,depth in metres. Keep boxes inside the head. The Joint slider previews a pose and the gold lines show collision. The preview is schematic. It does not simulate loads or clearance.
+2. Set the base dimensions and keep the Down mount. On Joint name the head and set its width, height and depth independently. Both sets of dimensions use 0.5–10 m in 0.5 m increments. Head inset is in metres from 0 to 0.12.
+3. Choose Box or Compound for the moving head. Blank compound boxes create a seven-piece shell where it fits. Use explicit boxes or Box on compact heads. For custom shapes enter rows such as `0,0,0,2,1,1;0,0.75,0,1,0.5,1`. Each row gives local centre X,Y,Z then full width,height,depth in metres. Keep boxes inside the head. The Joint slider previews a pose and the gold lines show collision. The preview is schematic. It does not simulate loads or clearance.
 4. Choose Test in SE2. In a new Empty World the launcher adds a battery below the base and requests the generated head. The companion verifies its definition, runs a two-second stroke, checks fixed and moving rays, then reverses. Read Playtest/SE2ML.log. A compound shell can have holes along centre rays. Check the individual before and after box probes. A successful reverse means the drive stopped after reversing. Verify the final position separately.
 
 ```powershell
@@ -269,4 +269,23 @@ On Timeline, click either lane to insert a key. Drag vertically for travel or br
 ./New-SE2Content.ps1 -Name RamDemo -BlockType Piston -BlockName 'Shop ram' -ItemName 'Ram head' -GameDir $game -Sdk $sdk -Destination $projects -CustomBody -LayoutFile base.json -HeadLayoutFile head.json -TestInGame
 ```
 
-The head gets its own model, breakable stages, collision, prefab and multiplayer binding. A hinge pivots at the left edge, a rotor at the centre and a piston along the native extension axis. The drive retains native limits, head compatibility rules and piston shaft parts. The editor resizes the base and head. It does not rescale the telescoping shaft, add conveyor ports or create a separate build-menu entry for the head. Sizes can trigger model LOD recommendations in build.log. The generator checks compiled IDs, pivots, head linkage and cache output.
+The head gets its own model, breakable stages, collision, prefab and multiplayer binding. A hinge pivots at the left edge, a rotor at the centre and a piston along the native extension axis. The drive retains native head compatibility rules. The head spawns from its base. If any dimension is below 1 m the generator uses two fracture bands with band 1 critical. Sizes can trigger model LOD recommendations in build.log. The generator checks compiled IDs, pivots, head linkage and cache output.
+
+### Motion settings
+
+Choose Motion in Block Studio. Joint test defaults to Short stroke. Full stroke uses the generated Motion.json and a static rig in Empty World. The pose slider on Joint uses the same travel and shaft dimensions.
+
+| Option | Units and behaviour |
+| --- | --- |
+| JointRange | Piston metres from 0.1 to 15, hinge degrees up to 180 or rotor degrees up to 360. Zero chooses the default. Pistons default to three times the height, capped at 15 m. Maximum extension is 3.6 times base height, leaving overlap between four sections. |
+| ShaftWidth | Outer square width in metres from 0.1 to 85% of the smaller base cross-section dimension. Zero sizes automatically. Sections use 100%, 86%, 72% and 58% of that width. |
+| JointPorts | None, Small or Large. Centres one port under the base and one above the head. Allow 0.5 m or 1.5 m of face width and depth. |
+| FullStroke | Drive to the upper bound and return to zero. The test checks ten position intervals each way, head rays, exposed shaft hits and requested mechanical conveyor links. It measures four section widths at extension. |
+
+```powershell
+'{"Width":1.5,"Height":2,"Depth":1.5,"Inset":0.04,"Mounts":"Down"}' | Set-Content base.json
+'{"Width":1.5,"Height":0.5,"Depth":1.5,"Inset":0.02,"Mounts":"Up"}' | Set-Content head.json
+./New-SE2Content.ps1 -Name CompactRam -BlockType Piston -BlockName 'Compact ram' -GameDir $game -Sdk $sdk -Destination $projects -CustomBody -LayoutFile base.json -HeadLayoutFile head.json -ShaftWidth 0.75 -JointRange 4 -JointPorts Small -FullStroke -TestInGame
+```
+
+Check Playtest/SE2ML.log for sweep endpoints, coverage, individual shaft widths and the final result. The test samples collision at intervals. It cannot prove uninterrupted clearance, impact resistance or safe operation with a payload. The conveyor check reads the native mechanical link and exposed ports. Inventory routing still depends on connected cargo, port alignment, power and item restrictions.

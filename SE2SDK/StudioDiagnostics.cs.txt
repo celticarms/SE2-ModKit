@@ -38,6 +38,78 @@ internal static class StudioDiagnostics
                 foreach(var probe in await head.ProbeCompoundAsync(shapes,ct))
                     api.Log($"Studio head {phase} collider {probe.Index} {probe.Face} {probe.Status}");
             }
+            var motionPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"Motion.json");
+            if(System.IO.File.Exists(motionPath)){
+                using var motion=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(motionPath,ct));
+                var cfg=motion.RootElement;
+                var piston=link.Kind==ConnectionKind.Piston;
+                var range=cfg.GetProperty("Range").GetSingle()*(piston?1:MathF.PI/180);
+                api.Log($"Studio conveyor {link.ConveyorConnected} base ports {api.GetModelForDefinition(b.Info.DefinitionId)?.ConveyorPorts.Length} head ports {api.GetModelForDefinition(expected)?.ConveyorPorts.Length}");
+                bool portExpected=cfg.GetProperty("Ports").GetString()!="None";
+                bool connected=!portExpected || (link.ConveyorConnected==true &&
+                    api.GetModelForDefinition(b.Info.DefinitionId)?.ConveyorPorts.Length==1 &&
+                    api.GetModelForDefinition(expected)?.ConveyorPorts.Length==1);
+                if(cfg.GetProperty("Sweep").GetBoolean()){
+                    bool limited=await b.SetJointLimitsAsync(0,range,ct);
+                    api.Log($"Studio limits 0 to {range} applied {limited}");
+                    if(!limited)throw new InvalidOperationException("Cannot set test travel bounds.");
+                    float Position()=>piston?api.GetDevice(b.Id)?.Piston?.Position??float.NaN:api.GetConnection(b.Id)?.Hinge?.Angle??float.NaN;
+                    async Task<bool> Stroke(int sign){
+                        var drive=b.DriveJointAsync(sign*range/6,TimeSpan.FromSeconds(7.5),ct);
+                        int frames=0,miss=0,shaftTests=0,shaftHits=0;
+                        var bins=new HashSet<int>();
+                        while(!drive.IsCompleted){
+                            await Task.Delay(160,ct);
+                            if(api.GetConnection(b.Id)?.OtherBlockId!=peer)break;
+                            float v=Position();
+                            if(!float.IsFinite(v))break;
+                            bins.Add(Math.Clamp((int)(v/range*10),0,9));
+                            var rays=await b.ProbeHeadAsync(ct);
+                            if(rays.Length==0)miss++;
+                            if(portExpected && api.GetConnection(b.Id)?.ConveyorConnected!=true)connected=false;
+                            // Device snapshots lag physics. Keep the ray inside the exposed length during retraction.
+                            float exposed=v-(sign<0?range/6*.35f:0);
+                            if(piston && exposed>.08f && api.GetGrid(b.Info.GridId) is {} g && b.Info.Properties is {} p){
+                                double y=p.Max.Y+.5+exposed*2;
+                                double x=(p.Min.X+p.Max.X)/2d,z=(p.Min.Z+p.Max.Z)/2d;
+                                var hits=await api.CastRayAsync(g.CellToWorld(x-24,y,z),g.CellToWorld(x+24,y,z),ct);
+                                shaftTests++;
+                                if(hits.Any(h=>h.EntityId==g.EntityId || h.EntityId==b.Id))shaftHits++;
+                                else api.Log($"Studio moving shaft miss at snapshot {v:F3} ray height {exposed/2:F3}");
+                            }
+                            frames++;
+                        }
+                        bool ok=await drive;
+                        await Task.Delay(450,ct);
+                        float endPosition=Position();
+                        bool reached=Math.Abs(endPosition-(sign>0?range:0))<=Math.Max(.005f,range*.01f);
+                        api.Log($"Studio sweep {sign} end {endPosition:F3} reached {reached} bins {bins.Count}/10 frames {frames} head misses {miss} shaft hits {shaftHits}/{shaftTests}");
+                        return ok && reached && bins.Count==10 && miss==0 && shaftHits==shaftTests && (!piston || range<=.1f || shaftTests>0);
+                    }
+                    await CheckBoxes("before");
+                    bool forward=await Stroke(1);
+                    await CheckBoxes("extended");
+                    bool sections=!piston;
+                    if(piston && api.GetGrid(b.Info.GridId) is {} gridInfo && b.Info.Properties is {} bounds){
+                        sections=true;
+                        for(int section=0;section<4;section++){
+                            double y=bounds.Max.Y+.5+range*(section+.5);
+                            double x=(bounds.Min.X+bounds.Max.X)/2d,z=(bounds.Min.Z+bounds.Max.Z)/2d;
+                            var hits=await api.CastRayAsync(gridInfo.CellToWorld(x-24,y,z),gridInfo.CellToWorld(x+24,y,z),ct);
+                            var hit=hits.FirstOrDefault(h=>h.EntityId==gridInfo.EntityId || h.EntityId==b.Id);
+                            double expectedWidth=cfg.GetProperty("Width").GetDouble()*(1-.14*section);
+                            double width=hit==null?double.NaN:2*(6-hit.Distance);
+                            bool match=Math.Abs(width-expectedWidth)<.025;
+                            sections&=match;
+                            api.Log($"Studio shaft {section+1} measured {width:F3} expected {expectedWidth:F3} match {match}");
+                        }
+                    }
+                    bool back=api.GetConnection(b.Id)?.OtherBlockId==peer && await Stroke(-1);
+                    await CheckBoxes("returned");
+                    api.Log($"Studio full stroke passed {forward && back && connected && sections} conveyor {connected} sections {sections}");
+                    return;
+                }
+            }
             await CheckBoxes("before");
             var sample=await b.CaptureHeadAsync(ct);
             var start=sample.Rays;

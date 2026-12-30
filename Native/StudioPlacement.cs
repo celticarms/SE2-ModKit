@@ -45,7 +45,7 @@ public sealed partial class BlockObserver
                 string blueprint=$"{prefab:D}|0|0|0|0|0|0.5|0|4|1|\n";
                 var jointArg=args.FirstOrDefault(a=>a.StartsWith("-se2joint:",StringComparison.Ordinal));
                 if(jointArg!=null){
-                    if(!int.TryParse(jointArg[10..],out int offset) || offset is <10 or >25)
+                    if(!int.TryParse(jointArg[10..],out int offset) || offset is <6 or >25)
                         throw new ArgumentException("Invalid joint rig height.");
                     blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|0|{-offset}|0|0|0|0.5|0|4|1|\n";
                 }

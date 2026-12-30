@@ -28,6 +28,7 @@ public sealed record ConnectionInfo(long BlockId,long GridId,ConnectionKind Kind
     long? OtherBlockId=null,long? OtherGridId=null)
 {
     public long? VoxelMapId { get; init; }
+    public bool? ConveyorConnected { get; init; }
     public bool Ready { get; init; }
     public bool? AutoLock { get; init; }
     public bool? Parking { get; init; }

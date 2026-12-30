@@ -2,11 +2,23 @@ namespace SE2ML;
 
 internal static class JointAccess
 {
+    internal static Func<long,long,float,float,CancellationToken,Task<bool>>? Limits;
     internal static Func<long,long,float,int,CancellationToken,Task<bool>>? Drive;
 }
 
 public sealed partial class Block
 {
+    /// <summary>Set local travel bounds in metres or radians on an idle attached joint.</summary>
+    public async Task<bool> SetJointLimitsAsync(float min,float max,CancellationToken token=default)
+    {
+        if(!float.IsFinite(min)||!float.IsFinite(max)||min>=max)throw new ArgumentException("Supply increasing finite limits.");
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(world,token);
+        linked.Token.ThrowIfCancellationRequested();
+        return Exists && context.Session is {LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer} &&
+            Volatile.Read(ref JointAccess.Limits) is {} set &&
+            await set(Id,viewer,min,max,linked.Token).ConfigureAwait(false);
+    }
+
     /// <summary>Drive an attached physical joint in m/s or rad/s. A zero speed stops it immediately.</summary>
     public async Task<bool> DriveJointAsync(float velocity,TimeSpan duration,CancellationToken token=default)
     {

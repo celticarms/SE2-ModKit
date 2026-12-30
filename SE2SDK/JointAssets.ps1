@@ -19,11 +19,17 @@ function Set-JointPivot {
         $pivot.Transform.Transform.Orientation=[ordered]@{X=0;Y=0;Z=0;W=1}
         $pivot.Transform.EulerHint=[ordered]@{X=0;Y=0;Z=0}
     }
+    $ports=@($newEntries|Where-Object {$_.Value.Name -match "Conveyor_"})
     $bodyFields.Dummies=[ordered]@{
         '$DeltaEncoded'=$true;Keys=@(New-ContentId 'pivot')
         Changed=@([ordered]@{Kind='Insert';Index=0;Value=$pivot})
         Removed=@($bodyBase.'$Value'.Dummies.Keys)
     }
+    foreach($port in $ports){
+        $bodyFields.Dummies.Keys+=New-ContentId 'joint-port'
+        $bodyFields.Dummies.Changed+=[ordered]@{Kind='Insert';Index=1;Value=$port.Value}
+    }
+    if($ports.Count -ne $layout.PortList.Count){throw 'Missing joint conveyor marker.'}
 }
 $bindJoint={
     param($isHead)
@@ -43,7 +49,14 @@ $bindJoint={
     if(!$isHead){
         $drive=Read-Base "$($shaft)_$driveType.def"
         if($drive.'$Value'.TopPrefab -ne (Read-Base "$($cap)_Server.def").'$Value'.Guid){throw 'Unexpected native head binding.'}
-        Write-Asset Drive $drive @{TopPrefab=$ids.HeadServer}
+        $settings=@{TopPrefab=$ids.HeadServer}
+        if($BlockType -eq 'Piston'){
+            $settings.DistanceMax=$JointRange
+            . "$PSScriptRoot/ShaftAssets.ps1"
+        }elseif($JointRange -lt 360){
+            $settings.Limits=[ordered]@{X=0;Y=$JointRange}
+        }
+        Write-Asset Drive $drive $settings
         $map[$drive.'$Value'.Guid]=$ids.Drive
     }
 }

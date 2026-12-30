@@ -8,10 +8,26 @@ if($LayoutFile){
         $layout[$key]=$settings[$key]
     }
 }
-if($joint){$layout.PortList=@()}
+$minSize=if($joint){.5}else{2.5}
+if($joint){
+    $layout.PortList=@()
+    $layout.Ports=@{}
+    $layout.Extra=@{}
+    if($JointPorts -ne 'None'){
+        $face=if($assetPrefix){'Top'}else{'Bottom'}
+        $layout.PortList=@(@{Face=$face;U=0;V=0;Size=if($JointPorts -eq 'Large'){1.5}else{.5}})
+    }
+    if($BlockType -eq 'Piston' -and !$assetPrefix){
+        $limit=[Math]::Min([double]$layout.Width,[double]$layout.Depth)*.85
+        if(!$ShaftWidth){$ShaftWidth=[Math]::Min(1.5,$limit*.8)}
+        if($ShaftWidth -lt .1 -or $ShaftWidth -gt $limit){throw 'Shaft width must fit within 85% of the base cross section.'}
+        if($autoRange){$JointRange=[Math]::Min(15.0,3.0*$layout.Height)}
+        if($JointRange -gt 3.6*$layout.Height){throw 'Each of the four shaft sections needs at least 10% overlap. Shorten the stroke or increase base height.'}
+    }
+}
 foreach($k in 'Width','Height','Depth'){
     $x=[double]$layout[$k]
-    if(![double]::IsFinite($x) -or $x -lt 2.5 -or $x -gt 10 -or ($x*2)%1){throw "$k must be 2.5 to 10 metres in half-metre increments."}
+    if(![double]::IsFinite($x) -or $x -lt $minSize -or $x -gt 10 -or ($x*2)%1){throw "$k must be $minSize to 10 metres in half-metre increments."}
 }
 if(![double]::IsFinite($layout.Inset) -or $layout.Inset -lt 0 -or $layout.Inset -gt .12){throw 'Collision inset must be between 0 and 0.12 m.'}
 if($layout.Mounts -cnotmatch '^(All|(Forward|Backward|Left|Right|Up|Down)(, (Forward|Backward|Left|Right|Up|Down))*)$'){throw 'Invalid mounting faces.'}
@@ -30,14 +46,14 @@ foreach($face in $axes.Keys){
             default {0,1.25}
         }
         for($j=0;$j -lt 2;$j++){
-            $limit=$extent[[string]$order[$j]]/2-.75
+            $limit=[Math]::Max(0.0,$extent[[string]$order[$j]]/2-.75)
             $uv[$j]=[Math]::Clamp([double]$uv[$j],-$limit,$limit)
         }
     }
     if($uv.Count -ne 2){throw "Expected two offsets for $face"}
     for($j=0;$j -lt 2;$j++){
         $v=[double]$uv[$j]
-        if(![double]::IsFinite($v) -or [Math]::Abs($v) -gt $extent[[string]$order[$j]]/2-.75 -or ($v*4)%1){throw "Port $face outside face or off 25 cm grid."}
+        if(![double]::IsFinite($v) -or [Math]::Abs($v) -gt [Math]::Max(0.0,$extent[[string]$order[$j]]/2-.75) -or ($v*4)%1){throw "Port $face outside face or off 25 cm grid."}
     }
     $layout.Ports[$face]=$uv
     if($layout.Extra.Contains($face)){
@@ -45,7 +61,7 @@ foreach($face in $axes.Keys){
         if($pair.Count -ne 2 -or $face -in $layout.Disabled){throw "Invalid second port on $face"}
         for($j=0;$j -lt 2;$j++){
             $v=[double]$pair[$j]
-            if(![double]::IsFinite($v) -or [Math]::Abs($v) -gt $extent[[string]$order[$j]]/2-.75 -or ($v*4)%1){throw "Second port on $face outside bounds or off grid."}
+            if(![double]::IsFinite($v) -or [Math]::Abs($v) -gt [Math]::Max(0.0,$extent[[string]$order[$j]]/2-.75) -or ($v*4)%1){throw "Second port on $face outside bounds or off grid."}
         }
         if([Math]::Abs($pair[0]-$uv[0]) -lt 1.5 -and [Math]::Abs($pair[1]-$uv[1]) -lt 1.5){throw "Overlapping ports on $face"}
     }
@@ -76,6 +92,7 @@ foreach($port in $layout.PortList){
 if($layout.AssemblyAt -notin 0.1,0.2,0.3,0.5333,0.7667 -or $layout.DamageTilt -lt 0 -or $layout.DamageTilt -gt 15){throw 'Invalid construction threshold or damage tilt.'}
 if(!$layout.Critical.Count -or @($layout.Critical|Where-Object {$_ -notin 1..5}).Count){throw 'Choose critical bands from 1 to 5.'}
 if($layout.Collider -eq 'Compound' -and !$layout.Shapes.Count){
+    if($layout.Height-2*$layout.Inset -lt .7 -or $layout.Width-2*$layout.Inset -lt .64 -or $layout.Depth-2*$layout.Inset -lt .64){throw "Small compound shells require explicit boxes."}
     $x=$layout.Width/2-$layout.Inset;$y=$layout.Height/2-$layout.Inset;$z=$layout.Depth/2-$layout.Inset
     $layout.Shapes=@(foreach($sign in -1,1){
         ,@(0,($sign*($y-.16)),0,(2*$x),.32,(2*$z))

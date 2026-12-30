@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.27";
+        Text="SE2SDK  •  Block Studio 0.28";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -101,7 +101,7 @@ internal sealed partial class Studio : Form
         port.SelectedIndexChanged+=(_,_)=>{view.Selected=port.SelectedIndex;view.Invalidate();UpdateHint();};
         edit.CheckedChanged+=(_,_)=>{view.Editing=edit.Checked||pin.Checked;view.Invalidate();UpdateHint();};
         foreach(var key in new[]{"Width","Height","Depth"})inputs[key].TextChanged+=(_,_)=>{
-            float Dim(string k)=>float.TryParse(inputs[k].Text,System.Globalization.CultureInfo.InvariantCulture,out var d)&&d>=2.5f&&d<=10&&d*2%1==0?d:float.NaN;
+            float Dim(string k)=>float.TryParse(inputs[k].Text,System.Globalization.CultureInfo.InvariantCulture,out var d)&&d>=.5f&&d<=10&&d*2%1==0?d:float.NaN;
             var size=new System.Numerics.Vector3(Dim("Width"),Dim("Height"),Dim("Depth"));
             if(float.IsFinite(size.Length())){view.SizeM=size;view.Fit();UpdateHint();}
         };
@@ -201,9 +201,10 @@ internal sealed partial class Studio : Form
             foreach(var arg in new[]{"-NoProfile","-File",Path.Combine(root,"New-SE2Content.ps1")})start.ArgumentList.Add(arg);
             if(launch && Process.GetProcessesByName("SpaceEngineers2").Length>0)throw new InvalidOperationException("Exit SE2 before testing.");
             if(mode==0){
+                float minSize=Value("BlockType") is "Hinge" or "Rotor" or "Piston"?.5f:2.5f;
                 foreach(var k in new[]{"Width","Height","Depth"})
-                    if(!float.TryParse(Value(k),System.Globalization.CultureInfo.InvariantCulture,out var d)||!float.IsFinite(d)||d<2.5f||d>10||d*2%1!=0)
-                        throw new ArgumentException(k+" must be 2.5 to 10 m in half-metre steps.");
+                    if(!float.TryParse(Value(k),System.Globalization.CultureInfo.InvariantCulture,out var d)||!float.IsFinite(d)||d<minSize||d>10||d*2%1!=0)
+                        throw new ArgumentException(k+$" must be {minSize} to 10 m in half-metre steps.");
                 if(new[]{"AnchorX","AnchorY","AnchorZ"}.Any(k=>Value(k)!="") && view.ToolAnchor==null)
                     throw new ArgumentException("Supply three finite tool coordinates or leave all blank.");
                 if(Value("BlockType") is "Rotor" or "Piston" or "Hinge"){
@@ -234,6 +235,14 @@ internal sealed partial class Studio : Form
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
+                if(id is "Sweep" or "JointPorts" or "JointRange" or "ShaftWidth"){
+                    if(Value("BlockType") is not ("Hinge" or "Piston" or "Rotor"))continue;
+                    if(id=="ShaftWidth" && Value("BlockType")!="Piston")continue;
+                    if(id=="Sweep"){
+                        if(Value(id)=="Full stroke")start.ArgumentList.Add("-FullStroke");
+                        continue;
+                    }
+                }
                 if(id=="ItemName" && Value("BlockType") is ("Hinge" or "Piston" or "Rotor")){
                     start.ArgumentList.Add("-ItemName");start.ArgumentList.Add(Value("HeadName"));continue;
                 }
@@ -327,6 +336,11 @@ internal sealed partial class Studio : Form
             if(view.Joint!=type || headSize.X!=3 || view.HeadBoxes.Length!=1)throw new Exception("Joint preview binding failed");
             view.Phase=.5f;view.DrawToBitmap(bitmap,view.ClientRectangle);
         }
+        inputs["HeadCollider"].Text="Box";
+        foreach(string field in new[]{"Width","Depth","Height","HeadWidth","HeadDepth","HeadHeight"})inputs[field].Text="0.5";
+        inputs["JointRange"].Text="1.5";inputs["ShaftWidth"].Text="0.3";inputs["JointPorts"].Text="Small";
+        if(view.Span!=1.5f || view.PortWidth!=.5f || view.ShaftWidth!=.3f)throw new Exception("Compact joint control mismatch");
+        view.Phase=1;view.DrawToBitmap(bitmap,view.ClientRectangle);
         inputs["BlockType"].Text="Production";
         for(int i=0;i<5;i++){view.Stage=i;view.DrawToBitmap(bitmap,view.ClientRectangle);}
     }

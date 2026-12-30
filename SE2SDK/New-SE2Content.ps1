@@ -11,6 +11,10 @@ param(
     [ValidateRange(0.01,5)][float]$AnimationDistance=1.65,
     [string]$EffectWav,
     [string]$HeadLayoutFile,
+    [ValidateRange(0,8)][double]$ShaftWidth=0,
+    [ValidateRange(0,360)][double]$JointRange=0,
+    [ValidateSet("None","Small","Large")][string]$JointPorts="None",
+    [switch]$FullStroke,
     [ValidateSet('Production','Cargo','Battery','Conveyor','Timer','Hinge','Rotor','Piston')][string]$BlockType='Production',
     [ValidateRange(1,2000000000)][int]$BatteryCapacity=14400000,
     [ValidateRange(1,100000000)][int]$ChargeRate=9599,
@@ -30,6 +34,11 @@ $ErrorActionPreference='Stop'
 $joint=$BlockType -in 'Hinge','Rotor','Piston'
 $assetPrefix=''
 if($joint -and !$PSBoundParameters.ContainsKey("ItemName")){$ItemName="$BlockName head"}
+if(!$joint -and ($JointRange -or $ShaftWidth -or $JointPorts -ne 'None' -or $FullStroke)){throw 'Motion options require a joint.'}
+if($BlockType -ne 'Piston' -and $ShaftWidth){throw 'Shaft width applies to pistons.'}
+$autoRange=!$JointRange
+if($joint -and !$JointRange){$JointRange=switch($BlockType){Piston {15} Hinge {180} Rotor {360}}}
+if($joint -and ($JointRange -lt .1 -or ($BlockType -eq 'Hinge' -and $JointRange -gt 180) -or ($BlockType -eq 'Piston' -and $JointRange -gt 15))){throw 'Choose travel from 0.1 to 15 m, hinge up to 180 degrees or rotor up to 360 degrees.'}
 if($HeadLayoutFile -and !$joint){throw 'Head layouts require a physical joint.'}
 if($joint -and ($PoweredRig -or $ExerciseBlock -or $ConveyorTest -or $ToolTest -or $SignalTest -or $ImpactTest -or $GlowTest)){throw 'Select Standalone for the automatic joint test.'}
 if($MachineryTest){$BuildingTest=$true}
@@ -244,6 +253,7 @@ Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockCon
     Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
 } Override
 Save-Json "$out/ContentIds.json" $ids
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke}}
 $helper=@'
 using System;
 using System.Linq;
@@ -338,6 +348,21 @@ if($Sdk){
     if($joint){
         $top=(Get-Content "$out/Content/Drive.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'.TopPrefab
         if($top -ne $ids.HeadServer){throw 'Compiled mechanical head mismatch.'}
+        if($BlockType -eq 'Piston'){
+            function Read-JointContent($key){(Get-Content "$out/Content/$key.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'}
+            $moving=(Read-JointContent ShaftCollider).SubParts.Changed
+            $render=((Read-JointContent Client)._entity.ObjectBuilders.Changed|Where-Object Index -eq 1).Value.Children.Changed
+            foreach($i in 1..4){
+                $n="Shaft$i"
+                $physics=Read-JointContent "$($n)Physics"
+                $visible=Read-JointContent "$($n)Visual"
+                if($moving[$i-1].Value.Model -ne $physics.Guid -or $render[$i-1].Value.Definition -ne $ids[$n] -or
+                   !$visible.Model -or $visible.Model -ne $physics.Model -or
+                   $visible.Guid -notin (Read-JointContent $n).Components.Value.Definition){
+                    throw "Mismatched visual or collision binding for $n."
+                }
+            }
+        }
         foreach($part in 'Body','HeadBody'){
             $model=(Get-Content "$out/Content/$part.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'
             if(@($model.Dummies.Changed.Value|Where-Object Name -eq Pivot).Count -ne 1){throw "Invalid $part pivot."}

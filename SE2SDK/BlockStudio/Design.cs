@@ -42,6 +42,12 @@ internal sealed partial class Studio
             view.Invalidate();
         };
         AddColliders();
+        Tab("Motion");
+        Field("JointRange","Travel / angle","0");
+        Field("ShaftWidth","Shaft width (m)","0");
+        Choice("JointPorts","Conveyor",["None","Small","Large"]);
+        Choice("Sweep","Joint test",["Short stroke","Full stroke"]);
+        page.Controls.Add(new Label{Bounds=new(16,y,408,202),Text="Use metres for piston travel and degrees for rotation. Zero selects automatic limits and shaft width. Four nested shaft sections need travel ≤ 3.6 × body height. A small port needs 0.5 m and a large port needs 1.5 m across both mounting faces. Full stroke drives out and back in an isolated test world."});
         Tab("Joint");
         Field("HeadName","Head name","Mechanical head");
         Field("HeadWidth","Head width (m)","3");
@@ -62,17 +68,20 @@ internal sealed partial class Studio
                 view.HeadCompound=inputs["HeadCollider"].Text=="Compound";
                 view.HeadBoxes=HeadBoxes();
                 view.Phase=pose.Value/100f;
+                view.Range=Number("JointRange");
+                view.ShaftWidth=Number("ShaftWidth");
+                view.PortWidth=inputs["JointPorts"].Text switch{"Large"=>1.5f,"Small"=>.5f,_=>0f};
                 string value=view.Joint switch{
-                    "Piston"=>$"{view.Phase*3:0.00} m",
-                    "Hinge"=>$"{view.Phase*90:0}°",
-                    "Rotor"=>$"{view.Phase*360:0}°",
+                    "Piston"=>$"{view.Phase*view.Span:0.00} m",
+                    "Hinge"=>$"{view.Phase*view.Span:0}°",
+                    "Rotor"=>$"{view.Phase*view.Span:0}°",
                     _=>"Select a joint on Stages"
                 };
-                caption.Text=$"Pose   {value}\n\nUse Generated body and Standalone. Base and head dimensions use 0.5 m steps from 2.5 to 10 m. The preview shows the moving envelope. Use Collision for head bounds. Compound boxes use x,y,z,w,h,d in metres. Blank uses a shell. Ports are omitted.";
+                caption.Text=$"Pose   {value}\n\nUse Generated body and Standalone. Base and head dimensions use 0.5 m steps from 0.5 to 10 m. The preview shows the moving envelope. Use Collision for head bounds. Compound boxes use x,y,z,w,h,d in metres. Blank uses a shell. See Motion for travel and ports.";
             }catch(FormatException){caption.Text="Enter head dimensions in metres.";view.HeadSize=default;}
             view.Invalidate();
         }
-        foreach(string id in new[]{"BlockType","HeadWidth","HeadHeight","HeadDepth","HeadInset","HeadCollider","HeadShapes"})
+        foreach(string id in new[]{"BlockType","JointRange","ShaftWidth","JointPorts","HeadWidth","HeadHeight","HeadDepth","HeadInset","HeadCollider","HeadShapes"})
             inputs[id].TextChanged+=(_,_)=>RefreshJoint();
         pose.ValueChanged+=(_,_)=>RefreshJoint();
         RefreshJoint();

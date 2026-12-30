@@ -1,4 +1,4 @@
-# SE2ML 0.27 scripting guide
+# SE2ML 0.28 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1506,3 +1506,14 @@ foreach (var ray in changes)
 ```
 
 A detached or replaced head invalidates the sample. Use ProbeCompoundAsync on the single-block head grid to inspect specific shapes. An open shell may have zero centre hits.
+
+## 0.28 joint limits and conveyor links
+
+```csharp
+var link = api.GetConnection(axis.Id);
+if (link?.ConveyorConnected == true)
+    api.Log("Mechanical conveyor connection active");
+bool applied = await axis.SetJointLimitsAsync(0f, MathF.PI / 2, token);
+```
+
+The example sets a 90 degree upper limit on a compatible rotary joint. For pistons use metres. Bounds must be finite, increasing, inside the definition range and include the current position. Local writes require an attached, idle, unlocked joint and the local owner's build and block permissions. Read back Hinge.Minimum and Hinge.Maximum or Piston.MinLimit and Piston.MaxLimit after the next snapshot. ConveyorConnected is nullable when there is no mechanical conveyor component. Verify actual item routes using inventory snapshots.

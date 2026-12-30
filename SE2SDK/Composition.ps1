@@ -18,10 +18,12 @@ foreach($side in 'Server','Client'){
     if($ids.Effects -and $side -eq 'Client'){$expected++}
     if($BlockType -ne 'Production'){$expected=3;if($side -eq 'Server' -and $BlockType -in 'Cargo','Battery'){$expected++}}
     if($joint -and !$assetPrefix){$expected=4}
+    if($BlockType -eq 'Piston' -and !$assetPrefix){$expected++}
     if($delta.Changed.Count -ne $expected){throw "Unsupported $side composition. Check installed definitions."}
     $composition=@{Components=$delta}
     $entity=@{Definition=New-ContentId $comp}
     if($side -eq 'Server' -and $BlockType -eq 'Battery' -and $moduleCount -ne 4){Set-BatteryModules $composition $entity}
+    if($BlockType -eq 'Piston' -and !$assetPrefix -and $side -eq 'Client'){$entity.ObjectBuilders=$shaftObjects}
     Write-Asset $comp $base $composition
     Write-Asset $side (Read-Base "$($a)_$side.def") @{_entity=$entity}
 }

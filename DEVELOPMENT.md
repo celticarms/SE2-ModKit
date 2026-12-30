@@ -79,3 +79,18 @@ A 3.5 × 5.5 × 3 m piston carried a 3.5 × 2.5 × 3 m compound head. Travel rea
 The content pipeline can return 301 with LOD recommendations. Restrict acceptance to the recognized model LOD warnings on joint projects and still require valid compiled definitions and successful cache generation. Keep generated assets and local game data outside Git.
 
 Final extracted SDK check used -TestInGame with a 3.5 × 3 × 3 m rotor and 4 × 2.5 × 3 m head. The runtime matched the generated head ID and measured 0.517 rad, six paired face hits, four changed fixed rays and a successful reverse. Block Studio --check exercised the preview bindings and rendering. The full build and launch used the packaged PowerShell path.
+
+## 0.28.0-alpha
+
+The 0.27 Quick Start Survival rerun attached the generated hinge, moved to 0.479 rad, matched six head rays, changed four fixed rays and reversed. The 0.28 local test matrix used separate fresh projects on the installed game.
+
+| Fixture | World | Result |
+| --- | --- | --- |
+| Fold28B, 0.5 m cube base and head, small ports | Empty World | Reached 90 degrees and returned to zero. Both directions covered 10/10 intervals with zero head misses. |
+| Spin28, 1.5 × 2 × 1.5 m base, large ports | Empty World | Reached 360 degrees and returned to zero. Both directions covered 10/10 intervals with zero head misses. |
+| Ram28E, 1.5 × 2 × 1.5 m base, 0.5 m high head, small ports | Empty World | 4 m out and back, 45/45 extension and 33/33 retraction shaft probes. |
+| Ram28E | Quick Start Survival, Creative=false and IsStatic=true | 4 m out and back, 44/44 extension and 33/33 retraction shaft probes, 90 head samples without misses. |
+
+At extension the measured shaft widths were 0.750, 0.645, 0.540 and 0.435 m in both worlds. The native component reported a conveyor link throughout each successful sweep. The checks do not establish cargo-to-cargo transfer or payload limits. The four shaft render references were checked against their physics models. Visual appearance was not manually inspected.
+
+Initial moving probes could overshoot a retracting shaft because device snapshots lag physics. The retraction probe now allows 350 ms of travel and counts only exposed samples. The airborne Survival fixture lost the base and a ground-level placement gave inconsistent readings. A local harness aligned the base with planet up and anchored the battery in terrain, then confirmed the grid was static. The packaged automatic test remains isolated in Empty World. Small blocks use two fracture groups. The game content builder still reports LOD recommendations on these custom sizes.
