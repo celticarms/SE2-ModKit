@@ -1,0 +1,14 @@
+{
+  "solution": {
+    "path": "..\\SE2.sln",
+    "projects": [
+      "Loader\\SE2ML.Loader.csproj",
+      "Native\\SE2ML.Native.csproj",
+      "Native\\Probe\\Probe.csproj",
+      "Launcher\\SE2ML.PlayNet10.csproj",
+      "DevConsole\\DevConsole.csproj",
+      "ConsoleTests\\ConsoleTests.csproj",
+      "SmokeHost\\SmokeHost.csproj"
+    ]
+  }
+}

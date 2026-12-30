@@ -1,0 +1,219 @@
+# SE2SDK 0.22.0-alpha
+
+Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Build your first mod
+
+Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
+
+```powershell
+dotnet new install .\SE2ML.SE2SDK.0.22.0-alpha.nupkg
+dotnet new se2mod -n MyFirstMod
+dotnet build .\MyFirstMod -c Release
+```
+
+Choose a unique name starting with an ASCII letter and using letters, numbers or underscores. Open MyFirstMod.csproj in your editor. The lib folder contains the compile-time API and IntelliSense documentation. The generated project has no dependency on the game, Git checkout, Workshop or a package feed. To remove the installed template, run `dotnet new uninstall SE2ML.SE2SDK`.
+
+## Try the command in SE2
+
+From the extracted kit folder, with Steam running and SE2 closed, set the path below to your Game2 directory.
+
+```powershell
+$game = 'C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers2\Game2'
+dotnet build .\MyFirstMod -c Release "-p:SE2Kit=$PWD"
+./Start-SE2.ps1 -GameDir $game -Check
+./Start-SE2.ps1 -GameDir $game
+```
+
+The optional SE2Kit property checks the host DLL against your project reference and copies only your mod DLL and manifest. It replaces files with the same ID. To iterate, rebuild with that property and reload the running mod in F8 after the build succeeds. A new mod needs a fresh launch.
+
+Use a local test world. Press F8 and enter `MyFirstMod`. The command reports cargo blocks, sampled cargo weight and working refineries. Enter `grids` to find session IDs, then try `MyFirstMod 1` for grid 1. The log follows changing samples every five seconds. Try `mods list`, `mods disable MyFirstMod`, `mods enable MyFirstMod` and `mods reload MyFirstMod`. Look for messages in SE2ML.log beside the launcher.
+
+## Make it yours
+
+Edit Mod.cs. Register commands once in OnLoad. Read the world and start timers in OnWorldLoaded. The host cancels scheduled work when a world ends or the mod stops. Release your own external resources during cleanup. The scripting guide in the kit describes more APIs.
+
+The generated Mods directory contains exactly MyFirstMod.mod.dll and MyFirstMod.mod.json. Distribute those files together for this example. Keep the shared API, loader and game files out of your mod. Only install trusted code. Mods run with the game's permissions.
+
+The kit uses SE2's installed runtime and launches through the native plugin argument. It includes DevConsole and no game files. The loader is experimental and may need rebuilding after a game update.
+
+## Check the local build tool
+
+Run `MyFirstMod builder` in F8 to inspect the placement preview. Watch SE2ML.log for builder mode and symmetry changes. The SDK reports syncing separately from off while player settings load. For the placement subscription example see SCRIPTING.md.
+
+The starter shows a placement label while building. Green means ready, orange lists blocking reasons and white indicates unknown validation. In F8 use MyFirstMod hud off or MyFirstMod hud on. Reloading the mod restores the default on setting. The builder command includes the verdict even when the overlay is off.
+
+### Refinery panel
+
+Enter `MyFirstMod panel on` in F8 to show the working refinery count across loaded grids. The bar shows the share working. Enter `MyFirstMod pin` to show the panel and toggle a temporary marker 20 metres ahead of the camera. The point stays fixed in world space. F7 is the sample button shortcut when the game delivers keyboard input. The button also accepts left presses when SE2 provides a visible HUD cursor. Inputs are shared with the game. Use `MyFirstMod panel off` to hide the panel and clear the marker. The panel starts off on mod load.
+
+### Monitor settings
+
+Run `MyFirstMod edit` in F8 and close the console to give the editor focus. Drag the header, set the distance for the next pin, choose a color and type a label. Use X or repeat the command to close. Try `MyFirstMod pin` to place or clear a marker. In a saved world the window position, pin range, color, label and Panel mass checkbox persist across reloads.
+
+You can also type `settings` in F8 and hide the console. Choose MyFirstMod in Mod settings. Use Inventory for individual cargo stacks and Cargo for container totals. Scroll with the wheel or click the scroll track. Samples refresh every five seconds. A dash means a missing reading. Use < Mods to switch editors. Only mods that register a window appear here. The shared menu leaves the refinery panel off until you enable it.
+
+### Window and cargo tools
+
+Resize the monitor with the bottom-right grip. Hover over Range for help. Search Inventory or Cargo and click a column header to sort. Ctrl+F7 requests the monitor. In the native terminal this shortcut queues it for return to gameplay. F8 and the command **terminal** open the companion controls for the interacted block. Choose Open monitor on a block with inventory.
+
+For live moves, enter **MyFirstMod move 123 456** in F8, replacing the numbers with two connected cargo block IDs from Cargo. This command opens their first inventories. Drag across or right-click a stack. Choose One, Half, All or type a quantity, then select Move. Cancel dismisses the request. The change affects the world. Scroll each pane independently. Close with X.
+
+### Native controls and shortcuts
+
+Run `terminal open` in F8, hide the console and expand **SE2ML / Mods** in the top right of the character terminal. Choose Monitor, then close the terminal. In Settings click Shortcut and press a new combination. The sample saves it per world. Use Ctrl or Alt to also enable the terminal shortcut. F8 and Escape are reserved. Right-click the monitor to hide the refinery panel with confirmation. The F8 editor command remains available.
+
+### Block controls in 0.13
+
+In single-player open **SE2ML / Mods**, type part of a device name such as cargo and choose **Find blocks**. Select a result to view its grid, session ID, access label and **Open monitor** action on inventory blocks. The name and power controls make live changes. Search again to switch targets. See SCRIPTING.md for permissions and the multiplayer adapter preview.
+
+### Debug a development mod in 0.14
+
+The template registers a Diagnostics tab for selected devices and a read-only console toolkit. Press F8 and try these commands with a live session ID from **blocks refinery** or **blocks cargo**. Replace MyFirstMod with your generated project name.
+
+| Command | Result |
+| --- | --- |
+| MyFirstMod-debug status | API version, session role, block and recipe counts |
+| MyFirstMod-debug inspect 1650 | Current access, power, HUD, inventory links and queue length |
+| MyFirstMod-debug watch 1650 | Start one block watcher and clear its history |
+| MyFirstMod-debug events | Last 64 sampled changes in this world |
+| MyFirstMod-debug stop | Stop watching |
+| MyFirstMod-debug routes | Preview the first eligible inventory stack, with block ID and inventory index |
+| MyFirstMod-debug queue 4787 | Active batch and up to 20 waiting orders |
+
+Run **terminal open**, hide F8, expand **SE2ML / Mods**, select an editable block and scroll to **MyFirstMod / Diagnostics**. Switch back to **Block** to edit. Refresh to resample. See SCRIPTING.md for queue management, routing and event examples.
+
+### Explore a live world in 0.15
+
+Press F8, enter **MyFirstMod-debug explorer**, then hide the console with Escape. Use the searchable API, Devices, Grids and Resources tables. Resize with the bottom-right grip and close with X. Enter **MyFirstMod-debug grid 1** to inspect a grid’s mechanical peers, endpoint count, electrical group and power. Replace 1 with an ID from Grids.
+
+The sample registers a MachineMonitor component per production block. Check SE2ML.log for queue count changes. Automatic orders, transfers and resource writes are opt-in. See SCRIPTING.md for reversible trials and stock controllers.
+
+## Generate a native production block
+
+Use the full kit ZIP, PowerShell 7, your installed Game2 folder and the matching Space Engineers 2 Mod SDK. Choose a unique project name and an empty destination name. Project and definition IDs derive from Name. Keep it stable across builds. The generator refuses to overwrite a project.
+
+```powershell
+$game = 'C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers2\Game2'
+$sdk = 'E:\SteamLibrary\steamapps\common\Space Engineers 2 - Mod SDK'
+./New-SE2Content.ps1 -Name PressWorks -GameDir $game -Sdk $sdk
+./Start-SE2.ps1 -GameDir $game -ContentProject ./PressWorks/PressWorks.vrgproj -Check
+./Start-SE2.ps1 -GameDir $game -ContentProject ./PressWorks/PressWorks.vrgproj
+```
+
+Omit -Sdk to generate source only. The builder and cache pass produce build.log and cache.log. Launch requires both caches and a restart. Test with a new creative world. With MyFirstMod installed, open F8 and run `MyFirstMod-debug content Press`. Match the block, item and recipe GUIDs to ContentIds.json. Then place the machine, connect power, supply two steel plates and queue one Pressed Plate. Verify input and output counts after completion.
+
+The example derives a production block from the installed assembler and a new item from steel plate. It uses existing visuals. Customize -BlockName, -ItemName, -InputPlates (2), -Seconds (5) and -PowerKW (800). Changes to the installed definition layout may require generator updates. Keep generated game content local.
+
+The sample also registers Ctrl+F6 to open its monitor when targeting a usable inventory block. See SCRIPTING.md for saved components, rules and grid impulses.
+
+## 0.17 custom machine workflow
+
+Start with the creative test above. The generator now emits a C# companion in the project root, for example PressWorksMachine.cs. Copy that file beside Mod.cs in a se2mod project. In OnLoad call `PressWorksMachine.Install(Api);` to register a Production tools tab for the exact block ID. In OnWorldLoaded optionally call `PressWorksMachine.Effects(Api);`. Rebuild and deploy the mod to the same kit used to launch the content. Changing the project name changes the generated class and all definition IDs.
+
+The tab reports output quantity and external port count. Produce one more submits one batch against the current output target if idle and editable. A successful order still requires power, inputs and space. The generator uses the assembler footprint, attachment points, conveyors, damage states and construction stages. The moving side tool can be customized independently of the body.
+
+```powershell
+./New-SE2Content.ps1 -Name Forge17 -GameDir $game -Sdk $sdk -BlockName 'Forming Press' -ItemName 'Formed Sheet' -AnimationSpeed 0.35 -AnimationDistance 0.8 -UseSound 'event:/SFX/Block/Assembler' -ModelFolder ./ToolArt
+```
+
+- Omit ModelFolder to keep the existing moving tool. To supply art, use a dedicated, trusted folder with one top-level VRage .model, its .model.meta and its dependencies, including matching metadata. The generator copies the folder locally. PBR material definitions, FBX geometry and associated textures are supported. Preserve GUIDs and keep the mesh aligned to the side tool's local origin. Alternatively pass -ModelAsset with a model GUID already available to the launched project.
+- AnimationSpeed sets the tool's positive local Z velocity. AnimationDistance sets travel. Defaults are 0.5 and 1.65. SE2 controls the native production animation. The optional C# effect can also pulse a named emissive part.
+- UseSound and DestroyedSound select existing SE2 SFX events. Use known paths from the installed game. The generator checks syntax only. It does not import audio banks or arbitrary WAV files.
+- Rebuild and restart for native content edits. C# companion changes can use the usual mod reload process. A failed import can leave logs and partial assets. Generate into a fresh directory after fixing the issue.
+
+## Block Studio and full bodies in 0.21
+
+Extract the full ZIP. Launch Studio/BlockStudio.exe on Windows with .NET 9 Desktop Runtime and PowerShell 7. Select the Paths tab, choose Game2, Keen's Mod SDK and an existing writable output parent. For generated geometry select Blender 5.1. Use the Blender executable you installed. The build runs a factory-startup background process without editing any open Blender scene.
+
+1. On Machine choose a unique project ID, display names, timing, power and motion. Keep the same ID when rebuilding into another parent to retain stable GUIDs.
+2. On Appearance choose Generated, Installed assembler or Import FBX set. The selector above the schematic shows five stages of the generated body. The schematic illustrates proportions and fracture bands. Check the actual imported art in SE2.
+3. Optionally select a moving-tool folder, existing game event paths or a local PCM WAV loop. Save settings to JSON to reuse them. Loading settings intentionally leaves the Blender executable unchanged.
+4. Click Build project. Inspect geometry.log, build.log and cache.log in the resulting project if a stage fails. For C# controls and audio copy the generated Machine.cs companion (prefixed with the project ID) to your mod and register it as in the 0.17 example. Native assets require a game restart.
+
+Equivalent CLI with the same Game2 and SDK variables used above
+
+```powershell
+./New-SE2Content.ps1 -Name Vector18 -CustomBody -GameDir $game -Sdk $sdk -EffectWav ./click.wav
+./Start-SE2.ps1 -GameDir $game -ContentProject ./Vector18/Vector18.vrgproj
+```
+
+The default generated press uses a 2.5 × 5 × 5 m envelope on the assembler grid. Its original Blender geometry has three or four detail levels. The intact collider is a solid box. Five named horizontal glTF collision sections support the damaged and fractured meshes. The middle band is critical. The construction model changes from Frame at 0% to Assembly at 30% and Body at 100%. Construction and damage use native definition references. The six port positions are editable. Terminal and module anchors scale with the body. The two moving tool mounts are still based on the assembler.
+
+For advanced imports, -BodyFolder expects Frame, Assembly, Body, Damaged and Fracture FBX files with matching .materials.txt files containing one installed assembler material name per line. Supply lower detail files such as Body_1.fbx and Body_1.materials.txt in continuous numerical order. Optional per-stage .hkt files override the installed collision references. Imported bodies must match the assembler mount and fracture layout, including critical groups 03, 12 and 13. The generated five-band mapping applies only to Generated mode. Arbitrary FBX imports and user-provided HKT files need independent validation in Keen's tools.
+
+### Edit and test a generated machine
+
+Run Studio/BlockStudio.exe from an extracted kit. Use Windows with .NET 9 Desktop Runtime, the .NET 9 SDK and pwsh on PATH. Select the Game2 folder, the Keen Mod SDK root containing Editor and GameData, Blender 5.1 and an existing output parent on Paths. Use a fresh project ID for each build. Existing projects are never overwritten.
+
+1. Select Generated. Drag the preview to orbit and use the wheel to zoom. This is a simplified 3D view of the generated press, including ports, collision bounds and construction stages. Use FBX for the textured mesh viewer. HKT files have no editor visualization.
+2. On Layout set width, height and depth between 2.5 and 10 m in 0.5 m steps. Inset shrinks the collision box and its five fracture bands by 0–12 cm on each side. Set Mount faces to All or a comma and space separated list drawn from Forward, Backward, Left, Right, Up and Down. Keen generates attachment groups on those faces.
+3. On Ports, choose a face and use Add port or Remove selected. Add as many 0.5 m or 1.5 m ports as fit. Check Drag port and click or drag the centre on the face. The editor clamps each opening inside the face and snaps it to 25 cm. U/V correspond to X/Y for front and back, Z/Y for left and right and X/Z for top and bottom. These are local coordinates even when viewed from behind. Turn off drag mode to orbit.
+4. Tool accepts an optional moving tool anchor in metres relative to the body centre. Check travel and clearance in game. The generator adds the engine half-cell bias. Appearance accepts a trim PNG up to 32 MiB. Layout accepts a PBR .def whose dependencies are available to the game. PNG overrides its color map, with default metal input. The SDK does not collect missing material dependencies.
+5. Close SE2 and click Test in SE2. The SDK builds a new project, stages a private Playtest directory with the companion alone and launches SE2. The Studio launch requests the built-in EmptyWorld template. In the first empty single-player session it places one completed block 16 metres ahead. It never seeds inventories. SE2 can autosave the test world and make it the latest save. Use Start-SE2.ps1 without -StudioWorld for a manual launch. Check Playtest/SE2ML.log for Studio geometry, and Playtest/companion.log for C# build errors. Use Build project for content only.
+
+For scripts, pass -CustomBody -LayoutFile layout.json and optionally -TrimTexture, -TrimMaterial and -TestInGame to New-SE2Content.ps1. The CLI layout file differs from the Studio settings file. Reuse the emitted Layout.json or start with this example.
+
+```json
+{"Collider":"Convex","Disabled":["Left","Back"],"Extra":{"Front":[0,1.25]},"Width":3,"Height":5.5,"Depth":4,"Inset":0.06,"Mounts":"Up, Down","Tool":[0.25,0.5,-0.75],"Ports":{"Front":[-0.5,-0.5]}}
+```
+
+### Studio preview and placement in 0.20
+
+- FBX reads a selected mesh through Blender in the background. With no file selected it uses the active stage in the Appearance import folder. Click Load textured preview again after switching stages. The viewer centres the geometry and renders UVs, direct image links on Principled base color and the optional PNG trim. If the named trim is absent the PNG covers all materials. The viewer uses fallback colors for unresolved maps, scales textures to at most 512 pixels per side and accepts up to 250,000 triangles. This approximates materials without engine lighting or PBR effects. Leaving the tab returns to the generated layout.
+- Choose Convex for a closed mesh hull derived from the generated body. It spans gaps. The five damage sections remain boxes. The layout overlay shows the bounds. Custom FBX sets retain the separate HKT workflow.
+- For legacy layouts Disabled lists faces with zero ports and Extra holds a second large centre per face. PortList takes precedence. Check reachability with the live inventory graph.
+- On Tool choose XY, ZY or XZ and drag to position the tool origin. The third axis is preserved. Play tool motion uses the Machine speed and travel in a local Z round trip. Preview tool FBX shows a centred mesh as an overlay. Neither the marker nor the optional overlay tests collision, skinning or production timing. Build-time tool substitution still uses the model folder.
+- A test launch uses -startContent:EmptyWorld and a generated prefab ID. Placement skips subsequent sessions, existing grids and remote worlds. Look for Studio placed, Studio ports and Studio geometry in the playtest log. The standalone grid needs a separate power source for production.
+
+### Block Studio 0.21 workflow
+
+Use Generated on Appearance. On Stages select Production, Cargo or Battery. Give the block a suitable name on Machine. Utility types use the shared generated shell, a native functional composition and a diagnostics tab. Cargo uses CargoKg as its maximum mass. Battery inherits the installed Battery250 capacity and requires its cell slots and action points. Check front clearance against the battery cells when arranging ports. Machine recipe fields only affect Production. Leave moving tool, timeline and audio overrides empty for utilities. A model port alone cannot add routing behavior to a component.
+
+On Layout select Compound. The intact shell uses two caps, four posts and a central box by default. For custom boxes enter rows such as `0,1,0,2,0.3,2;0,-1,0,2,0.3,2` on Stages. Each row is centre X/Y/Z followed by full width, height and depth in metres. Inset applies to generated defaults. The dotted outlines are design geometry. The engine owns the final physics shapes. Damaged and fractured models retain five horizontal boxes.
+
+Set Assembly ratio to choose the first native threshold showing Assembly. Frame precedes it and the completed mesh appears at 100%. Damage tilt controls the angle of the damaged ram in degrees from 0 through 15. Critical bands run from bottom to top, 1 through 5. Enter a comma-separated list and inspect the coral outlines in Fracture groups. A generated project contains the stage models, critical fracture changes and Layout.json.
+
+A CLI layout can specify the complete list of openings. An empty array removes them all. Leave at least half the sum of two widths between centres along either U or V on the same face. After resizing, check for overlap. The generator rejects overlaps and positions off the 25 cm grid.
+
+```json
+{"Width":3,"Height":5.5,"Depth":4,"Mounts":"Up, Down","Collider":"Compound","Critical":[2,4],"AssemblyAt":0.2,"DamageTilt":9,"PortList":[{"Face":"Front","U":0,"V":1.25,"Size":1.5},{"Face":"Front","U":0,"V":0,"Size":0.5},{"Face":"Front","U":0,"V":-1.25,"Size":1.5},{"Face":"Top","U":0,"V":0,"Size":1.5}]}
+```
+
+Choose Powered on Stages and Test in SE2. A large top port and both vertical mount faces are required. This starts a fresh single-player Empty World with cargo above the first large top port and a battery below the block. Studio does not add items or queue recipes. Check Playtest/SE2ML.log for live grid membership, inventory and power. A supplied battery reading alone cannot establish discharge under load.
+
+```powershell
+./New-SE2Content.ps1 -Name PulseLab -BlockName 'Pulse press' -GameDir $game -Sdk $sdk -CustomBody -LayoutFile ./layout.json -Timeline '0,0,0.2;1,1,1;3,0,0.2' -PoweredRig -TestInGame
+./New-SE2Content.ps1 -Name BinLab -BlockType Cargo -CargoKg 50000 -BlockName 'Test bin' -GameDir $game -Sdk $sdk -CustomBody
+./New-SE2Content.ps1 -Name CellLab -BlockType Battery -BlockName 'Test battery' -GameDir $game -Sdk $sdk -CustomBody
+```
+
+Timeline rows are seconds, travel in metres and brightness. Play or scrub to inspect them. The production companion exposes Timeline and uses its brightness during production, targeting EmissiveGreen by default on generated bodies with ports. The native translator accepts a single speed and distance. The exporter uses peak travel and round-trip duration, and the 0.22 companion supplies asymmetric timing and holds during production. Leave Timeline blank for the original Machine speed and distance.
+
+### Block Studio 0.22 workflow
+
+Use a fresh project ID. Choose Generated on Appearance, then select a block type on Stages. The new Conveyor template uses the native junction component and needs at least two ports. Timer uses the native timer composition. The shared generated shell gives these templates the same body, collider and stage editing options as Cargo and Battery. Template-specific settings only affect the selected type.
+
+**Visual colliders.** Open Boxes and choose Use shell to turn the seven automatic boxes into editable rows, or Add box to start with a single custom shape. Select a row, choose Front, Left or Top and drag to move the gold outline. Shift-drag right or up to enlarge about its centre. Movement and half-extent changes snap to 5 cm. Switch planes to edit the third axis. Positions and sizes are in metres. Removing the final row restores the automatic shell. Explicit boxes retain their dimensions when the body is resized. Recheck clearance after resizing. The layout validator rejects out-of-bounds boxes. These controls edit the intact compound model. Fracture bands are separate.
+
+**Battery.** Power uses the native kW·s and kW units. Multiply MWh by 3,600,000 and MW by 1,000. The example requests 6 MWh, 12 MW input and 13.5 MW output. The playtest companion reads the loaded BatterySpec in engineering units. This reports definition limits. Available charge and actual power depend on the installed cells and grid.
+
+```powershell
+./New-SE2Content.ps1 -Name AmpLab -BlockType Battery -BlockName 'Lab battery' -GameDir $game -Sdk $sdk -CustomBody -BatteryCapacity 21600000 -ChargeRate 12000 -DischargeRate 13500
+./New-SE2Content.ps1 -Name ClockLab -BlockType Timer -BlockName 'Lab timer' -GameDir $game -Sdk $sdk -CustomBody
+./New-SE2Content.ps1 -Name LinkLab -BlockType Conveyor -BlockName 'Lab junction' -GameDir $game -Sdk $sdk -CustomBody -LayoutFile ./junction.json -ConveyorTest -TestInGame
+```
+
+Use this minimal junction.json for two opposing ports.
+
+```json
+{"Mounts":"Up, Down","PortList":[{"Face":"Top","U":0,"V":0,"Size":1.5},{"Face":"Bottom","U":0,"V":0,"Size":1.5}]}
+```
+
+**Test setups.** Choose one setup and click Test in SE2. The game can create automatic saves. Close the game before launching again.
+
+- Standalone places one block. Powered adds a battery below and cargo above.
+- Conveyor test adds two cargo endpoints. Use a large top port, a centred large bottom port, and both vertical mounts. The companion checks two-way inventory connectivity. The shipped test leaves stock alone. Use DistributeAsync for item-level checks.
+- Build and destroy is destructive. The editor asks before launch. The CLI equivalent is `-ExerciseBlock` with `-TestInGame`. The native test requires the newly spawned standalone grid in the initial single-player Empty World. It changes build progress to 5%, 30%, 80% and 100%, requests damage and logs the observed state. It skips existing grids and does not simulate component consumption, welding time or grinder recovery. Check Playtest/SE2ML.log for Studio build, Studio damage and Studio removed.
+
+**Runtime animation.** Regenerate the production companion to include the animation GUID. During production it submits timeline travel to the matching local client translator. Model-only installs keep the native constant-speed fallback. A model needs an exposed emissive material to show brightness changes.

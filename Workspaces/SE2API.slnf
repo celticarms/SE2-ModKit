@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "..\\SE2.sln",
+    "projects": [
+      "Api\\SE2ML.csproj",
+      "LifecycleTests\\LifecycleTests.csproj"
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+# Run from an extracted developer kit with the stock game runtime.
+param([Parameter(Mandatory)][string]$GameDir, [switch]$Check, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest)
+$ErrorActionPreference = 'Stop'
+$game = (Resolve-Path -LiteralPath $GameDir).Path
+$exe = Join-Path $game 'SpaceEngineers2.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Specify the installed Game2 directory.' }
+if ($PSScriptRoot.Contains(';')) { throw 'Extract the kit to a path without semicolons.' }
+foreach ($name in 'SE2ML.Native.dll','SE2ML.Loader.dll','SE2ML.dll') {
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing $name" }
+}
+$start = [Diagnostics.ProcessStartInfo]::new($exe)
+$start.UseShellExecute = $false
+$start.WorkingDirectory = $game
+$null = $start.Environment.Remove('DOTNET_STARTUP_HOOKS')
+$null = $start.Environment.Remove('SE2ML_REFINERY_TEST')
+$start.Environment['SteamAppId'] = '1133870'
+$start.Environment['SteamGameId'] = '1133870'
+$start.ArgumentList.Add('-plugins:' + (Join-Path $PSScriptRoot 'SE2ML.Native.dll'))
+if ($ContentProject) {
+    $project=Get-Item -LiteralPath $ContentProject
+    if ($project.Extension -ne ".vrgproj" -or $project.FullName.Contains(";")) { throw "Choose one local .vrgproj file." }
+    foreach ($file in "contentcache.vrb","definitionsets.vrb") {
+        if (!(Get-Item -LiteralPath (Join-Path $project.DirectoryName "Content/$file")).Length) { throw "Missing content cache." }
+    }
+    $install=Split-Path $game
+    $start.ArgumentList.Add("-startupTag:HUB")
+    $start.ArgumentList.Add("-projectPaths:"+$project.FullName)
+    $start.ArgumentList.Add("-globalProjectDirs:$install\GameData;$install\VRage\GameData")
+}
+if($ConveyorTest){
+    if($PoweredRig){throw 'Choose one rig.'}
+    $PoweredRig=$true
+    $start.ArgumentList.Add('-se2route')
+}
+if($ExerciseBlock){
+    if($PoweredRig){throw 'The destructive exercise runs only on a standalone test block.'}
+    $StudioWorld=$true
+    $start.ArgumentList.Add('-se2exercise')
+}
+if($PoweredRig){
+    if(!$ContentProject){throw 'Select a generated project for powered testing.'}
+    $StudioWorld=$true
+    $layout=Get-Content -LiteralPath "$($project.DirectoryName)/Layout.json" -Raw|ConvertFrom-Json
+    $port=$layout.PortList|Where-Object {$_.Face -eq 'Top' -and $_.Size -eq 1.5}|Select-Object -First 1
+    if(!$port -or ($layout.Mounts -ne 'All' -and ('Up' -notin ($layout.Mounts -split ', ') -or 'Down' -notin ($layout.Mounts -split ', ')))){
+        throw 'Powered tests require top and bottom mounts and a large top conveyor port.'
+    }
+    if($ConveyorTest -and !($layout.PortList|Where-Object {$_.Face -eq 'Bottom' -and $_.Size -eq 1.5 -and $_.U -eq 0 -and $_.V -eq 0})){
+        throw 'Conveyor testing needs a centered large bottom port.'
+    }
+    $gap=[int](2*$layout.Height+5)
+    $start.ArgumentList.Add("-se2rig:$gap,$([int](4*$port.U)),$([int](4*$port.V))")
+}
+if($StudioWorld){
+    if(!$ContentProject){throw 'StudioWorld needs a generated content project.'}
+    $manifest=Get-Content -LiteralPath "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json
+    $prefab=[guid]$manifest.Server
+    if($prefab -eq [guid]::Empty){throw 'Missing studio prefab.'}
+    $start.ArgumentList.Add('-startContent:EmptyWorld')
+    $start.ArgumentList.Add("-se2studio:$prefab")
+}
+if ($Check) {
+    Write-Output "Launch check passed for $exe"
+    return
+}
+if (Get-Process -Name SpaceEngineers2 -ErrorAction SilentlyContinue) { throw 'Close SE2 before launching another instance.' }
+[Diagnostics.Process]::Start($start) | Select-Object Id, ProcessName

@@ -1,0 +1,13 @@
+{
+  "solution": {
+    "path": "..\\SE2.sln",
+    "projects": [
+      "SE2SDK\\SE2SDK.csproj",
+      "StationTools\\StationTools.csproj",
+      "HelloWorld\\HelloWorld.csproj",
+      "BlockReader\\BlockReader.csproj",
+      "ProductionTest\\ProductionTest.csproj",
+      "PowerTest\\PowerTest.csproj"
+    ]
+  }
+}

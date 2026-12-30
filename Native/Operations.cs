@@ -1,0 +1,116 @@
+using System.Collections.Immutable;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
+using Keen.Game2.Simulation.WorldObjects.Items;
+using static Keen.Game2.Simulation.WorldObjects.CubeBlocks.Production.ItemConverters.ItemConverterComponent;
+
+namespace SE2ML.Native;
+
+public sealed partial class BlockObserver
+{
+    private bool CanWrite(long id,long player) =>
+        ClientAccess.Current?.Session is { LocalOnly:true,HasServerAuthority:true } session &&
+        session.LocalPlayerId==player && MayUseUnrestricted(id,player);
+
+    private async Task<bool> WriteHud(long id,long player,bool expected,bool value,CancellationToken token)
+    {
+        if(closed) return false;
+        var scene=Session.Scene;
+        await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() || !CanWrite(id,player) ||
+            permissionBlocks[id].Block is not FunctionalBlockComponent block || block.ShowOnHud!=expected) return false;
+        block.ShowOnHud=value;
+        if(block.ShowOnHud!=value) return false;
+        if(DeviceAccess.Current.TryGetValue(id,out var old))
+            DeviceAccess.Current.TryUpdate(id,old with { ShowOnHud=value },old);
+        return true;
+    }
+
+    private async Task<QueueSnapshot?> ManageQueue(long id,QueueRequest? request,CancellationToken token)
+    {
+        if(closed) return null;
+        var scene=Session.Scene;
+        await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() || !machines.TryGetValue(id,out var machine)) return null;
+        QueueSnapshot ReadQueue()
+        {
+            var data=machine.Entity.Data;
+            var waiting=data.Get<ConversionQueueData>().ConversionQueue;
+            var entries=ImmutableArray.CreateBuilder<MachineQueueEntry>(waiting.Count);
+            for(int i=0;i<waiting.Count;i++) entries.Add(new(waiting[i].Recipe.Value.Guid,waiting[i].Times));
+            return new(id,data.TryGet<ConversionQueueItem>(out var current)
+                ? new MachineQueueEntry(current.Recipe.Value.Guid,current.Times) : null,entries.MoveToImmutable());
+        }
+        var before=ReadQueue();
+        if(request==null) return before;
+        if(!CanWrite(id,request.Player) || !request.Expected.Matches(before)) return null;
+        if(request.Remove is int index)
+        {
+            machine.DequeueRecipe(index);
+            var after=ReadQueue();
+            if(!(before with { Waiting=before.Waiting.RemoveAt(index) }).Matches(after))
+                throw new InvalidOperationException("Unexpected queue change. Read the queue before retrying.");
+            return after;
+        }
+        if(request.Append is not {} addition) return null;
+        foreach(var group in machine.Definition.RecipeDefinitions)
+        foreach(var list in group.Value)
+        foreach(var recipe in list.Recipes)
+        {
+            if(recipe.Guid!=addition.Recipe) continue;
+            if(!machine.TryEnqueueRecipe(recipe,addition.Batches)) return null;
+            var after=ReadQueue();
+            long Count(QueueSnapshot snapshot)=>snapshot.Waiting.Where(e=>e.Recipe==addition.Recipe).Sum(e=>(long)e.Batches)
+                +(snapshot.Active is {} a && a.Recipe==addition.Recipe ? a.Batches : 0);
+            if(Count(after)-Count(before)!=addition.Batches)
+                throw new InvalidOperationException("Unexpected batch count. Read the queue before retrying.");
+            return after;
+        }
+        return null;
+    }
+
+    private Task<RouteResult> Route(RouteRequest request,CancellationToken token) => WithInventories(map=>RouteCore(request,token,map));
+
+    private RouteResult RouteCore(RouteRequest request,CancellationToken token,Dictionary<InventoryKey,InventoryComponent> map)
+    {
+        token.ThrowIfCancellationRequested();
+        if(!CanWrite(request.Source.BlockId,request.Player) || !map.TryGetValue(request.Source,out var source))
+            throw new InvalidOperationException("Source unavailable.");
+        ItemDefinition? item=null;
+        foreach(var stack in source.Items)
+            if(stack.Definition.Guid==request.Item) { item=stack.Definition; break; }
+        if(item==null || request.Amount>(decimal)source.CountItem(item) ||
+            (decimal)(Keen.VRage.Library.Mathematics.FixedPoint)request.Amount!=request.Amount ||
+            ClientAccess.Current?.Session.RecipeCatalog.Items.TryGetValue(request.Item,out var spec)!=true ||
+            (spec==null || !spec.Divisible && decimal.Truncate(request.Amount)!=request.Amount))
+            throw new ArgumentException("Unavailable or invalid source quantity.");
+        var steps=ImmutableArray.CreateBuilder<RouteStep>();
+        decimal left=request.Amount;
+        var related=source.GetAllRelatedInventories().ToHashSet();
+        foreach(var key in request.Targets)
+        {
+            if(left==0) break;
+            if(!CanWrite(key.BlockId,request.Player) || !map.TryGetValue(key,out var target))
+                steps.Add(new(key,0,"Unavailable"));
+            else if(!related.Contains(target) || !target.GetAllRelatedInventories().Contains(source))
+                steps.Add(new(key,0,"Disconnected"));
+            else if(!item.CanFitInventoryFilter(target) || !source.CanPushTo(target,item) || !target.CanPullFrom(source,item))
+                steps.Add(new(key,0,"Blocked"));
+            else
+            {
+                var amount=RouteStep.Fit(left,(decimal)target.Mass.Max-(decimal)target.Mass.Current,
+                    spec.MassPerUnit,spec.Divisible);
+                var rounded=(decimal)(Keen.VRage.Library.Mathematics.FixedPoint)amount;
+                // Never round above a capacity limit.
+                if(rounded>amount) rounded=(decimal)(Keen.VRage.Library.Mathematics.FixedPoint)decimal.Floor(amount);
+                if(rounded<=0) { steps.Add(new(key,0,"Full")); continue; }
+                if(request.Preview) { steps.Add(new(key,0,"Connected"){ MassLimitedAmount=rounded }); continue; }
+                var moved=MoveChecked(source,target,item,rounded);
+                left-=moved;
+                steps.Add(new(key,moved,moved==0?"Rejected":"Moved"){ MassLimitedAmount=rounded });
+            }
+        }
+        return new(request.Amount,request.Preview,steps.ToImmutable());
+    }
+}

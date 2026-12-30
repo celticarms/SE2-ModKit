@@ -1,0 +1,31 @@
+{
+  "folders": [
+    {
+      "path": "../SE2SDK"
+    },
+    {
+      "path": "../StationTools"
+    },
+    {
+      "path": "../HelloWorld"
+    },
+    {
+      "path": "../BlockReader"
+    },
+    {
+      "path": "../ProductionTest"
+    },
+    {
+      "path": "../PowerTest"
+    },
+    {
+      "path": "../Api"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/bin": true,
+      "**/obj": true
+    }
+  }
+}

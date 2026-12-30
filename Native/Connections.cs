@@ -1,0 +1,250 @@
+using System.Collections.Immutable;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks.ResourceDistribution.Resources;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids.ResourceDistribution.Conveyors;
+using Keen.VRage.Core.Game.Components;
+using Keen.VRage.DCS.Accessors;
+using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Definitions;
+using Keen.VRage.Library.Units;
+using Keen.VRage.Library.Utils;
+
+namespace SE2ML.Native;
+
+public sealed partial class BlockObserver
+{
+    // Require the actual conveyor component as well as a group that carries resources.
+    // Generic mechanical tops and piston-only tops must not become rotor heads.
+    private static bool CarriesResources(MechanicalBlockDefinition definition,bool hasConveyor)
+    {
+        if(!hasConveyor || definition.ConnectionGroups.IsDefaultOrEmpty) return false;
+        var configuration=Singleton<DefinitionManager>.Instance.GetConfiguration<ConveyorSystemConfiguration>();
+        return definition.ConnectionGroups.Any(group=>configuration.ConveyorConnectionTypes.Contains(group));
+    }
+    private static MotorStatorSpec DescribeMotor(HingeDefinition d,bool hasConveyor) =>
+        new(d.Guid,CarriesResources(d,hasConveyor),d.ForceMax,d.VelocityMin,d.VelocityMax,
+            d.VerticalOffsetMin,d.VerticalOffsetMax,d.Limits?.X,d.Limits?.Y,
+            d.AllowedTopTypes.Select(type=>type.Guid).Order().ToImmutableArray());
+    private static MotorHeadSpec? MotorHead(MechanicalTopDefinition d,bool hasConveyor)
+    {
+        var definitions=Singleton<DefinitionManager>.Instance;
+        return definitions.GetDefinitionsOfTypeAndDescendants<HingeDefinition>().Any(h=>h.AllowedTopTypes.Contains(d.Type)) &&
+            !definitions.GetDefinitionsOfTypeAndDescendants<PistonDefinition>().Any(p=>p.AllowedTopTypes.Contains(d.Type))
+            ? new(d.Guid,CarriesResources(d,hasConveyor),d.Type.Guid) : null;
+    }
+
+    private sealed record Endpoint(CubeBlockComponent Block,ConnectionKind Kind,
+        MechanicalBlockComponent? Link,MagneticBlockComponent? Magnet,IMechanicalBlockCounterpartProvider? Detector);
+
+    private readonly Dictionary<long,Endpoint> connections=[];
+    private ResourceTypeDefinition? electricity;
+    private HashSet<Guid>? pistonTops,hingeTops;
+    private bool connectionsStarted;
+
+    private void TrackConnection(CubeBlockComponent block,long id)
+    {
+        try
+        {
+            MechanicalBlockComponent? link=null;
+            MagneticBlockComponent? magnet=null;
+            IMechanicalBlockCounterpartProvider? provider=null;
+            foreach(var c in block.Entity.Components)
+            {
+                if(c is MechanicalBlockComponent m) link=m;
+                if(c is MagneticBlockComponent g) magnet=g;
+                if(c is IMechanicalBlockCounterpartProvider p) provider=p;
+            }
+            ConnectionKind? kind=link switch
+            {
+                PistonComponent=>ConnectionKind.Piston,
+                HingeComponent=>ConnectionKind.Hinge,
+                ConnectorComponent=>ConnectionKind.Connector,
+                MechanicalTopComponent top=>TopKind(top),
+                _=>magnet!=null ? ConnectionKind.LandingGear : null
+            };
+            if(kind==null) return;
+            connections[id]=new(block,kind.Value,link,magnet,provider);
+            ConnectionAccess.Kinds[id]=kind.Value;
+        }
+        catch(Exception ex) { Report(ex); }
+    }
+
+    private ConnectionKind TopKind(MechanicalTopComponent top)
+    {
+        if(top.ConnectedEntity is { } other)
+        {
+            foreach(var part in other.Components)
+            {
+                if(part is PistonComponent) return ConnectionKind.PistonHead;
+                if(part is HingeComponent) return ConnectionKind.RotorHead;
+            }
+        }
+        // A detached head has no peer to identify its role. Use declared compatibility
+        // across the installed definitions and keep a generic top if both kinds accept it.
+        if(pistonTops==null || hingeTops==null)
+        {
+            var definitions=Singleton<DefinitionManager>.Instance;
+            pistonTops=definitions.GetDefinitionsOfTypeAndDescendants<PistonDefinition>()
+                .SelectMany(d=>d.AllowedTopTypes).Select(t=>t.Guid).ToHashSet();
+            hingeTops=definitions.GetDefinitionsOfTypeAndDescendants<HingeDefinition>()
+                .SelectMany(d=>d.AllowedTopTypes).Select(t=>t.Guid).ToHashSet();
+        }
+        var type=top.Definition.Type.Guid;
+        return (pistonTops.Contains(type),hingeTops.Contains(type)) switch
+        {
+            (true,false)=>ConnectionKind.PistonHead,
+            (false,true)=>ConnectionKind.RotorHead,
+            _=>ConnectionKind.MechanicalHead
+        };
+    }
+
+    private ConnectionInfo ReadConnection(long id,Endpoint endpoint)
+    {
+        var grid=grids.GetValue(endpoint.Block.Grid,_=>new GridKey(++nextGrid)).Id;
+        var link=endpoint.Link;
+        var gear=endpoint.Magnet;
+        var attached=link?.IsConnected ?? gear?.IsLocked==true;
+        long? blockId=null,gridId=null,voxel=null;
+        if(attached && (link?.ConnectedEntity ?? gear?.LockedEntity) is { } entity)
+        {
+            if(voxelIds.TryGetValue(entity,out var map)) voxel=map;
+            foreach(var component in entity.Components)
+            {
+                if(component is CubeBlockComponent block && ids.TryGetValue(block,out var peer)) blockId=peer;
+                var owner=component is CubeBlockComponent cube ? cube.Grid : component as CubeGridComponent;
+                if(owner!=null && grids.TryGetValue(owner,out var key) && entityGrids.ContainsKey(key.Id)) gridId=key.Id;
+            }
+        }
+        var ready=!attached && (gear?.ReadyToLockEntity!=null ||
+            link is ConnectorComponent && endpoint.Block is PowerableBlockComponent { Functional:true,Enabled:true } &&
+            endpoint.Detector?.TryGetCounterpart() is ConnectorComponent);
+        var piston=link as PistonComponent;
+        HingeReading? reading=null;
+        if(link is HingeComponent hinge)
+        {
+            var angle=hinge.Entity.Data.Get<HingeComponent.HingeData>().CurrentAngle;
+            reading=new(angle,hinge.Velocity,hinge.LocalMinLimit,hinge.LocalMaxLimit,hinge.EnableLocalLimits,
+                hinge.Force,hinge.VerticalOffset,hinge.Locked);
+        }
+        return new(id,grid,endpoint.Kind,attached,blockId,gridId)
+        {
+            VoxelMapId=voxel,Ready=ready,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
+            Hinge=reading,MinDistance=piston?.DistanceMin,MaxDistance=piston?.DistanceMax
+        };
+    }
+
+    private void SampleConnections()
+    {
+        try
+        {
+            if(!connectionsStarted)
+            {
+                connectionsStarted=true;
+                Volatile.Write(ref ConnectionAccess.Request,RequestLink);
+                try
+                {
+                    electricity=Singleton<DefinitionManager>.Instance.GetDefinitionsOfTypeAndDescendants<ResourceTypeDefinition>()
+                        .Where(t=>t.FlowRateUnits==Unit.Kilowatts && !t.RequiresConveyors).SingleOrDefault();
+                }
+                catch(Exception ex) { Report(ex); }
+            }
+            var devices=new Dictionary<long,ConnectionInfo>(connections.Count);
+            foreach(var (id,endpoint) in connections)
+            {
+                try
+                {
+                    if(!endpoint.Block.IsDestroyed) devices[id]=ReadConnection(id,endpoint);
+                }
+                catch(Exception ex) { Report(ex); }
+            }
+
+            var links=new List<(long,long,GridLinkKind)>();
+            var logical=new HashSet<long>();
+            var electrical=new HashSet<long>();
+            var systems=new HashSet<ConveyorSystemComponent>();
+            foreach(var (id,entry) in entityGrids)
+            {
+                var grid=entry.Grid;
+                void Add(Entity entity,GridLinkKind kind,HashSet<long> seen)
+                {
+                    if(entity.TryGet<CubeGridComponent>() is not { } other || !grids.TryGetValue(other,out var key)) return;
+                    if(key.Id!=id) links.Add((id,key.Id,kind));
+                    seen.Add(key.Id);
+                }
+                try
+                {
+                    if(logical.Add(id))
+                        foreach(var entity in grid.GetAllGridsInShip()) Add(entity,GridLinkKind.Logical,logical);
+                    if(electricity!=null && electrical.Add(id) && grid.Entity.TryGet<ConveyorSystemComponent>() is { HasConnectedSystems:true } system)
+                    {
+                        systems.Clear();
+                        system.ConveyorGroupConnections.GetConnectedSystems(system,
+                            new IConveyorGroupConnections.LinkFilterArgs(electricity),systems);
+                        foreach(var other in systems) Add(other.Entity,GridLinkKind.Electrical,electrical);
+                    }
+                }
+                catch(Exception ex) { Report(ex); }
+            }
+            ConnectionAccess.Current=new(devices,entityGrids.Keys,links);
+        }
+        catch(Exception ex) { Report(ex); }
+    }
+
+    private async Task<bool> RequestLink(long id,long identity,ConnectionCommand command,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if(closed) return false;
+        var scene=Session.Scene;
+        if(!scene.IsCurrentThreadDCS()) await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
+            ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
+            session.LocalPlayerId!=identity || !MayUseUnrestricted(id,identity) ||
+            !connections.TryGetValue(id,out var endpoint) || !ReadConnection(id,endpoint).Accepts(command)) return false;
+        switch(command)
+        {
+            case ConnectionCommand.Attach: ((ToppedMechanicalBlockComponent)endpoint.Link!).RequestAttachTop(); break;
+            case ConnectionCommand.Detach: ((ToppedMechanicalBlockComponent)endpoint.Link!).RequestDetachTop(); break;
+            case ConnectionCommand.Connect: ((ConnectorComponent)endpoint.Link!).RequestConnect(); break;
+            case ConnectionCommand.Disconnect: ((ConnectorComponent)endpoint.Link!).RequestDisconnect(); break;
+            case ConnectionCommand.Lock: endpoint.Magnet!.RequestLock(); break;
+            case ConnectionCommand.Unlock: endpoint.Magnet!.RequestUnlock(); break;
+            case ConnectionCommand.EnableAutoLock:
+            case ConnectionCommand.DisableAutoLock:
+                endpoint.Magnet!.AutoLock=command==ConnectionCommand.EnableAutoLock;
+                return endpoint.Magnet.AutoLock==(command==ConnectionCommand.EnableAutoLock);
+            case ConnectionCommand.EnableParking:
+            case ConnectionCommand.DisableParking:
+                endpoint.Magnet!.ParkingControlEnabled=command==ConnectionCommand.EnableParking;
+                return endpoint.Magnet.ParkingControlEnabled==(command==ConnectionCommand.EnableParking);
+            case ConnectionCommand.Extend:
+            case ConnectionCommand.Retract:
+            case ConnectionCommand.Reverse:
+                var piston=(PistonComponent)endpoint.Link!;
+                if(piston.Velocity==0 || piston.Locked) return false;
+                piston.SetVelocity(command switch
+                {
+                    ConnectionCommand.Extend=>Math.Abs(piston.Velocity),
+                    ConnectionCommand.Retract=>-Math.Abs(piston.Velocity),
+                    _=>-piston.Velocity
+                });
+                break;
+            default: return false;
+        }
+        return true;
+    }
+
+    private void ForgetConnection(long id)
+    {
+        connections.Remove(id);
+        ConnectionAccess.Kinds.TryRemove(id,out _);
+    }
+
+    private void CloseConnections()
+    {
+        connections.Clear();
+        ConnectionAccess.Reset();
+    }
+}

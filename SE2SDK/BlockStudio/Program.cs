@@ -1,0 +1,289 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Text.Json;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        using var studio=new Studio();
+        if(args.Length==2 && args[0]=="--settings")studio.LoadSettings(args[1]);
+        if(args.Length==2 && args[0]=="--mesh"){studio.LoadMesh(args[1]);Application.Run(studio);return;}
+        if(args.Contains("--check")) { studio.Check(); return; }
+        Application.Run(studio);
+    }
+}
+
+internal sealed partial class Studio : Form
+{
+    private readonly Color ink=Color.FromArgb(224,237,246), accent=Color.FromArgb(77,219,191);
+    private readonly Dictionary<string,Control> inputs=new();
+    private readonly TabControl tabs=new(){Multiline=true,Bounds=new(24,74,460,474)};
+    private readonly Preview view=new(){Bounds=new(504,110,432,392)};
+    private readonly Label status=new(){Bounds=new(24,564,700,64)};
+    private readonly Button build=new(){Text="Build project",Bounds=new(750,563,186,46),FlatStyle=FlatStyle.Flat};
+    private readonly string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,".."));
+    private TabPage page=null!;
+    private int y;
+    private bool busy;
+    private readonly Button test=new(){Text="Test in SE2",Bounds=new(600,563,140,46)};
+    private readonly Label hint=new(){Bounds=new(506,506,435,55)};
+    private string ExportLayout()=>view.ExportLayout(inputs["Mounts"].Text,Number("AssemblyAt"),inputs["Critical"].Text.Split(',').Select(int.Parse).ToArray(),Number("DamageTilt"),Boxes());
+    private void UpdateHint(){
+        if(view.BoxEdit){hint.Text="Drag to reposition   ·   Shift + drag to resize\n5 cm grid   ·   Select a box from the list";return;}
+        if(view.Mesh!=null){hint.Text="FBX   ·   Drag to orbit   ·   Scroll to zoom";return;}
+        if(view.AnchorEdit){hint.Text="Drag tool anchor   ·   "+Preview.Faces[view.Selected]+" plane";return;}
+        var uv=view.Ports[view.Selected].ElementAtOrDefault(view.Slot)?.UV??default;
+        hint.Text=view.Editing?$"Drag {Preview.Faces[view.Selected]} port   ·   U {uv.X}   V {uv.Y} m":$"Drag to orbit   ·   Scroll to zoom   ·   {view.SizeM.X} × {view.SizeM.Y} × {view.SizeM.Z} m\n{(view.Compound?"Compound":view.Convex?"Convex bounds":"Box collider")}   ·   Inset {view.Inset*100:0} cm";
+    }
+    public Studio()
+    {
+        Text="SE2SDK  •  Block Studio 0.22";
+        Font=new Font("Segoe UI",10);
+        BackColor=Color.FromArgb(15,24,35);
+        ForeColor=ink;
+        ClientSize=new(960,640);
+        FormBorderStyle=FormBorderStyle.FixedSingle;
+        MaximizeBox=false;
+        StartPosition=FormStartPosition.CenterScreen;
+        var title=new Label{Text="Block Studio",Font=new Font("Segoe UI Semibold",21),Bounds=new(22,14,340,48)};
+        var sub=new Label{Text="SE2SDK   /   BLOCK DESIGN",ForeColor=accent,Bounds=new(580,29,354,30),TextAlign=ContentAlignment.TopRight};
+        Controls.AddRange([title,sub,tabs,view,status,build]);
+        build.BackColor=accent;build.ForeColor=BackColor;
+        var stage=new ComboBox{Bounds=new(504,74,432,32),DropDownStyle=ComboBoxStyle.DropDownList};
+        stage.Items.AddRange(["Frame   /   0%","Assembly","Complete   /   100%","Damaged","Fracture groups"]);
+        stage.SelectedIndexChanged+=(_,_)=>{view.Stage=stage.SelectedIndex;view.Invalidate();};
+        stage.SelectedIndex=2;
+        Controls.Add(stage);
+        status.Width=565;Controls.AddRange([test,hint]);view.Changed=UpdateHint;UpdateHint();
+        Tab("Machine");
+        Field("Name","Project ID","AlloyPress");
+        Field("BlockName","Block name","Alloy press");
+        Field("ItemName","Output","Pressed alloy");
+        Field("InputPlates","Steel plates / unit","2");
+        Field("Seconds","Seconds / unit","5");
+        Field("PowerKW","Power (kW)","800");
+        Field("AnimationSpeed","Motion speed","0.5");
+        Field("AnimationDistance","Travel","1.65");
+        Tab("Appearance");
+        var mode=Choice("Mode","Body",["Generated","Installed assembler","Import FBX set"]);
+        var tint=Choice("Accent","Trim",["PaintedMetalYellow","GratingMetallic"]);
+        tint.SelectedIndexChanged+=(_,_)=>{view.Gold=tint.SelectedIndex==0;view.Invalidate();};
+        Field("BodyFolder","FBX + HKT folder","",1);
+        Field("ModelFolder","Moving tool folder","",1);
+        Field("EffectWav","Loop effect","",2);
+        Field("UseSound","Native use event","");
+        Field("DestroyedSound","Destruction event","");
+
+        Field("TrimTexture","Trim RGB PNG","",4);
+        Tab("FBX");AddFbxControls();
+        Tab("Layout");
+        Field("Width","Width (m)","2.5");Field("Height","Height (m)","5");Field("Depth","Depth (m)","5");
+        var inset=new TrackBar{Minimum=0,Maximum=12,Value=1,Bounds=new(166,y,263,40)};
+        LabelFor("Inset (cm)");page.Controls.Add(inset);y+=49;
+        var hidden=new TextBox{Text="1"};inputs["Inset"]=hidden;
+        inset.ValueChanged+=(_,_)=>hidden.Text=inset.Value.ToString();
+        hidden.TextChanged+=(_,_)=>{if(int.TryParse(hidden.Text,out int n)&&n>=0&&n<=12){inset.Value=n;view.Inset=n/100f;view.Invalidate();UpdateHint();}};
+        Field("Mounts","Mount faces","All");
+        Field("TrimMaterial","PBR definition","",5);
+        var hull=Choice("Collider","Collision",["Box","Convex","Compound"]);
+        hull.SelectedIndexChanged+=(_,_)=>{view.Compound=hull.SelectedIndex==2;view.Convex=hull.SelectedIndex==1;view.Invalidate();UpdateHint();};
+        page.Controls.Add(new Label{Bounds=new(16,y,420,70),Text="Convex fits the outside of the generated body. The dotted outline shows its bounds."});
+        Tab("Ports");
+        var port=Choice("Face","Conveyor face",Preview.Faces);
+        var edit=new CheckBox{Text="Drag port on selected face",Bounds=new(166,y,270,30)};
+        page.Controls.Add(edit);y+=49;
+        port.SelectedIndexChanged+=(_,_)=>{view.Selected=port.SelectedIndex;view.Invalidate();UpdateHint();};
+        edit.CheckedChanged+=(_,_)=>{view.Editing=edit.Checked||pin.Checked;view.Invalidate();UpdateHint();};
+        foreach(var key in new[]{"Width","Height","Depth"})inputs[key].TextChanged+=(_,_)=>{
+            float Dim(string k)=>float.TryParse(inputs[k].Text,System.Globalization.CultureInfo.InvariantCulture,out var d)&&d>=2.5f&&d<=10&&d*2%1==0?d:float.NaN;
+            var size=new System.Numerics.Vector3(Dim("Width"),Dim("Height"),Dim("Depth"));
+            if(float.IsFinite(size.Length())){view.SizeM=size;view.Fit();UpdateHint();}
+        };
+        ConfigurePorts(port,edit);
+        Tab("Tool");
+        Field("AnchorX","Anchor X (m)","");Field("AnchorY","Anchor Y (m)","");Field("AnchorZ","Anchor Z (m)","");
+        page.Controls.Add(new Label{Text="Set all three coordinates from the body centre. The pink dot shows the moving tool attachment. Leave all three blank to scale the assembler anchor.",Bounds=new(14,y,417,78)});
+        foreach(var key in new[]{"AnchorX","AnchorY","AnchorZ"})inputs[key].TextChanged+=(_,_)=>{
+            float A(string k)=>float.TryParse(inputs[k].Text,System.Globalization.CultureInfo.InvariantCulture,out var x)?x:float.NaN;
+            var v=new System.Numerics.Vector3(A("AnchorX"),A("AnchorY"),A("AnchorZ"));
+            view.ToolAnchor=float.IsFinite(v.Length())?v:null;view.Invalidate();
+        };
+        AddMotionControls(edit);
+        AddDesignControls();
+        Tab("Paths");
+        Field("GameDir","Game2 folder",Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),@"Steam\steamapps\common\SpaceEngineers2\Game2"),1);
+        Field("Sdk","Keen Mod SDK","",1);
+        Field("Blender","Blender 5.1",Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Blender Foundation\Blender 5.1\blender.exe"),3);
+        Field("Destination","Output parent",Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),1);
+        var save=new Button{Text="Save settings",Bounds=new(16,y+10,180,42)};
+        var load=new Button{Text="Load settings",Bounds=new(215,y+10,180,42)};
+        page.Controls.AddRange([save,load]);
+        save.Click+=(_,_)=>TryAction(()=>{
+            using var d=new SaveFileDialog{Filter="Block settings|*.json"};
+            if(d.ShowDialog()!=DialogResult.OK)return;
+            var values=inputs.ToDictionary(x=>x.Key,x=>x.Value.Text);values["Layout"]=ExportLayout();
+            File.WriteAllText(d.FileName,JsonSerializer.Serialize(values));
+        });
+        load.Click+=(_,_)=>TryAction(()=>{
+            using var d=new OpenFileDialog{Filter="Block settings|*.json"};
+            if(d.ShowDialog()!=DialogResult.OK)return;
+            LoadSettings(d.FileName);
+        });
+        status.Text="Choose your Keen SDK and output folder on the Paths tab.";
+        test.Click+=async (_,_)=>await Build(mode.SelectedIndex,true);
+        tabs.SelectedIndexChanged+=(_,_)=>{
+            if(tabs.SelectedTab?.Text!="FBX")view.Mesh=null;
+            if(tabs.SelectedTab?.Text!="Tool")pin.Checked=false;
+            if(tabs.SelectedTab?.Text is not ("Tool" or "Timeline")){motion.Checked=false;view.Animating=false;view.Travel=0;}
+            if(tabs.SelectedTab?.Text!="Ports")edit.Checked=false;
+            UpdateHint();view.Invalidate();
+        };
+        build.Click+=async (_,_)=>await Build(mode.SelectedIndex);
+        FormClosing+=(_,e)=>{if(busy){status.Text="Build in progress. Close after the builder exits.";e.Cancel=true;}};
+    }
+    internal void LoadSettings(string path)=>TryAction(()=>{
+            var settings=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(path));
+            foreach(var (key,val) in settings??new()) if(inputs.TryGetValue(key,out var c)&&key!="Blender") c.Text=val;
+            if(settings?.TryGetValue("Layout",out string? raw)==true){
+                using var json=JsonDocument.Parse(raw);
+                RestorePorts(json.RootElement);view.Fit();UpdateHint();
+            }
+            status.Text="Loaded "+Path.GetFileName(path);
+    });
+    private void TryAction(Action a){try{a();}catch(Exception e){status.Text=e.Message;}}
+    private void Tab(string title)
+    {
+        page=new(title){AutoScroll=true,BackColor=Color.FromArgb(30,43,58),ForeColor=ink};
+        tabs.TabPages.Add(page);y=18;
+    }
+    private void LabelFor(string text)=>page.Controls.Add(new Label{Text=text,Bounds=new(13,y+3,153,28)});
+    private ComboBox Choice(string id,string label,string[] values)
+    {
+        LabelFor(label);
+        var box=new ComboBox{Bounds=new(166,y,265,30),DropDownStyle=ComboBoxStyle.DropDownList};
+        box.Items.AddRange(values);box.SelectedIndex=0;page.Controls.Add(box);inputs[id]=box;y+=49;return box;
+    }
+    private void Field(string id,string label,string value,int picker=0)
+    {
+        LabelFor(label);
+        var box=new TextBox{Text=value,Bounds=new(166,y,picker==0?265:219,30)};
+        inputs[id]=box;page.Controls.Add(box);
+        if(picker!=0)
+        {
+            var b=new Button{Text="…",Bounds=new(390,y-2,40,30)};
+            page.Controls.Add(b);
+            b.Click+=(_,_)=>{
+                if(picker==1){using var d=new FolderBrowserDialog();if(d.ShowDialog()==DialogResult.OK)box.Text=d.SelectedPath;}
+                else {using var d=new OpenFileDialog{Filter=picker==6?"FBX mesh|*.fbx":picker==4?"Color texture|*.png":picker==5?"PBR material|*.def":picker==2?"PCM sound|*.wav":"Blender|blender.exe"};if(d.ShowDialog()==DialogResult.OK)box.Text=d.FileName;}
+            };
+        }
+        y+=49;
+    }
+    private async Task Build(int mode,bool launch=false)
+    {
+        if(busy)return;
+        using var temp=new TempLayout();
+        try
+        {
+            busy=true;test.Enabled=build.Enabled=tabs.Enabled=false;
+            string Value(string k)=>inputs[k].Text.Trim();
+            if(!Directory.Exists(Value("Sdk")) || !Directory.Exists(Value("GameDir")) || !Directory.Exists(Value("Destination")))
+                throw new IOException("Set Game2, Mod SDK and output folders in Paths.");
+            if(mode==2 && !Directory.Exists(Value("BodyFolder")))throw new IOException("Choose a body asset folder.");
+            var start=new ProcessStartInfo("pwsh"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true,WorkingDirectory=root};
+            foreach(var arg in new[]{"-NoProfile","-File",Path.Combine(root,"New-SE2Content.ps1")})start.ArgumentList.Add(arg);
+            if(launch && Process.GetProcessesByName("SpaceEngineers2").Length>0)throw new InvalidOperationException("Exit SE2 before testing.");
+            if(mode==0){
+                foreach(var k in new[]{"Width","Height","Depth"})
+                    if(!float.TryParse(Value(k),System.Globalization.CultureInfo.InvariantCulture,out var d)||!float.IsFinite(d)||d<2.5f||d>10||d*2%1!=0)
+                        throw new ArgumentException(k+" must be 2.5 to 10 m in half-metre steps.");
+                if(new[]{"AnchorX","AnchorY","AnchorZ"}.Any(k=>Value(k)!="") && view.ToolAnchor==null)
+                    throw new ArgumentException("Supply three finite tool coordinates or leave all blank.");
+                File.WriteAllText(temp.FileName,ExportLayout());
+                start.ArgumentList.Add("-CustomBody");start.ArgumentList.Add("-LayoutFile");start.ArgumentList.Add(temp.FileName);
+            }
+            if(launch && Value("Rig")=="Build and destroy"){
+                if(MessageBox.Show(this,"Build and damage the new test block until destroyed in a fresh Empty World?","Destructive test",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+                start.ArgumentList.Add("-ExerciseBlock");
+            }
+            if(launch && Value("Rig")=="Conveyor test")start.ArgumentList.Add("-ConveyorTest");
+            if(launch && Value("Rig")=="Powered")start.ArgumentList.Add("-PoweredRig");
+            if(launch)start.ArgumentList.Add("-TestInGame");
+            foreach(var (id,c) in inputs)
+            {
+                if(id is "Rig" or "AssemblyAt" or "Critical" or "DamageTilt" or "PortSize" or "Shapes")continue;
+                if(id=="Timeline" && string.IsNullOrWhiteSpace(c.Text))continue;
+                if(id is "PreviewFile" or "Collider")continue;
+                if(id is "AnchorX" or "AnchorY" or "AnchorZ")continue;
+                if(id is "Width" or "Height" or "Depth" or "Inset" or "Mounts" or "Face")continue;
+                if((id is "TrimTexture" or "TrimMaterial")&&(mode!=0||string.IsNullOrWhiteSpace(c.Text)))continue;
+                if(id=="Mode" || id=="BodyFolder"&&mode!=2 || id=="Blender"&&mode!=0)continue;
+                if(string.IsNullOrWhiteSpace(c.Text))
+                {
+                    if(id is "ModelFolder" or "EffectWav" or "UseSound" or "DestroyedSound")continue;
+                    throw new ArgumentException("Enter "+id);
+                }
+                start.ArgumentList.Add("-"+id);start.ArgumentList.Add(Value(id));
+            }
+            status.Text="Building geometry, definitions and caches…";
+            using var p=Process.Start(start)!;
+            var output=p.StandardOutput.ReadToEndAsync();
+            var errors=p.StandardError.ReadToEndAsync();
+            await p.WaitForExitAsync();
+            string message=await errors;
+            if(p.ExitCode!=0)throw new Exception(message+"\n"+await output);
+            status.Text=(launch?"Launched SE2 with ":"Created ")+Path.Combine(Value("Destination"),Value("Name"));
+        }
+        catch(Exception ex){status.Text="Build stopped. Check paths and project logs.";MessageBox.Show(this,ex.Message,"Block Studio");}
+        finally{test.Enabled=build.Enabled=tabs.Enabled=true;busy=false;}
+    }
+    private sealed class TempLayout:IDisposable{
+        internal readonly string FileName=Path.GetTempFileName();
+        public void Dispose()=>File.Delete(FileName);
+    }
+    internal void Check()
+    {
+        if(!File.Exists(Path.Combine(root,"New-SE2Content.ps1")))throw new IOException("Missing generator");
+        inputs["Width"].Text="3";inputs["Height"].Text="5.5";inputs["Depth"].Text="4";
+        inputs["Inset"].Text="6";
+        view.Editing=true;
+        for(int face=0;face<6;face++){
+            view.Selected=face;
+            view.MovePort(new Point(-1000,1000));
+            using var data=JsonDocument.Parse(ExportLayout());
+            var uv=data.RootElement.GetProperty("PortList")[face];
+            if(uv.GetProperty("U").GetSingle()!=(face is 2 or 3?-1.25f:-.75f)||uv.GetProperty("V").GetSingle()!=(face>=4?-1.25f:-2f))
+                throw new Exception("Port bounds mismatch");
+        }
+        view.Editing=false;
+        view.Ports[2].Clear();
+        if(!view.TryAdd(0))throw new Exception("Second port did not fit");
+        if(!view.TryAdd(0,.5f))throw new Exception("Third port did not fit");
+        inputs["Timeline"].Text="0,0,0;1,1,1;3,0,0";
+        ShowSample(2,false);
+        if(view.Travel!=.5f || curve!.Sample(4).Light!=1)throw new Exception("Timeline error");
+        using var saved=JsonDocument.Parse(ExportLayout());
+        view.Ports[0].Clear();
+        RestorePorts(saved.RootElement);
+        if(view.Ports[2].Count!=0||view.Ports[0].Count!=3)throw new Exception("Port layout restore failed");
+        view.AnchorEdit=true;view.Selected=0;view.MovePort(new Point(216,196));
+        if(view.ToolAnchor is not {X:0,Y:0})throw new Exception("Attachment drag failed");
+        view.AnchorEdit=false;
+        inputs["Collider"].Text="Compound";
+        view.Shapes=view.ShellBoxes();
+        if(view.Shapes.Length!=7)throw new Exception("Missing shell geometry");
+        float[] initial=[0,0,0,.5f,.5f,.5f];
+        var testBox=initial.ToArray();
+        view.EditBox(testBox,initial,0,3,-5,false);
+        if(testBox[0]!=1.25f||testBox[1]!=-2.5f)throw new Exception("Collider drag escaped envelope");
+        view.EditBox(testBox,initial,4,3,4,true);
+        if(testBox[3]!=3||testBox[5]!=4)throw new Exception("Collider resize failed");
+        view.BoxEdit=true;view.ActiveBox=0;
+        using var bitmap=new Bitmap(view.Width,view.Height);
+        view.DrawToBitmap(bitmap,view.ClientRectangle);view.BoxEdit=false;
+        for(int i=0;i<5;i++){view.Stage=i;view.DrawToBitmap(bitmap,view.ClientRectangle);}
+    }
+}

@@ -1,0 +1,258 @@
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
+using SE2ML;
+
+var contract = typeof(IMod).Assembly;
+var runtime = typeof(ModManager).Assembly;
+Check(contract.GetName().Name == "SE2ML" && runtime.GetName().Name == "SE2ML.Loader");
+Check(contract.GetReferencedAssemblies().All(a => a.Name!.StartsWith("System.", StringComparison.Ordinal)));
+Check(runtime.GetReferencedAssemblies().Any(a => a.Name == "SE2ML"));
+Check(typeof(HelloWorld).Assembly.GetReferencedAssemblies().All(a =>
+    a.Name == "SE2ML" || a.Name!.StartsWith("System.", StringComparison.Ordinal)));
+Check(runtime.GetExportedTypes().Length == 0);
+Console.WriteLine("Scripting API and loader dependency checks passed");
+
+var history = new List<string>();
+var session = new Lifecycle((world,loaded) => history.Add($"{world.Id}/{loaded}"));
+if (args.Length != 0)
+{
+    foreach (var line in File.ReadLines(args[0])) session.Accept(line);
+    Console.WriteLine(string.Join(",",history));
+    if (string.Join(",",history) != "1/True,1/False") throw new Exception("Unexpected replay");
+    return;
+}
+void Send(string message) => session.Accept("timestamp - Main Thread ->  " + message);
+void Check(bool ok) { if (!ok) throw new Exception("Lifecycle assertion failed"); }
+Send("LOADING_TIME|Session|123");
+Send("LOADING_BEGIN|Session");
+Send("GameAppComponent.Disconnect() - END");
+Send("LOADING_TIME|Session|321");
+Check(history.Count == 0);
+Send("LOADING_BEGIN|Session");
+Send("GameCoreScene UnloadAllScenes GameClient");
+Send("LOADING_TIME|Session|100");
+Send("LOADING_TIME|Session|100");
+Check(session.Current?.Id == 1);
+Send("GameCoreScene UnloadAllScenes GameClient");
+Send("GameAppComponent.TransitionToMainMenu() - WaitForPinning");
+Send("LOADING_BEGIN|Session");
+Send("LOADING_TIME|Session|100");
+Send("LOADING_BEGIN|ApplicationExit");
+session.End();
+Check(string.Join(",",history) == "1/True,1/False,2/True,2/False");
+Console.WriteLine("Lifecycle tests passed");
+var grid = new object();
+var definition = Guid.NewGuid();
+CubeBlockComponent[] fixture = [new(grid,definition,true),new FunctionalBlockComponent(grid,definition),
+    new(grid,definition,false)];
+var api = ModHost.Create("tests",Console.WriteLine);
+Bridge.Reset(1);
+var captured = await api.CaptureBlocksAsync(new(1));
+GC.KeepAlive(fixture);
+Check(captured.Length == 2 && captured.All(b => b.DefinitionId == definition));
+Check(captured[0].GridId == captured[1].GridId && captured[0].Id != captured[1].Id);
+Check(api.GetBlock(captured[0].Id) == captured[0]);
+Bridge.Reset(0);
+Check(api.GetBlock(captured[0].Id) == null && api.GetBlocks().Length == 0);
+Check((await api.CaptureBlocksAsync(new(1))).Length == 0);
+Console.WriteLine("Snapshot tests passed");
+
+var sample = new HelloWorld();
+var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var output = new List<string>();
+var context = ModHost.Create("HelloWorld", line => {
+    lock (output) output.Add(line);
+    if (line.Contains("Lookup ")) completed.TrySetResult();
+    if (line.Contains("failed")) completed.TrySetException(new Exception(line));
+});
+sample.OnLoad(context);
+var integrated = new Lifecycle((world,loaded) => {
+    Bridge.Reset(loaded ? world.Id : 0);
+    context.Transition(world,loaded);
+});
+var replay = Environment.GetEnvironmentVariable("SE2ML_TEST_LOG");
+IEnumerable<string> input = replay == null
+    ? ["test ->  LOADING_BEGIN|Session", "test ->  LOADING_TIME|Session|42", "test ->  LOADING_BEGIN|ApplicationExit"]
+    : File.ReadLines(replay);
+foreach (var line in input)
+{
+    integrated.Accept(line);
+    if (integrated.Current != null) await completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+}
+GC.KeepAlive(fixture);
+Check(integrated.Current == null && completed.Task.IsCompletedSuccessfully);
+lock (output) File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"fixture.log"),output);
+
+var native = Bridge.SetSession([new(0, 1, definition, "FunctionalBlockComponent"),
+    new(0, 1, definition, "CubeBlockComponent")])!;
+Check(Bridge.SetSession([]) == null);
+var snapshot = await api.CaptureBlocksAsync(native);
+Check(snapshot.Length == 2 && snapshot[0].Id != snapshot[1].Id);
+var saved = snapshot[0];
+snapshot[0] = snapshot[1];
+Check(api.GetBlock(saved.Id) == saved);
+Check(Bridge.SetSession(null) == native && Bridge.SetSession(null) == null);
+Check(api.GetBlocks().Length == 0 && api.GetBlock(saved.Id) == null);
+var second = Bridge.SetSession([saved])!;
+Check(second.Id != native.Id && api.GetBlocks().Single().Id != saved.Id);
+Check((await api.CaptureBlocksAsync(native)).Length == 0);
+Check(Bridge.SetSession(null) == second);
+Console.WriteLine("Native snapshot lifecycle tests passed");
+
+var properties = new BlockProperties("Test cube",new(1,2,3),new(2,3,4),1f,0.8f,800f);
+var observed = new List<string>();
+var ctx = ModHost.Create("events", _ => {});
+ctx.BlockAdded += _ => throw new Exception("Expected subscriber failure");
+ctx.BlockAdded += b => observed.Add($"add:{b.Id}:{ctx.GetBlock(b.Id) == b}");
+ctx.BlockRemoved += b => observed.Add($"remove:{b.Id}:{ctx.GetBlock(b.Id) == null}");
+Check(Bridge.AddBlock(saved) == null);
+long baseline = 0;
+Bridge.SetSession([saved],(_,id) => baseline = id);
+Check(ctx.GetBlock(baseline) != null && observed.Count == 0);
+var added = Bridge.AddBlock(saved with { Properties = properties })!;
+ctx.NotifyBlock(added,true);
+Check(ctx.GetBlocks().Length == 2 && ctx.GetBlock(added.Id)?.Properties == properties);
+var removed = Bridge.RemoveBlock(added.Id)!;
+ctx.NotifyBlock(removed,false);
+Check(added == removed && Bridge.RemoveBlock(removed.Id) == null);
+Check(observed.SequenceEqual([$"add:{added.Id}:True",$"remove:{added.Id}:True"]));
+Check(Bridge.RemoveBlock(baseline) != null);
+Bridge.SetSession(null);
+Check(ctx.GetBlocks().Length == 0);
+Console.WriteLine("Block event and property tests passed");
+
+var eventsLog = new List<string> { "Native block listeners ready" };
+var eventContext = ModHost.Create("HelloWorld", eventsLog.Add);
+sample.OnLoad(eventContext);
+Bridge.SetSession([]);
+var live = Bridge.AddBlock(added)!;
+eventContext.NotifyBlock(live,true);
+eventContext.NotifyBlock(Bridge.RemoveBlock(live.Id)!,false);
+Bridge.SetSession(null);
+File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"events.log"),eventsLog);
+
+bool enabled = true, failRead = false;
+PowerAccess.Dispatch = (id, action) => Task.FromResult(action(
+    () => failRead && !enabled ? throw new IOException("Test read failure") : new PowerState(enabled,enabled,true),
+    value => enabled = value));
+var result = await api.TestPowerCycleAsync(1);
+Check(result.Before.Enabled && !result.Off.Enabled && result.Restored.Enabled && enabled);
+Check(!(await api.SetEnabledAsync(1,false)).Enabled);
+try { await api.TestPowerCycleAsync(1); throw new Exception("Disabled target was accepted"); }
+catch (InvalidOperationException) { Check(!enabled); }
+Check((await api.SetEnabledAsync(1,true)).Enabled);
+failRead = true;
+try { await api.TestPowerCycleAsync(1); throw new Exception("Missing read failure"); }
+catch (IOException) { Check(enabled); }
+PowerAccess.Dispatch = null;
+try { await api.ReadPowerAsync(1); throw new Exception("No session"); }
+catch (InvalidOperationException) {}
+Console.WriteLine("Power read, write and restoration tests passed");
+
+var sampleProduction = new ProductionState(1,1,3200,0,false,0);
+ProductionAccess.Handler = (id,speed,yield,trial,demand) => {
+    Check(id == 4787);
+    var updated = sampleProduction with { Speed = speed ?? 1, Yield = yield ?? 1, RequestedPower = demand ?? 0 };
+    return Task.FromResult(new ProductionTrial(sampleProduction,updated,sampleProduction));
+};
+Check(await api.ReadProductionAsync(4787) == sampleProduction);
+var productionResult = await api.SetProductionAsync(4787,1.25f,1.1m);
+Check(productionResult.Speed == 1.25f && productionResult.Yield == 1.1m);
+Check((await api.SetPowerRequestAsync(4787,10)).RequestedPower == 10);
+foreach (var invalid in new[]{float.NaN,float.PositiveInfinity,0,-1})
+{
+    try { await api.SetProductionAsync(4787,invalid,1); throw new Exception("Invalid speed"); }
+    catch (ArgumentOutOfRangeException) {}
+}
+try { await api.SetProductionAsync(4787,1,0); throw new Exception("Invalid yield"); }
+catch (ArgumentOutOfRangeException) {}
+try { await api.SetPowerRequestAsync(4787,-1); throw new Exception("Invalid demand"); }
+catch (ArgumentOutOfRangeException) {}
+ProductionAccess.Handler = null;
+try { await api.ReadProductionAsync(4787); throw new Exception("Missing session"); }
+catch (InvalidOperationException) {}
+Console.WriteLine("Production API dispatch and validation tests passed");
+
+var inputId = Guid.NewGuid();
+var product = Guid.NewGuid();
+var signature = new RecipeSignature(Guid.NewGuid(), [inputId], [product]);
+InventoryChange[] conversion = [new(new(1,0), inputId,"Ore",-10),new(new(1,1),product,"Magnet",1)];
+Check(RecipeSignature.Match(conversion,0,1,[signature]) == signature.Id);
+Check(RecipeSignature.Match(conversion[1..],0,1,[signature]) == null);
+Check(RecipeSignature.Match(conversion,0,1,[signature, signature with { Id = Guid.NewGuid() }]) == null);
+Check(RecipeSignature.Match(conversion,1,0,[signature]) == null);
+var testMod = ModHost.Create("SettingsFixture-" + Guid.NewGuid().ToString("N"), Console.WriteLine);
+var settingsBlock = saved with { GridName = "Demo", Properties = properties with { Name = "Refinery" } };
+var settingsWorld = Bridge.SetSession([settingsBlock])! with { StorageId = Guid.NewGuid().ToString("N") };
+testMod.Transition(settingsWorld, true);
+var selected = testMod.Blocks("refinery","demo").Single();
+Check(testMod.Block(selected.Id)?.Name == "Refinery");
+var retained = selected.Settings;
+retained.Write("limit", 41);
+testMod.Settings.Write("limit", 12);
+Check(retained.Read("limit", -1) == 41 && testMod.Settings.Read("limit", -1) == 12);
+var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var calls = 0;
+using var schedule = testMod.Every(TimeSpan.FromMilliseconds(5), async token =>
+{
+    Interlocked.Increment(ref calls);
+    fired.TrySetResult();
+    try { await Task.Delay(Timeout.Infinite, token); }
+    finally { cancelled.TrySetResult(); }
+});
+await fired.Task.WaitAsync(TimeSpan.FromSeconds(2));
+await Task.Delay(30);
+Check(calls == 1);
+testMod.Transition(settingsWorld, false);
+Bridge.SetSession(null);
+await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(2));
+try { retained.Write("limit", 42); throw new Exception("Stale settings accepted"); }
+catch (OperationCanceledException) { }
+var laterWorld = Bridge.SetSession([settingsBlock])! with { StorageId = settingsWorld.StorageId };
+testMod.Transition(laterWorld, true);
+var later = testMod.Blocks().Single();
+Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
+later.Settings.Delete("limit");
+testMod.Settings.Delete("limit");
+testMod.Transition(laterWorld, false);
+Bridge.SetSession(null);
+Console.WriteLine("Recipe detection, block queries, settings and scheduler passed");
+
+// All fixture DLLs use our own HelloWorld so the test needs no game installation.
+var modsFolder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "Manifest-" + Guid.NewGuid().ToString("N")));
+void Fixture(string name, string requires = "{}", string minApi = "0.2.0")
+{
+    File.Copy(typeof(HelloWorld).Assembly.Location, Path.Combine(modsFolder.FullName, name + ".mod.dll"));
+    File.WriteAllText(Path.Combine(modsFolder.FullName, name + ".mod.json"),
+        $$"""{"id":"{{name}}","version":"1.2.0","minApi":"{{minApi}}","requires":{{requires}}}""");
+}
+Fixture("Consumer", """{"Provider":"1.2.0"}""");
+Fixture("Provider");
+Fixture("TooNew", minApi:"99.0.0");
+Fixture("Missing", """{"Absent":"1.0.0"}""");
+Fixture("WrongVersion", """{"Provider":"2.0.0"}""");
+Fixture("CycleA", """{"CycleB":"1.0.0"}""");
+Fixture("CycleB", """{"CycleA":"1.0.0"}""");
+Fixture("Malformed", "false");
+ModManager.Start(modsFolder);
+Check(ModManager.Names().SequenceEqual(["Provider","Consumer"]));
+string Manage(params string[] command) => ModManager.Manage(command, CancellationToken.None);
+FixtureVersionCheck();
+void FixtureVersionCheck()
+{
+    var path = Path.Combine(modsFolder.FullName, "Consumer.mod.json");
+    var old = File.ReadAllText(path);
+    File.WriteAllText(path, old.Replace("1.2.0","1.3.0"));
+    Check(Manage("reload","Consumer").Contains("Restart"));
+    File.WriteAllText(path, old);
+}
+Check(Manage("disable","Provider").Contains("Consumer"));
+Check(Manage("reload","Provider").Contains("Consumer"));
+Check(Manage("disable","Consumer").EndsWith("disabled."));
+Check(Manage("disable","Provider").EndsWith("disabled."));
+Check(Manage("enable","Consumer").Contains("Provider"));
+Check(Manage("enable","TooNew").Contains("incompatible"));
+Check(Manage("enable","Provider").EndsWith("enabled."));
+Check(Manage("enable","Consumer").EndsWith("enabled."));
+ModManager.Shutdown();
+Console.WriteLine("Manifest checks passed for ordering, version gates, missing, malformed and cyclic dependencies");

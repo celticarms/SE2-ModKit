@@ -1,0 +1,1389 @@
+# SE2ML 0.22 scripting guide
+
+For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
+
+## Start with a native mod
+
+```csharp
+using SE2ML;
+
+public sealed class PowerReport : SE2Mod
+{
+    protected override void OnWorldLoaded(WorldInfo world)
+    {
+        var batteries = Api.FindBlocks(new BlockQuery { Kind = DeviceKind.Battery, Working = true });
+        Api.Log($"Working batteries at world load: {batteries.Length}");
+    }
+}
+```
+
+Use exactly one public entry point. Replace the template's Entry class if you use the example above. Existing IMod implementations continue to work. OnLoad runs once per mod instance. OnWorldLoaded runs on world entry and when enabling a mod during play. The host cancels world work before OnWorldUnloaded. OnUnload ends the mod instance.
+
+FindBlocks combines all supplied filters and returns an immutable list of handles. An omitted filter matches any value. Device kind is independent of display language. Name and GridName match exactly ignoring case. Working requires a known state. Optional GridId, DefinitionId and HasInventory filters avoid unnecessary device checks. Read block.Device and block.Inventories for current cached values. Missing inventory data can indicate that sampling is still in progress. Keep handles in the current world only.
+
+## Build from source
+
+Build with .NET 9 and PowerShell 7. Reference Api/SE2ML.csproj. A mod needs one public IMod with a parameterless constructor. Any author can build a mod. Load only trusted code. Mods have the permissions of the game process.
+
+## Try the sample
+
+With SE2 closed and $game pointing at the installed Game2 folder, run
+
+```powershell
+dotnet build StationTools -c Release
+$mod = (Resolve-Path StationTools/bin/Release/net9.0/StationTools.mod.dll).Path
+./Test-Loader.ps1 -Native -Launch -DeveloperConsole -GameDir $game -ModPath $mod
+```
+
+Load a local save. Press F8 and enter `station`, `blocks refinery` and `terminal <id>` using a result from the current world. The [sample](StationTools/StationTools.cs) adds a log button to every block. Green Station refineries get a watch toggle and stock threshold when storage is ready. Click Apply for each edited value. The sample logs low stock every ten seconds while watching. Its demonstration count adds the amounts in all stacks regardless of item type. It does not order, transfer or produce items.
+
+Omit -DeveloperConsole for normal play without these windows. The mod, scheduler, settings and game events still work.
+
+## Work with blocks
+
+```csharp
+using SE2ML;
+
+public sealed class RefineryWatch : IMod
+{
+    public void OnLoad(ModContext api)
+    {
+        api.WorldLoaded += world =>
+        {
+            var targets = api.Blocks("Refinery", "Green Station").ToArray();
+            api.Every(TimeSpan.FromSeconds(10), async token =>
+            {
+                foreach (var block in targets.Where(b => b.Exists && b.Info.HasPower))
+                {
+                    var state = await block.PowerAsync().WaitAsync(token);
+                    api.Log($"{block.Name} #{block.Id} working={state.Working}");
+                }
+            });
+        };
+    }
+}
+```
+
+`api.Blocks(name, grid)` returns all matches. Both parameters are optional. Matching uses case-insensitive exact definition display names and grid names from the block index. Duplicate names are normal. `api.Block(id)` returns null on a miss. IDs last for one session. `Info` is an indexed snapshot. Use `InspectAsync()` for a fresh read and check `Exists` before work on a retained handle. Subscribe to BlockAdded and BlockRemoved for changes to the target set.
+
+Use `PowerAsync`, `SetEnabledAsync`, `ProductionAsync`, `SetProductionAsync`, `CraftingAsync`, `QueueAsync` and `InventoriesAsync` on supported blocks. Inventory reads currently scan the whole world. Use a single `api.ReadInventoriesAsync()` and group its output for bulk operations. Game access is for local server sessions. Keep callbacks short, avoid blocking on Tasks and handle disappearing blocks.
+
+## Events and scheduled work
+
+Register event subscriptions in OnLoad. One mod instance can see many worlds.
+
+```csharp
+api.InventoryChanged += e => api.Log($"{e.Inventory} {e.Name} delta={e.Delta}");
+api.PowerChanged += e => api.Log($"#{e.BlockId} working={e.After.Working}");
+api.ProductionCompleted += e => api.Log($"#{e.BlockId} recipe={e.Recipe}");
+```
+
+- Inventory changes come from the native items-changed signal. Deltas are signed and slot-specific. A transfer can yield multiple changes.
+- Enabled, working and supplied are separate native signals. One power action can produce several notifications.
+- Production completion is inferred. The detector requires a unique recipe whose ingredient and product item IDs match the consumed input and added output during one inventory signal. It reports at most one matching recipe per batch of changes. A pause alone never counts. Coalesced recipes and ambiguous signatures can be missed. Coincident transfers can imitate a craft. Use it for monitoring and confirm state before any consequential action.
+
+Use `api.After(delay, callback)` for one execution or `api.Every(period, callback)` for an independent repeating job. Schedule from a loaded world. Timing is wall clock on a worker thread. The first run follows the delay. Each subsequent delay starts when the previous invocation finishes. Different jobs can run concurrently. Dispose the returned handle to cancel. Unhandled job exceptions are logged and end that job. World detach, disable and reload cancel the token. Honor cancellation, especially before writes. Already dispatched operations can finish.
+
+## World and block settings
+
+```csharp
+api.StorageReady += world =>
+{
+    int count = api.Settings.Read("visits", 0);
+    api.Settings.Write("visits", count + 1);
+};
+```
+
+Use `block.Settings.Read("threshold", 10)`, `Write` and `Delete` for a block. StorageReady follows WorldLoaded when the save container is known. Unsaved worlds may have no storage. Settings use local JSON files below `%LOCALAPPDATA%\SE2ML\Settings` keyed by mod ID and save container. Keys are hashed for path safety. Files are replaced atomically. Store simple serializable values. Reads and writes are synchronous and missing keys use the supplied fallback.
+
+Block settings are tied to grid name, minimum cell and definition. A replacement at the same location inherits the setting. Ambiguous matches are rejected. A grid rename or split can change the key after the index refreshes. Save As can change the world key on the next load. Settings are local to this computer and separate from the game save.
+
+## Terminal controls
+
+Register `api.Terminal.Button`, `Toggle` or `Slider` once in OnLoad. See StationTools for all callbacks. Each can take a final visibility predicate over the selected block. Sliders use inclusive integer bounds. Value readers are synchronous and action handlers take a cancellation token. The optional DevConsole renders the controls in an SE2ML window through `terminal` for the aimed block or `terminal <id>`. This does not modify Keen’s control panel. Reopen the panel after a reload. Controls from unloaded mods are rejected.
+
+For panels whose fields depend on the selected block, keep the handle returned by `api.Terminal.RegisterPanel` and dispose it when that panel ends. The builder returns an ordered list of `TerminalWidget` objects. Each holds a `TerminalField` and an optional write callback. The window receives only values and IDs. On submission the host rebuilds the panel, checks the current block, registration, enabled state, range and choices, then calls the matching writer. Keep IDs stable and unique within the panel. For example, a per-world registration could look like this.
+
+```csharp
+var names = new Dictionary<long, string>();
+IDisposable panel = api.Terminal.RegisterPanel(block =>
+[
+    new TerminalWidget(
+        new TerminalField("note", "Inspection note", TerminalKind.Text)
+        {
+            Text = names.GetValueOrDefault(block.Id, "")
+        },
+        edit => names[block.Id] = edit.Text ?? "")
+]);
+```
+
+These notes are in memory only. Supply a shared lock as the second argument if the callbacks share state with other threads. Panel callbacks run on the terminal worker. Avoid waiting for the game thread under a lock. A null writer makes a field read-only. `TerminalEdit.Value` holds the slider position, switch value or combo index. `Selected` carries list indices. `Text` carries textbox input. Keep choice keys stable even if the labels are localized. Call `api.Terminal.Refresh()` to flag open windows for refresh. Applying one field reloads the panel, including other edits that have not been submitted.
+
+## Inventory, models, characters and recipes
+
+These reads use world-scoped snapshots. Keep native IDs for lookups during the session and requery after an event. Empty results can mean the component is unavailable. Do not cache block handles or a character ID across a world change.
+
+```csharp
+void Inspect(SE2ML.ModContext api, long blockId)
+{
+    var catalog = api.RecipeCatalog;
+    var machine = api.GetMachineRecipes(blockId);
+    foreach (var inventory in api.GetInventories(blockId))
+    foreach (var stack in inventory.Items)
+    {
+        api.Log($"{inventory.Key.Index} / {stack.Name} x {stack.Amount}");
+        foreach (var recipe in catalog.Producing(stack.Definition))
+            if (machine?.Recipes.Contains(recipe.Id) == true)
+                api.Log($"{recipe.DisplayName} takes {recipe.Duration} per batch");
+    }
+    if (api.GetBlockModel(blockId) is { } model)
+        foreach (var point in model.Dummies)
+            api.Log($"{model.AssetName} / {point.Name} at {point.Matrix.M41}, {point.Matrix.M42}, {point.Matrix.M43}");
+    if (api.Character is { } body)
+        api.Log($"{body.Name} / {body.Motion} / {api.GetInventories(body.EntityId).Length} backpack slots");
+}
+```
+
+- `GetInventories(entityId)` orders samples by native index. `GetInventory(new InventoryKey(blockId, index))` selects a native index directly. Stacks expose definition GUID, name, amount and mass per unit. Stack numbers apply to one snapshot. Use `GetAmount(guid)` to total multiple stacks. The sample includes mass, mass limit, optional stack limit, fill ratio and outgoing connections. A reported link alone cannot guarantee transfer. Continue to use the existing checked transfer API for writes.
+- Initial contents and connections are captured before world-load handlers. Content events update samples before delivery. Connections refresh about once per second, with staggered content verification over five polls. Recheck after network changes. A replicated local backpack is sampled at most every 200 ms without inferred connections or change events.
+- `GetModelForDefinition(guid)` uses unambiguous base block models with available metadata and models seen on placed blocks. `HasAssetBounds` distinguishes asset metadata from local block bounds. Dummies are named attachment points with local matrices. Construction stages use lower build thresholds. No meshes or textures are exported.
+- `Character` is the local client body. It can be absent while loading, switching control or respawning. `IdentityId` identifies the player. `EntityId` identifies the current body. Check optional health, jetpack and seat fields before use. `GetEntity` and `GetEntities` also expose the body. Filter by `IsGrid` when enumerating grids.
+- `RecipeCatalog` holds items, per-batch inputs and outputs, durations, categories and construction costs. `Producing(itemGuid)` includes alternative recipes and by-products. `Production` indexes unambiguous converter definitions by block definition GUID. `GetMachineRecipes(blockId)` exposes a placed machine's supported recipe IDs and native input and output slots. Base speed and efficiency come from definitions. Use the machine state sample for queue and batch readings.
+
+## Inspect motion and the camera target
+
+`ModContext` exposes read-only samples in metres, seconds, kilograms and radians. An indexed block shares the rigid body of its grid. Pass a block ID, grid **entity** ID or local character entity ID to `GetPhysics`. If you already have a grid, use `grid.Physics` directly.
+
+```csharp
+using var watch = api.OnHudBlockChanged(target =>
+{
+    if (target == null) return;
+    var speed = api.GetPhysics(target.BlockId)?.Speed;
+    var label = api.Texts.Get("TargetSpeed", "Speed");
+    if (speed.HasValue) api.Log($"{target.Name}  {label} {speed.Value:F1} m/s");
+    if (api.Specializations.TryGetValue(target.DefinitionId, out var spec) && spec is ThrustSpec jet)
+        api.Log($"Rated force {jet.ForceNewtons:F0} N");
+});
+// Keep watch alive for the intended observation period.
+```
+
+Keep a subscription field if the method returns immediately. The camera target is the first occupied cell within ten metres. Reading `api.HudBlock` or registering a change callback requests updates every six client frames. Null means no current target. Construction and stockpile data arrive separately from the server. Check nullable amounts before treating a component as missing. The first known shortage is indexed by `MissingIndex`, with -1 for none known.
+
+- `RaycastBlocks(from,to,gridId)` and `RaycastAllBlocks` operate on transformed 25 cm grid cells. Omit the optional grid ID to search all indexed grids. Disjoint cell groups preserve gaps. Results include entry position, normal, fraction and distance. The all-hits version returns the first intersection per block in distance order. `grid.RayCells` also traverses empty cells within the grid bounds.
+- Use `await api.CastRayAsync(from,to,token)` for native scene collision queries. A result may have a null entity ID. Both this query and `GetGravitySourcesAsync(position,token)` require native services. They dispatch onto the server simulation and cancel at world exit. Await them without blocking the simulation. Per-generator gravity samples in m/s² precede receiver filters and multipliers.
+- `PhysicsInfo.GetVelocityAtPoint(worldPosition)` adds the angular contribution about the centre of mass. Rotation requires a known centre. A body can have no mass data. Force and velocity writes are outside this interface.
+- `api.Specializations` is keyed by definition GUID. It covers door, sensor, timer, cockpit, connector, piston, gyro, thrust, gravity generator, solar, wind, battery, tank, cargo, projectile weapon and warhead metadata. Inspect the type before reading ratings such as `BatterySpec.CapacityMWh`. Ammunition describes magazine defaults. Per-weapon overrides can differ.
+- `api.Texts.Get(key,fallback)` checks the installed localization catalog. With no fallback, a missing key returns itself. `api.Texts.Select(translations,fallback)` selects from a mod's own culture dictionary. Read the current catalog again after switching languages.
+
+## Input actions, workers and local messages
+
+`api.GameControls` contains the live action names and bindings. Use `api.GetControlState(name)` to read Down, Pressed, Released and Value. A quick tap can report both edges in one update. Focus loss clears the tracked state. Action dispatch can follow raw key sampling, and the active gameplay context determines which bindings fire.
+
+Use `api.RunBackground(work,completed)` for cooperative CPU work on copied data. Its task tracks the worker. The optional completion callback runs on a later client update after success or failure. Cancellation discards pending callbacks. Check the supplied token in long loops and observe the returned task for errors. `api.PostToClient(action,startFrame,count)` queues work on client updates. A worker's `api.JobStopping` token stays tied to its original world.
+
+`api.ListenForLocalPacket(channel,handler)` returns a disposable listener on a 16-bit binary channel. `api.SendLocalPacket(channel,bytes,recipient)` delivers synchronously to the confirmed local host, or to a matching local account if specified. It returns the number of listeners that completed. Each receives independent bytes. This API is separate from object message channels. Subscriptions end on world exit and neither transport connects remote players.
+
+## Weapons, ownership and world rules
+
+Read the latest sample by block ID. An absent reading can mean the server has yet to sample that block.
+
+```csharp
+if (api.GetWeapon(blockId) is { } gun)
+    api.Log($"Firing {gun.IsShooting}, reloading {gun.IsReloading}");
+if (api.GetBlockOwnership(blockId) is { } access)
+    api.Log($"Grid {access.GridId}, owner {access.OwnerId}, local use {access.BasicUse}");
+if (api.WorldRules?.Weather is bool weather)
+    api.Log($"Weather enabled {weather}");
+```
+
+- Subscribe to `api.WeaponChanged` for shots, reloads, empty ammunition and firing transitions. Filter by `BlockId`. Muzzle transforms are optional. The weapon API observes firing and does not issue fire commands.
+- Keep the disposable returned by `api.OnOwnershipChanged(blockId, changed)` while watching a block. The callback can receive null when the reading disappears. Use `api.GetGridOwnership(gridId)` for grid permissions, `api.Factions` for membership and `api.GetFaction(identityId)` for a single identity. Permission fields apply to the sampled viewer. Only a confirmed true grants the corresponding access.
+- `api.WorldRules` exposes nullable sun, weather, autosave, lifetime, speed, gravity, PCU and personal creative readings. PCU already used across the world and the per-player budget have different scopes.
+
+### Inspect damage and attachment faces
+
+```csharp
+api.AfterBlockDamage += hit =>
+    api.Log($"Block {hit.BlockId} took a {hit.Type} hit of {hit.Amount} HP");
+api.BlockDestroyed += hit => api.Log($"Destroyed block {hit.BlockId}");
+api.BeforeBlockDamage += request =>
+{
+    if (request.CanModify && request.Hit.Type == "Training")
+        request.TrySetAmount(0);
+};
+```
+
+Game-originated hits carry the amount passed to the block. It can differ from the actual health lost. SE2's notification has no attacker ID and passes damage by value. For these hits, `CanModify` is false, `AttackerId` is zero and `Type` is `Unknown`. The destruction signal can occur before the after-damage callback. Destruction outside a damage pair can report zero damage.
+
+To request a real hit on a locally owned grid, use `await api.ApplyBlockDamageAsync(hit, api.WorldStopping)` with a positive, finite `BlockDamage` amount. This is destructive. It requires an offline local host, current ownership and build permission. The synchronous method requires the server simulation thread. The native grid receiver enforces game rules. A successful request means the receiver signalled the hit. It does not guarantee a particular health change. Avoid issuing another hit from inside a damage callback.
+
+Before handlers on this path can change the amount or cancel with zero. A request expires at the end of dispatch. Type and attacker are caller-provided metadata, unsuitable for authenticating players.
+
+`api.BlockDefinitions[definitionId].Geometry` describes inclusive, pivot-relative cell bounds, occupied groups, attachment rectangles and model offsets. Null means geometry is unavailable. Use `Occupies(cell)` to test a specific cell and `GetMount(cell, normal)` to find a mounting group. The normal points out of the block. Check the optional primary subset if the distinction matters. Static geometry does not account for obstruction, damage or a matching face on a neighboring block. `ProjectileDamage.Apply(amount)` and `ExplosionDamage.Apply(amount)` subtract a flat reduction before scaling. They describe the definition and never issue a hit.
+
+### Write to a free LCD
+
+Claim an empty, editable panel without images. Read it again after claiming so the snapshot identifies the current writer.
+
+```csharp
+if (api.TryClaimTextSurface(blockId, 0))
+{
+    var screen = api.GetTextSurface(blockId, 0);
+    if (screen is null || !api.TrySetTextSurface(screen,
+        screen.Settings with { Text = "Online", ShowText = true }))
+        api.ReleaseTextSurface(blockId, 0);
+}
+```
+
+A successful request queues an edit. On a later update, check `ClaimedByThisMod`, `Pending` and the actual text. Reuse a fresh snapshot for each write. Call `api.ReleaseTextSurface(blockId, 0)` when finished. A player edit ends the claim. Restoring the original settings requires a matching last edit and current permission.
+
+### Draw on a claimed LCD
+
+Claim a blank panel as above and leave its text empty. From the owning mod, queue a complete frame with coordinates in LCD pixels.
+
+```csharp
+if (api.GetTextSurface(blockId, 0) is { ClaimedByThisMod: true } panel)
+{
+    var label = new LcdSprite(LcdSpriteKind.Text, panel.Width / 2f, 20,
+        0, 0, HudColor.White, 1, Text: "Power");
+    if (!api.TryDrawTextSurface(panel, new HudColor(8, 18, 28), [label]))
+        api.Log("LCD frame rejected");
+}
+```
+
+On a later update, inspect `SpriteMode` and `FrameSubmitted`. The latter means the local client submitted a batch for the latest frame. Visibility, power and the game's rendering budget determine when a target is available. Text uses the panel font and the background is opaque.  Release the screen before saving.
+
+### Sample terrain
+
+Select a loaded map from `api.VoxelMaps`. For a position inside that map, read one cell from an asynchronous method.
+
+```csharp
+var cell = map.ToCell(position);
+var region = await api.ReadVoxelsAsync(map.Id, cell, cell, 0, api.WorldStopping);
+var sample = region[cell.X, cell.Y, cell.Z];
+api.Log($"Content {sample.Content}, material index {sample.Material}");
+```
+
+Look up material indices in `api.VoxelMaterials`. Both endpoints are inclusive in the selected level of detail, from 0 to 15. Split large reads into requests of at most 262,144 cells. A map can unload between enumeration and the request. The synchronous `ReadVoxels` call requires the server simulation thread or a valid pin for that map. `api.GetPlanetSurface(planetId, position)` samples the generated radial surface and can miss excavations.
+
+- For supported storage providers, `api.TryPinVoxels(map.Id, action)` keeps storage alive for one synchronous callback. Read the same map inside the callback. Do not await, retain a reference or assume the contents cannot change. Use the asynchronous reader for providers restricted to the simulation thread.
+- `api.IntersectVoxels(map.Id, from, to)` tests a finite world segment against storage. A hit reports the first world point and entry and exit distances in metres. A missing map or a missed segment can return null. Provider precision varies.
+- Use `map.ToStorage(position)` for fractional coordinates. `map.Generator` can describe a loaded planet's ore materials and grouped biome layers. Material entries expose harvestability, yield per metre, drill time, generation sources and maximum asteroid weight. These values describe generation rules. Read actual cells to locate deposits.
+- `OreDetectorSpec.MaximumRange` gives the configured limit in metres. `api.GetDevice(blockId)?.DetectionRange` gives the sampled setting.
+
+## Terminal actions and connected grids
+
+Start with a `BlockInfo` from the current world. Use its positive `GridId` for group queries and its `Id` for block commands. The results are snapshots.
+
+```csharp
+var attached = api.GetGridGroup(block.GridId, GridLinkKind.Mechanical);
+foreach (var id in attached)
+{
+    foreach (var group in api.GetTerminalGroups(id))
+        api.Log($"{id} / {group.Name} has {group.Blocks.Length} blocks");
+}
+if (api.GetConnection(block.Id) is { Attached: true } joint)
+    api.Log($"{joint.Kind} connected to grid {joint.OtherGridId}");
+```
+
+- Logical groups follow the native ship graph. Mechanical groups follow pistons and hinges. Physical groups also include known locked connectors and magnetic locks between grids. Electrical groups follow the native electricity filter. Each group includes the queried grid. Unknown grids return an empty array. Terrain locks expose a voxel map ID and add no grid edge.
+- Terminal group IDs belong to one grid. A parent includes blocks in its nested groups. Names can repeat. Allow roughly 500 ms for group edits and 100 ms for connection and motion samples. Brief intermediate states can be missed.
+- Subscribe to `api.GridSplit` for the two positive grid IDs after SE2 signals a split. The adapter waits up to two seconds for both sides to enter the block index. `api.GridStaticChanged` reports transitions between known motion types. Check `api.GridConnectionVersion` to invalidate cached groups.
+
+In an async handler, check a command before sending it. For example, to open a door or release a connector on explicit player request, use the matching operation.
+
+```csharp
+if (api.CanApplyTerminalOperation(doorId, TerminalOperation.OpenDoor))
+    await api.ApplyTerminalOperationAsync(doorId, TerminalOperation.OpenDoor, token);
+if (api.CanRequestConnection(connectorId, ConnectionCommand.Disconnect))
+    await api.RequestConnectionAsync(connectorId, ConnectionCommand.Disconnect, token);
+```
+
+The native server rechecks the local player's unrestricted permission and block state on the simulation thread. These calls require an offline host. They support power, doors, timers, connectors, magnetic locks, piston and hinge attachment, and piston direction. A piston must be unlocked with a nonzero speed to change direction. Treat success as command dispatch and confirm the result in a subsequent sample.
+
+### Ship readings
+
+Use `api.GetShipController(id)` for control availability, parking, dampeners, wheel presence, grid-local input, mass and gravity. Combine it with `api.GetGrid(gridId)?.Physics` for velocities and center of mass. Mass describes the controller's grid. Check nullable fields before use. `api.GetGravityAt(position)` samples available natural and artificial fields at a world position.
+
+`api.GetThruster(id)` exposes rated and effective force in newtons. Current force is estimated from override or directional demand. `api.GetSuspension(id)` reports the wheel corner module, steering and extension. Level torque fraction assumes equal wheel loads on level ground. Dynamic friction describes the tire material before contact with terrain. Controller, thruster and wheel readings are read-only.
+
+### Entity storage
+
+Use the entity ID here. For a grid, pass `-block.GridId`. Choose a stable GUID for each key within your mod.
+
+```csharp
+var key = new Guid("859efa61-62e2-4696-b6b8-1d789607465a");
+var store = api.GetEntityStorage(block.Id);
+if (store is { IsPersistent: true } && !store.TryGetValue(key, out _))
+    store.SetValue(key, "monitor");
+```
+
+Data belongs to one mod and world. `Snapshot` returns an immutable view. `RemoveValue` deletes a key and `Replace(null)` detaches the whole component. Before a save ID arrives, targeted edits merge with saved keys at storage attachment. Explicit replacement supersedes saved keys. Handles expire on removal and world unload.
+
+- Planet data uses the planet GUID. A grid needs a unique name. A block also needs a minimum cell and definition ID. Rebuilding the same block at the same location can recover earlier data. Renaming a grid does not migrate its records. Writes using a previously bound name fail on a detected rename or collision.
+- Characters, standalone voxel maps and entities with ambiguous identities at first resolution keep session-only data. Check `IsPersistent` after `StorageReady` before relying on a record surviving reload.
+
+## Session mods, subparts and projections
+
+`api.ThisMod` describes the running code mod. `api.GetSessionMods()` returns a fresh list of enabled SE2ML mods followed by the world's mounted mod projects. SE2ML IDs come from DLL names. Project IDs use SE2 GUIDs. Base game projects and DLC are excluded. A unique project and version match in the local UGC catalog can provide a published GUID and a numeric service ID. A zero Workshop ID means no verified number is available. Use the ID and service together.
+
+```csharp
+foreach (var mod in api.GetSessionMods())
+    api.Log($"{mod.Service} / {mod.Name} ({mod.Id})");
+foreach (var child in api.GetBlockSubparts(block.Id))
+    api.Log($"{child.Name} has {child.Children.Length} children");
+foreach (var plan in api.GetGridProjections(block.GridId))
+    api.Log($"Projection {plan.Id} has {plan.Blocks.Length} pending blocks");
+```
+
+- Subparts are named server children, including nested local transforms and optional model bounds. They refresh about every 100 ms. Purely visual client details may be absent. Names come from SE2, with suffixes for duplicates.
+- `await api.SetSubpartMatrixAsync(block.Id, child.Id, matrix, token)` requests a rigid local pose. Only visual leaves without a collider, physical body or children on an authorized local offline host are eligible. The server resolves the current child again, checks unrestricted use and rejects invalid transforms. A native animation can overwrite a pose. Check later samples.
+- `api.GetProjection(id)` returns a snapshot of a grid-attached SE2 plan. Use `Preview` for its world transform. Each projected block includes definition ID, cell geometry, bounds and optional placement result. Every 500 ms the server checks up to 256 entries across active plans, rotating between batches. An unchecked result is unknown. A check includes collisions and uses the local identity. This API cannot weld blocks or change a plan.
+
+## Gamepads, camera controllers and sound effects
+
+In a client frame callback, inspect `frame.Gamepads`, `frame.PreviousGamepads`, `frame.GetGamepad(slot)` and `frame.GamepadLastUsed`. Slots persist until disconnect. Compare connection IDs when tracking an individual device. Both sticks range from −1 to 1 with positive Y up. Triggers range from 0 to 1. Unfocused input is neutral.
+
+`api.Session?.Camera?.Controller` reports the observed camera mode, recognized character or seat ID, control state, third-person distance and available spectator speed settings. These are optional readings. Setting the view or taking control of another camera is unsupported.
+
+```csharp
+// On a local action, retain this handle if the effect follows a moving object.
+var effect = api.PlaySound("event:/SFX/Tool/WelderTool", position, 0.4f);
+// On later updates
+effect?.MoveTo(nextPosition);
+// When the action ends
+effect?.Stop(fadeOut: true);
+```
+
+A sound request uses an existing vanilla SE2 effect or supported UI event. Omit the position for listener-relative playback. The client can queue up to 64 voices. Unknown events, unavailable audio and a full queue return null. Volume ranges from 0 to 1. A queued handle may still be starting. `Looping` becomes available after the native voice opens. Use `Dispose` or `Stop` to release it. The client also retires voices when their owning mod or world stops. Only spatial events follow world positions. No custom bank or music playback is provided.
+
+## Programmable blocks and jump drives
+
+No native programmable block runner or grid jump drive component was found in the tested retail build. SE2ML lets an installed mod provide the behavior on an explicitly chosen ordinary switch or terminal. Each block has one provider at a time. Specialized devices keep their existing interfaces. Registration requires a live local host world and unrestricted permission on the block. Register after the player and access sample are available.
+
+```csharp
+// The host mod supplies a trusted C# callback. Select a specific block ID in the loaded world.
+var program = api.RegisterProgrammableBlock(blockId, "Status", (self, argument, source) =>
+{
+    self.Storage = argument;
+    api.WriteToConsole($"Program {self.BlockId} ran from {source}");
+});
+program.Argument = "status";
+bool ran = program.TryRun(null);
+```
+
+The description identifies the installed program. The argument and storage are strings scoped to the registration. Use entity storage for persistence. A missing, unpowered or busy program rejects runs. Throwing handlers are logged. SE2ML does not evaluate input as C# or execute source pasted from a blueprint.
+
+```csharp
+// supplyMovement validates a real destination, moves the ship and returns true only on success.
+static JumpDrive AttachDrive(ModContext api, long id, Func<JumpRequest, bool> supplyMovement)
+{
+    var limits = new JumpLimits(CapacityMWh: 4, MinimumMeters: 500, MaximumMeters: 5000,
+        ChargingMW: 2, MaxMassKg: 1000000);
+    return api.RegisterJumpDrive(id, limits, supplyMovement);
+}
+```
+
+The provider supplies charge via `StoredPower` and handles energy use, mass, collision checks and movement. The adapter exposes `Recharge`, clamps the requested distance ratio and checks that the block is working and fully charged. `TryJump()` calls the provider once. It drains the charge only on success. This build does not teleport ships or convert fast-travel gates into jump drives.
+
+Use `GetBlockProgram(id)` and `GetJumpDrive(id)` to discover providers. Dispose a registration to release it. Removal, mod shutdown and world exit also release it. Look it up again by ID after an entity removal event.
+
+## Build previews and local highlights
+
+Use `api.CubeBuilder` in a client frame callback. Its nullable fields distinguish missing samples from a negative placement result. `api.FindBuilderGrid()` first checks the aligned grid and otherwise uses a short camera ray. The SE2 tool owns placement. Changes to build distance and symmetry require a local client frame on a non-dedicated server and can fail. Read the next frame to confirm.
+
+```csharp
+if (api.CubeBuilder is { CreatingBlock: true, DefinitionId: Guid selected } preview)
+{
+    api.Log($"Selected {selected} at {preview.PreviewPosition}, can place {preview.CanPlace}");
+    if (preview.MinDistance is float min && preview.MaxDistance is float max)
+        api.TrySetBuildDistance(Math.Clamp(5f, min, max));
+}
+```
+
+- Use `api.TrySetBuildSymmetry(true)` to enable the current builder's symmetry. Plane coordinates belong to `GridInfo.Symmetry`.
+- `api.TrySetHighlight(id, new LocalHighlight(new HudColor(255, 190, 40), 1))` requests a pulsing local outline. Use zero seconds for steady color. Pass null to clear it. A positive ID identifies a block or known model child. A negative grid entity ID selects its current blocks. Reapply after adding blocks. Requests use the existing render target limit of 4,096 models.
+- A true result accepts a request. The renderer still needs a streamed model and an in-process client match. Each frame resolves overlapping requests by recency. Releasing the newest exposes any older request from another owner. Model replacement, cancellation and world cleanup dispose the native effects.
+
+## Portable resources and loose items
+
+- `RecipeItemInfo.Container` is populated from the game's resource container configuration. Inspect the resource, capacity and storage unit before interpreting `InventoryItemSnapshot.ContainerFillRatio`. A missing ratio means unknown. The tested vanilla configuration defines power cells and modules. Bottled oxygen and hydrogen require an SE2 item configured for the respective gas in litres.
+- `await api.SetContainerFillAsync(key, stack, 0.5m)` changes a sampled single item to half fill. SE2's setter targets a definition. The bridge rejects a duplicate of that definition, a changed sample or an ambiguous stack. `await api.AddContainerAsync(key, definition, 0.5m)` creates one item with explicit fill. These are direct local inventory edits. They do not route gas through a conveyor.
+- `api.GetDevice(id)?.Stockpile` reads the charge-only mode of a gas tank. `await api.SetGasTankStockpileAsync(id, true)` selects it. False restores a charging tank to automatic flow and preserves an existing discharge setting. The command itself does not alter tank contents.
+- `api.GetFloatingObjects()` returns loose item stacks. `api.GetFloatingObject(entityId)` looks up one. Use `FloatingObjectAdded`, `FloatingObjectChanged` and `FloatingObjectRemoved` for changes between server samples. Inspect `Item`, `Position`, `Physics`, `PickupBlocked` and optional local model bounds. A loose stack's ID is valid for its scene lifetime. The bridge provides no pickup, spawn or removal command.
+
+## Request a reply from another mod
+
+`api.SendModMessage` delivers to listeners in the current world before it returns. Use `MessageRef<T>` for a mutable reply. Both sides must agree on the channel and payload type.
+
+```csharp
+var reply = MessageRef.Create(41);
+int receivers = api.SendModMessage(18402791064L, reply);
+api.Log($"Listeners called = {receivers}, answer = {reply.Value}");
+```
+
+Use a channel of your own for a real integration. Register your handler when the world opens. Dispose the subscription to stop early or let world cleanup detach it. The return count includes successful handlers that ignored a payload. Use a distinct initial value or an explicit acknowledgement in your protocol. Multiple handlers can update the same object, so design for a single responder where needed.
+
+Use shared payload types. Classes compiled separately into two mods have different type identities. Pass bytes with an agreed serialization format in that case. Local replies do not cross the network.
+
+## Change a definition for one world
+
+These operations affect the current session. Use the GUID from `api.BlockDefinitions` to select a block definition. Editing its mass affects **every instance** built from it, including other grids and new placements. Select the exact definition before editing. This also applies to modded blocks.
+
+```csharp
+// Run once on a change to the mod's on/off setting.
+if (api.BlockDefinitions.TryGetValue(definitionId, out var block))
+{
+    float? kilograms = enabled ? block.Mass * 1.25f : null;
+    if (!api.TrySetBlockMass(block.Id, kilograms))
+        api.Log($"Could not request a mass change for {block.Subtype}.");
+}
+```
+
+`TrySetBlockMass` queues a positive finite mass up to 1,000,000,000 kg on a local, non-dedicated host. A request returning true has passed validation. `api.GetBlockMass(id)` includes pending requests. Read a fresh `api.BlockDefinitions[id].Mass` for the confirmed catalog sample. The server batches writes during its grid update, checks for an external change, and asks SE2's mass computer to refresh already tracked blocks. The physics result can arrive later. Cargo, passengers, deformation and other mass sources remain under engine control. Health, recipe costs, PCU and installed definition files are unchanged.
+
+`api.TrySetMinimumBuildDistance(0.5f)` requests a base distance in metres on the local active placement tool. It must be at least 0.1 m and within the sampled maximum. Check `api.MinimumBuildDistance` for a request and `api.CubeBuilder?.MinDistance` for the sample. SE2 recomputes actual clearance from the preview and rotation. A paste cannot start a new override. Pass null to release it on the active tool.
+
+When two mods request a mass or placement minimum, the most recent active request wins. Disabling a mod reveals the next request or restores the original. The engine thread performs restoration. A conflicting external write takes precedence. World exit releases all requests. A missing engine binding disables the corresponding operation.
+
+### Armor edges
+
+`api.TrySetArmorEdges(id, false)` requests hidden edges on one armor definition. Pass true for visible edges or null to release. `api.GetArmorEdges(id)` returns your local choice, a uniform override, or the client setting. Because SE2 renders one bevel setting, **one mod must request the same value for the entire armor catalog** before rendering changes. Requests from multiple mods are never pooled to reach that threshold. If uniform requests conflict, hiding wins. Releasing the last uniform request restores the current graphics preference. The renderer receives a transient material option. No preferences file is written.
+
+## Save notifications and material catalogs
+
+Subscribe to `api.WorldSaved` to receive a `WorldSave` with the world, completion time and optional backup ID. Notifications come from SE2's local client after a matching save has completed. Keep callbacks short and store changes in `api.Settings`. Mod state is separate from the native save archive. A Save As operation that changes the container ID needs the new save reopened before restoring its settings.
+
+`api.RenderMaterials` and `api.PhysicsMaterials` are read-only, GUID-keyed catalogs of loaded definitions. Render entries include subtype, template, kind and optional fields for two-sided rendering, emission, specular colour, Fresnel, display geometry or refraction. Physics entries report friction, restitution and optional voxel hardness. Check optional values before use. A shader ID supplies no image data.
+
+## Weather, grid conversion and local controls
+
+`api.WeatherEvents` returns the current server sample. Each `WeatherArea` carries a session ID, optional planet GUID, name, centre, radius in metres, simulation elapsed time, lifetime and temporal intensity. `api.WeatherAt(point)` picks the strongest positive local intensity, using the lower event ID for ties. The optional event ID pins a query to one storm. `IntensityAt(point)` includes cubic distance falloff. Wind speed is a generator estimate in metres per second, including scale and gust. Resource modifiers can be absent. These readings omit building shelter and point-specific occlusion.
+
+```csharp
+var storm = api.WeatherAt(point);
+if (storm != null)
+{
+    api.Log($"{storm.Name} at {storm.IntensityAt(point):P0}");
+    if (clearRequested && !await api.RemoveWeatherAsync(point, storm.Id, token))
+        api.Log("Storm moved, expired or could not be removed.");
+}
+```
+
+Only the local creative host can remove an event. The server rechecks the player, creative mode, event identity, time and point. Success means the server accepted a single deletion request. The call never clears the other weather on a planet. `WorldRules.Weather` is the global spawning setting. It does not indicate whether a storm covers a point.
+
+Use `await api.ConvertGridAsync(gridId, isStatic: false, cancellationToken: token)` to request a ship and pass `true` for a station. Use a positive SE2ML grid ID. The server checks the local owner, build permission, physics body and prior motion. A new station needs zero linear and angular velocity and, when `WorldRules.GridsNeedSupport` is true, terrain contact. Releasing a station requires its whole bounding box to be clear of terrain. A hollow grid around a rock can therefore be refused. Success confirms immediate motion readback. SE2 may later release an unsupported station. Observe the sampled state before scheduling follow-up work.
+
+`api.TrySetInputRestricted("InteractPrimary", true)` requests a local restriction. Pass `false` to release your mod's request. Check `api.IsInputRestricted(action)` for requests from any mod and `frame.IsControlRestricted(action)` for the state in gameplay. Restrictions are single-player only. Each mod's requests expire on stop or world unload. The [21 allowed action names](Api/GameControls.cs) must have unambiguous live bindings. Menus, seats, spectator mode and focus changes suspend restrictions. Raw keys and mouse polling remain available. A control already held can remain active until released.
+
+## Emit a projectile from a block weapon
+
+Build a `ProjectileLaunch` from the working weapon's block ID, loaded item GUID, loaded projectile GUID, sampled muzzle world position and a unit world direction. Check `api.CanShootProjectile(request)` before `await api.ShootProjectileAsync(request, token)`. Only a local host with unrestricted block use can request a shot. The sample must be within half a metre of the muzzle. The server rechecks access and ammunition and uses the current muzzle, the selected world direction and native projectile velocity.
+
+This creates an extra shot independently of the trigger, fire interval and ammo debit. A true result means submission to simulation. It does not confirm a hit. Handle ordinary firing and ammunition separately. Existing hits remain observational and cannot be undone by a tracer callback.
+
+## Rename an entity and change suit levels
+
+```csharp
+// Read the expected value first so a newer name from the terminal wins.
+if (api.GetGrid(gridId) is { } grid)
+{
+    bool applied = await api.RenameEntityAsync(grid.EntityId, grid.Name, "Sampling rig");
+    api.Log($"Rename accepted = {applied}");
+}
+```
+
+Use the signed `grid.EntityId` for a grid and a positive block ID for a terminal. The local player must own the grid and have build access, or have unrestricted access to the terminal. The server checks the previous name again, applies up to 64 printable characters and reads back the result. Projected and removed targets are unsupported.
+
+`api.Character?.AmbientAir` contains the surrounding resource and density in kg/m³ when available. Its normalized oxygen estimate uses an oxygen-tagged resource at 1 kg/m³ as the reference. This does not measure cabin pressure. Use `api.Character?.OxygenLevel` and `HydrogenLevel` for the suit.
+
+`await api.SetSuitGasLevelAsync(body.EntityId, SuitGas.Oxygen, 0.4f)` requests an absolute fraction between 0 and 1 on the local living character. The server verifies the player and body pairing, stat identity, previous level, game restrictions and final reading. Locked stats or stale samples can reject the request. Changing a bottle and changing a suit are separate operations. Do not assume an automatic transfer or rollback.
+
+`api.Configuration?.MouseSensitivity` reports the current input setting when available. For read-only game metadata, check `api.HasGameMetadata(relativePath)` then dispose the stream from `api.OpenGameMetadata(relativePath)`. Use a relative path below `api.GameContentPath` in a loaded world. Supported loose vanilla files end in `.def` or `.loc-texts`. Assets, DLC paths, absolute paths and directory traversal are excluded.
+
+## Medical rooms, landing gear and safe zones
+
+For a live block, use `api.GetDevice(id)?.MedicalRoom` for the spawn name and presence of respawn and stat interaction components. Look up the block's definition ID in `api.Specializations` for `MedicalRoomSpec`. Healing and refuelling flags come from positive rates. Check the block's working state separately. There is no operation here to force a heal, respawn or wardrobe change.
+
+```csharp
+if (api.GetConnection(gearId) is { Kind: ConnectionKind.LandingGear, AutoLock: false })
+{
+    bool accepted = await api.RequestConnectionAsync(gearId, ConnectionCommand.EnableAutoLock);
+    api.Log($"Requested automatic locking = {accepted}");
+}
+```
+
+Read `AutoLock` and `Parking` again after the next native sample. Null means the feature was unavailable. Use `DisableAutoLock`, `EnableParking` and `DisableParking` for the other settings. `Lock` and `Unlock` are separate operations. `LandingGearSpec` provides the alignment angle when available.
+
+`api.SafeZones` reports observed spheres with world-local IDs. Use `zone.Contains(point)` for a position in metres. `api.CanBuildOutsideSafeZones(gridId)` requires the local player's build grant and a native test excluding the whole grid from every observed sphere. A false result includes unknown permissions and incomplete samples. The game checks each actual build request.
+
+A mod that manages a zone may bind a terminal to it with `api.RegisterSafeZoneController(blockId, limits, readZoneId, request)`. The reader returns a current zone ID or null. The optional callback accepts or declines a change. The controller reads back the observed zone independently. Neither proximity nor registration creates a protected volume.
+
+## Character aim and interaction objects
+
+`api.WeaponPosition` is a nullable snapshot of the local on-foot character. `Source` identifies a projectile muzzle, tool or eye origin. Use `PositionWorld`, `PositionLocal` and `DirectionWorld` for logical aim. `GraphicalPositionWorld` follows the rendered weapon when available. `AimPoint` is native convergence. `CrosshairPoint` can also be a projected range endpoint. Raycast separately to establish a hit.
+
+```csharp
+// Called once from a user command, outside the frame loop.
+if (api.Interaction is { CanActivate: true } target &&
+    target.Point.Primary == InteractionAction.OpenInventory)
+{
+    bool sent = await api.UseInteractionAsync(target, InteractionAction.OpenInventory);
+    api.Log($"Inventory interaction dispatched = {sent}");
+}
+```
+
+`api.GetInteractionMarkers(id)` lists recognized model dummies and the selected native point. Only the current local selection can be used. The client rechecks the same character, selection, action, gameplay input and edit access before a discrete press and release. Capture a new target after changing selection. A successful dispatch does not guarantee that a screen opened. Use `api.Session?.InteractedBlockId` for the block in an open terminal when the game exposes one. The client reader checks the types of two private interactor fields and skips unavailable samples after incompatible engine changes.
+
+## Searchlights and emissive materials
+
+`api.RegisterSearchlight(id, new SearchlightLimits(1000, Automatic: true), apply)` attaches a mod's aiming callback to a native reflector. The callback accepts a `SearchlightAim` and returns whether it accepted the request. `TryAim` validates the range in metres, angles in radians and target options against the provider's limits. Specify mechanical limits in degrees. The provider moves the mount and implements any tracking. The native lamp still controls light colour, intensity and attenuation.
+
+```csharp
+// Discovery is asynchronous. Check again after a client frame if the result is null.
+if (api.GetEmissiveParts(id)?.Contains("Lamp") == true)
+{
+    bool queued = api.TrySetEmissive(id, "Lamp", new EmissiveStyle(new HudColor(255, 100, 0), 0.5f));
+    api.Log($"Lamp override queued = {queued}");
+}
+```
+
+Use the exact name reported for the current SE2 mesh. Brightness is a fraction from 0 to 1 of the authored emission. Local overrides affect the client renderer only. The first owner holds each part until release. Pass null as the style to release one part or call `api.ResetEmissives(id)` for all of your mod's overrides on that object. Unloading the mod releases them too.
+
+## Batteries, timers and lights
+
+Read `api.GetDevice(id)` in a loaded world. The snapshots may omit settings during loading or for unsupported blocks. Write requests require a local host with unrestricted access to the block. Check each returned boolean and read the next sample before assuming a device changed.
+
+```csharp
+if (api.GetDevice(batteryId)?.Battery?.ChargeMode == BatteryChargeMode.Discharge)
+{
+    bool accepted = await api.SetBatteryChargeModeAsync(batteryId, BatteryChargeMode.Auto);
+    api.Log($"Battery mode request accepted = {accepted}");
+}
+if (await api.SetTimerDelayAsync(timerId, TimeSpan.FromSeconds(10)))
+    await api.ApplyTerminalOperationAsync(timerId, TerminalOperation.StartTimer);
+```
+
+- Battery modes are `Auto`, `Recharge` and `Discharge`. Mode describes the allowed direction of power flow. Use `FlowMW` for measured flow and `CurrentMWh` for stored energy.
+- Read `TriggerSeconds` for configured delay and `Timer` for state, remaining seconds and silent mode when available. A paused countdown is distinct from a stopped one. `SetTimerSilentAsync` requires native sound controls. Use `StopTimer` to reset or `TriggerTimer` to fire immediately. Subscribe to `api.TimerActivated` for the engine's activation signal, including the restart flag. Starting or accepting a command alone does not raise this event. The API rejects immediate retriggering of the same timer inside its activation callback. The callback can still start a new countdown.
+- For a dedicated interior, corner or spot light, check `Light.Spec` for supported limits. Pass a `LightChange` to `api.SetLightAsync` with RGB color, brightness, or both. A requested `RadiusMeters` sets brightness through SE2's attenuation curve. Supply either radius or brightness. The achievable radius depends on the light definition. Falloff and blinking are fixed here.
+
+## Target locks and controller toolbars
+
+`await api.TryTargetAtReticleAsync()` asks the occupied local cockpit to use the game's current aim. It requires the pilot and active gameplay input. Check `api.GetGrid(gridId)?.TargetLock` on a later sample. A confirmed lock can lack a mapped target ID. The pilot's grid lock, an individual turret's aim and a combat provider's search result are independent.
+
+`api.GetControllerSlots(id)` lists non-empty slots. Inspect the zero-based toolbar, page and index, action, target block or group, parameter and validity. To activate one specific assignment, pass the original snapshot to `await api.ActivateControllerSlotAsync(id, slot)`. The native host checks the current slot again before invoking it. Changed assignments, unavailable targets and unsupported parameters can reject the request.
+
+`api.ControllerSlotChanged` reports native tile changes after the next device refresh. Multiple edits to the same slot during one refresh can produce one notification. Read the toolbar again to see the final assignment or removal. This event concerns controller slots. It does not modify a player's hotbar.
+
+A combat or custom turret provider can call `api.ConfigureControllerToolbar(id, slots, activate)` with up to 256 actions. Give each a unique toolbar, page and slot combination, a unique serialized index and one target block or group. The provider implements the action and returns whether it accepted the request.
+
+## Oxygen farms and merge blocks
+
+Register these services on ordinary, editable local terminals. Dispose the handles when finished. Block removal and provider unload also release them.
+
+- `api.RegisterOxygenFarm(id, limits, sample)` reads measured litres per second, production availability and occlusion from a mod. Limits describe rated output, operational MW and panel geometry. The provider supplies gas production. The adapter reports zero output when occluded or unable to work and does not inject oxygen.
+- `api.RegisterMergeBlock(id, face, strength, request)` describes an outward unit axis in grid coordinates. Strength is provider metadata. Call `a.TryPair(b)` to declare an exclusive pair. Working faces must be within 15 mm at their centres with opposing normals and matching orientation up to a quarter turn. Check `a.Contact` again after movement. Use `Disconnect()` before pairing with a different endpoint.
+- `Constrained` describes a logical pair on distinct grids. `Locked` requires aligned faces on the **same grid**. Pairing creates no force or physical constraint. For distinct grids, `TryRequestMerge()` requires an actuator callback on the initiating port. Both endpoints receive `BeforeMerge`, then contact is checked again. A handler can cancel by disconnecting. Callback acceptance does not confirm a weld. SE2ML has no native grid-weld operation. Use [grid merge observations](#grid-merge-observations) to refresh caches after an actual transfer.
+
+## Grid merge observations
+
+Subscribe once in `OnLoad` and unsubscribe in `OnUnload`. Use the surviving grid to rebuild caches after a transfer. The removed ID identifies the old cache entry. Both IDs are positive grid IDs.
+
+```csharp
+void OnMerge(GridMerge change)
+{
+    api.Log($"Grid {change.RemovedGridId} joined {change.SurvivingGridId} " +
+            $"({change.BlockCount} blocks, {change.Evidence})");
+    // Recheck the current grid before doing work that depends on its contents.
+    var grid = api.GetGrid(change.SurvivingGridId);
+}
+api.GridMerged += OnMerge;
+```
+
+The installed simulation exposes a split signal. SE2ML infers a merge from scene membership changes. A source must disappear completely and all its blocks must arrive on one existing grid that retains at least one original block. A dock, conveyor connection, split or bare deletion cannot by itself satisfy those checks.
+
+- `EntityIdentity` means the transferred entities and definition IDs matched. A single block requires this evidence.
+- `MatchingGeometry` means at least one entity was recreated. At least two source blocks are required. Each recreated block must have a unique matching definition, world centre within 15 mm on each axis and matching forward and up axes. An exact cut and paste can look the same. Use this evidence to invalidate a cache, and verify state before making changes.
+
+Changes settle for 100 ms, with a 400 ms maximum collection window. Stale batches over one second and batches over 65,536 changes are discarded. Rapid movement, streaming, a transfer spanning several batches, or a transfer to an entirely new grid can go undetected. No merge command is issued.
+
+## Event controllers and registered devices
+
+For a native event controller, inspect `api.GetDevice(id)?.EventController`. It reports the parameter type, comparison, numeric or boolean threshold, AND/OR mode, last result and known selected block IDs. `api.EventControllerTriggered` reports observed result transitions and requested toolbar activations. Branch 0 is true and branch 1 is false. `await api.TriggerEventControllerAsync(id, 0)` requests the true toolbar on a working, editable local controller. A successful request means the assigned action was invoked. Check the affected device separately for the result.
+
+A mod can register additional behavior on an editable terminal block. Keep the returned handle for the life of that block in the current world. Another mod can discover the service through `api.GetAutomation(id)`. Removing the block or unloading the provider releases its callbacks.
+
+| Register with | What the provider supplies | How to use it |
+|---|---|---|
+| `RegisterCombatController(id, defensive, rangeMeters, isEnemy, requestFlee)` | A grid hostility predicate and an optional retreat callback | Set `Priority` and call `TrySearch()`. Read `TargetEntityId` for the result. Closest uses distance to grid centre. Largest and smallest use block count. Release a search lock with the same key. Defensive retreat requires the callback to accept it. Call `FinishFlee()` when movement ends. |
+| `RegisterTurretController(id, rangeMeters, aim, aligned)` | A function that accepts or rejects a targeting order and a function reporting alignment | `TryTarget(entityId, track)` validates a live target in range. The provider drives the mechanism. |
+| `RegisterLaserLink(id, limits, hasLineOfSight, receive)` | Maximum range, optional clearance test and a message receiver | Call `SetTarget(worldPoint)`, then `TryConnect()`. A unique peer must be within 25 cm of that point. Both endpoints enforce range and their clearance policies. `TrySend(text)` accepts up to 4,096 characters on a connected local link. |
+
+The mod supplies navigation, aiming and line-of-sight policy. These links are local to the process. They do not send radio traffic to other players.
+
+## Physics and character data
+
+`api.GetPhysics(entityId)` exposes available velocity, gravity and mass readings. Acceleration needs consecutive timed samples. Use a **positive grid ID** with `ApplyGridForceAsync`. For example, `await api.ApplyGridForceAsync(new GridForce(gridId, GridForceKind.WorldImpulse, new WorldPoint(0, 10, 0)))` requests a 10 N·s impulse along world Y. World and body forces act for one physics step. The host rechecks ownership, build permission, dynamic motion and body availability on the simulation thread. Only a local single-player owner can use this path. `ActiveOnly` rejects inactive bodies. `MaxSpeed` rejects a result above the limit.
+
+`api.BlockVariantGroups` lists build menu families in their native member order. Intersect their block IDs with the loaded definition catalog. For the local character, look up `api.Character.DefinitionId` in `api.CharacterDefinitions` when both the character and ID are available. Body dimensions are metres and base mass excludes inventory. Normalized oxygen, hydrogen and energy readings can be absent. The API does not fill tanks or change suit stats.
+
+## Room checks and construction events
+
+Read `api.Session?.GameVersion` for the SE2 simulation assembly version and `api.IsPaused` for the live world pause flag. Either can be unavailable outside a native session.
+
+Use `CheckRoom` on demand with a positive grid ID and an **empty grid cell** inside a room. The result uses six adjacent directions and the 25 cm occupied cell groups on that grid. For a leak, the path starts at the seed and ends one cell outside the grid bounds. A sealed result reports the connected air volume. Each free cell is 15.625 litres.
+
+```csharp
+var check = api.CheckRoom(gridId, new GridCell(2, 3, 5));
+if (check.State == RoomState.Open)
+    api.Log($"Leak exits at {check.Path[^1]}");
+if (check.State == RoomState.Sealed)
+    api.Log($"Enclosed volume {check.Liters} L");
+// For an optional VentRoom, pause pumping on any uncertain result.
+room.Airtight = check.Airtight == true;
+```
+
+The native adapter identifies full light and heavy armor cubes, flat window variants and the narrow sliding door from their definition keys. A door must be fully closed. Unfinished, destroyed or permeable cells permit flow. The grid must have complete geometry, including shapes rotated into grid coordinates. Unknown shapes cannot supply a leak path or certify a seal. If reachable air touches one and there is no known exit, the result is `Unknown`. A solid start cell returns `Occupied`. A search over the default 65,536 air cells returns `LimitReached`. Pass `maxCells` between 1 and 1,000,000 to change the search budget.
+
+This is an SE2ML estimate for a single sampled grid. Other grids, terrain, exact mesh intersections, native oxygen and pressure are outside the model. Refresh after construction, damage, removal or door movement. Avoid running it every frame. Recheck after a grid changes during a query.
+
+`api.BlockIntegrityChanged` gives the block ID and the before and after `BlockCondition` samples. Changes coalesce between server grid samples. Use `BuildProgress` for assembly and `AbsoluteHealth` for current durability. A damaged but complete wall can still seal a cell. Use `BlockAdded` and `BlockRemoved` for placement and removal.
+
+## Machine, weapon and joint data
+
+- Read `api.RecipeCatalog.Production` by definition GUID for machine kind, base speed, efficiency and optional standby and operating MW. Operating demand includes the base plus the active converter input. Use `api.GetMachineRecipes(blockId)?.State` for sampled speed, efficiency, batch progress and remaining queue. Queue entries include the active batch. Entries are snapshots without stable IDs.
+- `api.GetDevice(id)?.Weapon?.LoadedRounds` exposes the equipped clip count where available. `ProjectileWeaponSpec.ShotsPerReload(ammo)` uses magazine capacity and consumption per shot. A missing result means there is no supported finite count. Check `AmmoSpec.Recoil`, `VisualsId` and `TracerEffectId` before using them. Visual effect identifiers do not supply a unique tracer material or tint.
+- `MotorStatorSpec` and `MotorHeadSpec` expose joint definitions and whether the composition includes a mechanical conveyor. Use `api.GetConnection(id)` to inspect the attached peer. Definition limits and the current joint reading are separate.
+- Register a trusted local cockpit with `var chamber = api.RegisterCryoChamber(blockId, idleMW: 0.01f);` to expose its real occupant as a cryo seat. The MW argument describes the provider. Registration adds no electrical load. Check `chamber.Occupied` and `chamber.PilotIdentityId` and dispose the registration when finished. It confers no stasis, life support or offline survival.
+
+## Vent and camera providers
+
+This SE2 build has no standalone air vent or camera block definition available to the adapter. A trusted mod can register a service on an ordinary, unrestricted local terminal or switch. Register once per world, keep the handles for early disposal and reacquire the block after a service change. Do not assign a specialized machine or use one terminal for both services.
+
+```csharp
+// readRoom supplies VentReading from your simulation. setMode returns true on acceptance.
+var vent = api.RegisterAirVent(ventBlockId, new VentLimits(100, 0.001f, 0.01f), readRoom, setMode);
+// For scans alone, omit isViewing and setFov. A live view requires both callbacks.
+var camera = api.RegisterBlockCamera(cameraBlockId,
+    new CameraLimits(0.2f, 1.1f, ConeDegrees: 45, DistanceMeters: 2500),
+    isViewing, setFov);
+camera.EnableRaycast = true;
+```
+
+The room provider owns airtightness, oxygen fraction, direction, gas flow and any power cost. `VentReading` requires a finite fraction from zero to one. `AirVent.Status` interprets the reading, direction, device power and low-level threshold. It cannot infer a sealed room from a tank or hull.
+
+For a self-contained simulation, supply a `VentRoom` in place of the two callbacks. Use one registration per vent block.
+
+```csharp
+var room = new VentRoom(capacityLiters: 100, reserveCapacityLiters: 120,
+    oxygenLiters: 20, reserveLiters: 60, airtight: true);
+var pump = api.RegisterAirVent(ventBlockId, new VentLimits(100), room);
+// To recover oxygen from the room later, set pump.Depressurize = true.
+```
+
+The vent moves up to 100 litres per second of elapsed world time in this example. Flow is limited by the source volume and the destination's free space. Keep `room.Airtight` current. An unsealed room or an unpowered vent pauses flow. Each vent subscribes to client frames until disposal or unload. The model is isolated from native tanks, suit oxygen and room pressure.
+
+Camera field of view is in radians. The scan limit is in metres. Credit accrues using session elapsed time and metres per millisecond. A successful `TrySpend` debits one scan. A valid scan costs distance even when it misses. A camera provider owns the actual view and its field of view. For native terrain collisions use `await api.CastRayAsync(from, to)` from asynchronous code.
+
+## Antennas, power and button panels
+
+Sample a block by its session ID. Electrical readings are megawatts. Available output follows the current supply limit. Rated output is the design maximum. The ratio is current divided by available output, or zero when no power is available.
+
+```csharp
+if (api.GetPowerOutput(id) is { } output)
+    api.Log($"{output.CurrentMW:F3} of {output.AvailableMW:F3} MW available, rated {output.RatedMW:F3} MW");
+if (api.GetDevice(id)?.Radio is { } radio)
+    api.Log($"{radio.Radius} m, broadcasting {radio.Broadcasting}, label {radio.HudText}");
+if (api.GetDevice(id)?.Buttons is { } buttons && buttons.IsAssigned(0))
+    api.Log(buttons.GetLabel(0) ?? "Bound button");
+```
+
+- `await api.SetAntennaHudAsync(id, text, visible)` edits the custom message and its visibility together. `await api.SetAntennaEnabledAsync(id, enabled)` changes power to the entire antenna. Range comes from the native antenna definition.
+- `api.ButtonPressed` receives a zero-based slot and the server's activation result. `await api.PressButtonAsync(id, index)` requests the assigned toolbar action on a working panel. Check the result event for actual execution. The bridge rejects reentrant presses during a button callback.
+- These edits require unrestricted access in a local, non-dedicated server session. The simulation thread checks identity and the live block again before applying a change. Re-read on a later sample.
+
+## Inventory edits
+
+`await api.AddItemsAsync(key, definition, amount)` creates items with SE2 default metadata. `await api.RemoveItemsAsync(key, definition, amount)` consumes them. Use `await api.RemoveItemsAtAsync(key, stack, amount)` for a particular sampled stack. The stack's position, definition and quantity must still match. Omit the amount for the whole stack. The methods return the actual decimal quantity changed, or zero for refusal. Cancellation can throw. Use `TransferAsync` for moving existing items between inventories.
+
+The live edit checks local server authority, the current inventory, supported quantities, item definition, filters and capacity as applicable. The target must be an unrestricted block inventory or the active local character's own backpack. There is no remote inventory editing or debris spawning. Test on a disposable world.
+
+## Flight input, symmetry and missiles
+
+- `frame.GetFlightInput()` reports right, up, back, roll, pitch and yaw. The adapter uses dispatched movement and roll controls plus relative mouse motion or the active gamepad. Cursor capture by the UI, an open screen or focus loss suppresses these readings. Values describe player input, independent of ship motion.
+- Use `api.GetGrid(gridId)?.Symmetry`. Each non-null axis is a mirror plane in signed 25 cm cell coordinates. `planes.Mirror(cell, x:true, y:false, z:false)` reflects only X when enabled. For example, X=1 mirrors to -7 about X=-3.
+- `api.Missiles` exposes sampled explosive shots with known ammunition. Subscribe to `MissileAdded`, `MissileMoved`, `MissileCollided` and `MissileRemoved`. The server samples the projectile system's public object builder. SE2ML assigns observation IDs using flight time, weapon, owner and position when available. Short-lived shots can be missed. A match can break between samples. Origin is the first observed position. Treat a `VisualOnly` entry as one frame of a client tracer. Impacts require a unique match and arrive after simulation. Removal ends observation and does not establish a hit. No spawning, steering, interception or removal of live ordnance is provided.
+
+## Warheads, inventory and local visuals
+
+- `api.GetDevice(id)?.Warhead` samples the installed SE2 timer, power, armed state and seconds remaining. `WarheadSpec` includes the native explosion radius and the sum of nominal damage channels. Await `ControlWarheadAsync(id, command, seconds, token)` for the server result. Each command checks local authority and unrestricted access. Countdown and detonation require an armed, powered timer. SetTime accepts finite positive seconds up to 86,400. Changing the duration during a countdown restarts the native timer. Detonate requests a one-millisecond countdown and never arms a device.
+- `InventorySnapshot.AcceptedDefinitions` is null for unknown filters. An empty set rejects everything. `CanItemsBeAdded(item, amount)` checks the sampled filter, quantity, mass and stack limits. Live transfers still require a route and permission. SE2 uses kilograms. `CompatibilityVolume` and `CompatibilityMaxVolume` express the same fill fraction in cubic meters at one equivalent liter per kilogram. They do not measure physical volume.
+- Subscribe to `ProjectileAdded`, `ProjectileHit` and `ProjectileRemoving` for local client observations. A tracer segment can cover part of a shot. Removal ends that frame's observation. An impact may have no matching tracer. Only matching definitions with a unique endpoint within one centimeter in the same frame are paired. At most 1,024 traces and 1,024 impacts are retained per frame. Damage channels describe the corresponding definition before armor. No live hit is modified.
+- `GetEntityRendering(id)` requests a local model sample and may initially return null. `TrySetEntityRendering(id, new EntityRenderStyle(Transparency: .25f))` queues a visual override. Use null to release it. Normalized HSV tint is available on supported block models. Shadows require a supported model. `GetBlockColorMask(id)` returns the native paint in HSV mask coordinates. A local tint never changes the saved paint. Object IDs are session-local and can change with the model.
+
+## Resource inputs and equipped tools
+
+Read a block's live resource demand from a world callback. For example, pass a block ID from `api.GetBlocks()` to this helper.
+
+```csharp
+static void InspectInputs(ModContext api, long blockId)
+{
+    foreach (var input in api.GetResourceInputs(blockId))
+    {
+        string units = input.Resource == "Electricity" ? "MW" : "L/s";
+        api.WriteToConsole($"{input.Resource} received {input.Current} of {input.Required} {units}");
+    }
+    if (api.EquippedTool is { } tool)
+        api.WriteToConsole($"Holding {tool.Name}, active = {tool.Active}");
+}
+```
+
+- `Capacity` is the input rating. `Ratio` is the delivered fraction, clamped to 0–1. Zero demand yields 1. Check `IsPowered` for the sampled supply state. An empty array means no known inputs. Samples refresh with the device catalog, about five times per second.
+- `GetResourceSupply(gridId, "Electricity")` can return null. Available and consumed rates come from the distributor. Requested demand sums the tracked electrical group for electricity and the local grid for other resources. `GetResourcePriority(definitionId)` returns the installed consumption priority when known.
+- `await api.SetResourceDemandAsync(blockId, "Electricity", megawatts, token)` requests a change to the existing primary sink. Use a finite, nonnegative rate within the rating. Only a local host with unrestricted edit permission can change a functional, enabled block. Check the Boolean result and read a later sample. The game can recalculate demand. While the world stays open, the observer attempts to restore the original value after the owner stops if its last write is still present. There is no new resource network or permanent definition edit.
+- `api.EquippedTool` follows the local character. Check for null when seated, dead, unequipped or changing bodies. `Kind`, `Active`, `Working` and `EntityId` describe the tool. The inventory item, world transform, interaction distance and gun data depend on available native components. Reacquire the reference after a tool switch.
+
+## Frame text and the developer console
+
+Read `frame.TextInput` in `OnClientFrame`. The string contains up to 1,024 UTF-16 code units of game-editor input per frame. Reads are repeatable for that frame. The adapter discards input when focus is absent, when a tracked screen or local chat dialog is open, and on world teardown. Missing editor or focus services leave it empty. It does not capture system input or automatically log typed characters. Treat text as private and avoid saving it to logs.
+
+`api.WriteToConsole(message, ConsoleSeverity.Warning)` writes one mod-tagged log entry and queues a copy for the optional F8 developer console. The default severity is Info. The queue holds the most recent 256 pending lines and limits each preview to 4,096 characters. Messages never open the console. Use `api.Log(message)` for file-only diagnostics.
+
+## Version and dependencies
+
+Put a JSON file beside the compiled DLL. For example, use Example.mod.json beside Example.mod.dll.
+
+```json
+{
+  "id": "Example",
+  "version": "1.0.0",
+  "minApi": "0.2.0",
+  "maxApiExclusive": "1.0.0",
+  "requires": { "Provider": "1.2.0" }
+}
+```
+
+The ID must match the filename. Use numeric major.minor.patch. The API minimum is inclusive and maximum exclusive. Each required mod version is a minimum. Omit requires for independent mods. Legacy DLLs without a manifest remain eligible to load as version 0.0.0. `ScriptingApi.Version` reports the feature level. Assembly identity stays compatible with 0.1.
+
+Provide all required mod paths to -ModPath. The loader orders dependencies first and isolates invalid, missing, incompatible or cyclic entries. It does not download dependencies or share private mod assemblies. Disable dependents before disabling or reloading a provider. Enable providers first. Restart after changing versions or dependencies. Use `mods list` for status.
+
+## Functional block names
+
+Use live names when you need player-defined text. Block.Name remains the indexed block kind. The following trial reads back the applied value and restores the original localized name before returning.
+
+```csharp
+var names = await block.NamesAsync(token);
+var check = await block.RenameAsync(names.Current, "Demo", trial: true, token: token);
+api.Log($"{check.Before.Current} -> {check.Applied} -> {check.Final}");
+```
+
+Omitting trial keeps the new name. The native handler rejects stale expected names, nonfunctional block types, blank input, control characters and names over 64 characters. Passing the default display text restores the localized default. This requires the matching native adapter.
+
+## Client frames and HUD text
+
+Read `api.Session` for the current local session and `api.BlockDefinitions` for read-only SE2 definition data by GUID. The catalog uses 25 cm cells and is separate from the placed block index. A camera or player identity may arrive after the world loads. The frame counter follows the client input cycle. It does not measure simulation time.
+
+```csharp
+using SE2ML;
+
+public sealed class CatalogHud : IMod
+{
+    public void OnLoad(ModContext api)
+    {
+        api.WorldLoaded += _ =>
+        {
+            bool show = false;
+            api.ShowHud("Ctrl+J toggles the block count", 5000);
+            api.OnClientFrame(frame =>
+            {
+                if (frame.Keys.Down(17) && frame.Pressed(74)) show = !show;
+                if (show && frame.Session.Camera is { } camera)
+                    api.DrawHudText($"{api.BlockDefinitions.Count} block definitions",
+                        camera.Width * 0.5f, 60, align: HudAlignment.Center);
+            });
+        };
+    }
+}
+```
+
+SE2 reports virtual key numbers. Control is 17 and J is 74. Check `frame.Released(74)` for the release edge. A callback that throws is logged and unsubscribed. Avoid blocking I/O in client callbacks.
+
+DrawHudText uses top-left pixel coordinates and draws for one frame. Use ShowHud for timed notifications. The returned handle supports Update, Reset and Dispose. A duration of zero keeps the message until disposal or world exit. Both callback and notification handles end automatically on world unload or mod disable. Each mod may register 64 callbacks and 64 notifications per world. The client displays up to 12 stacked notifications and 256 one-frame text draws, with a 512-character limit per string.
+
+## Mouse, GUI and projected shapes
+
+Use the client frame for local input. The following callback fits inside the WorldLoaded handler in the example above.
+
+```csharp
+bool enabled = false;
+api.OnClientFrame(frame =>
+{
+    if (!frame.Gui.Focused) return;
+    if (frame.Pressed(SE2ML.MouseButtons.Middle)) enabled = !enabled;
+    if (!enabled || !frame.Gui.CursorVisible) return;
+
+    var cursor = frame.Mouse;
+    api.DrawHudLine(new(cursor.X, cursor.Y), new(cursor.X + 16, cursor.Y),
+        new HudColor(64, 224, 180), 2);
+    api.DrawHudText(frame.Gui.TerminalPage ?? frame.Gui.Screen ?? "Game",
+        cursor.X + 20, cursor.Y);
+});
+```
+
+`frame.Mouse` and `PreviousMouse` report position, relative movement, vertical wheel delta and five button flags. Use `frame.Mouse.Down(button)` for a held button, `Pressed` and `Released` for transitions, and `frame.ScrollWheel` for the cumulative value. The adapter scales wheel units by 120. `frame.Gui` includes window focus and dimensions, UI and cursor visibility and the most recently observed active screen and terminal page. Screen and page names may be null during gameplay. Input remains available to the game.
+
+Submit geometry only from OnClientFrame. `DrawHudLine` takes two HudPoint pixels measured from the upper left, a HudColor and optional pixel width. `DrawWorldLine` takes two WorldPoint positions, color and thickness in metres. `DrawTriangle` and `DrawBillboard` take three or four world positions in perimeter order and a color. All use the current camera. World coordinates remain double precision until projection. The native client clips geometry and submits up to 4,096 shapes per frame across mods to an SE2 UI batch. Draw each visible frame. Shapes can show through terrain. Use the textured drawing calls below to add icons.
+
+## Device readings
+
+Use `api.GetDevice(block.Id)` for the latest immutable reading. A null result can mean a plain block, a removed block, an unavailable device or an inactive world. Check optional fields before use.
+
+```csharp
+foreach (var block in api.GetBlocks())
+{
+    if (api.GetDevice(block.Id) is { Door: { } door } device)
+        api.Log($"{device.Name} is {door.Motion} ({door.OpenRatio:P0})");
+}
+```
+
+The local server captures device capabilities at load and placement. It refreshes readings roughly five times per second. Fetch a new snapshot when you need current data. Removal and world exit clear the index. [DeviceInfo](Api/Devices.cs) lists the available fields.
+
+## Entity queries and components
+
+`api.GetEntities()` enumerates loaded grids, blocks and any planets in the session catalog. Pass `includeBlocks: false` for top-level entities. Select a particular object by its session-local EntityId. The same numeric grid index and block ID can coexist. Use `api.GetGrid(block.GridId)` to get a grid from a raw block record. Use the signed EntityId for `api.GetEntity(id)`. Planets have their own reserved ID range. Never save these IDs across sessions.
+
+```csharp
+foreach (var item in api.GetEntities(includeBlocks: false))
+{
+    if (item.IsGrid && item.Grid is { } grid)
+        api.Log($"{grid.Name} has {grid.BlockCount} blocks. Cell zero is at {grid.Origin}.");
+}
+```
+
+For live readings, reacquire a snapshot by ID. GridInfo converts between world metres and 25 cm cells. GetBlockGeometry exposes forward and up directions and the individual occupied cell groups. GetBlockCondition reads current construction progress and health when available. GetDevice supplies type and device readings. A missing transform or reading can return null. Use `api.Planets` or `api.GetClosestPlanet(point)` for catalogued bodies. Distances use average radii and ignore local terrain height.
+
+## Client options and file storage
+
+`api.Configuration` is a read-only snapshot for the current world. Read Culture, ScreenWidth, ScreenHeight, FieldOfView, TextureQuality, UIVisible, UIBackgroundOpacity, HideCrosshairWithUI, SoundEffectsVolume and MusicVolume. Missing values remain null. The client samples the engine's options about once per second and uses current UI and viewport information when available.
+
+Use `api.Settings` for JSON settings. Use LocalFiles for a mod's files across worlds, WorldFiles for the current save or SharedFiles for files intentionally visible to other mods. Use WorldFiles only after a save ID is available. The methods are Exists, OpenRead, OpenWrite and Delete. OpenWrite replaces the file. The file API accepts one filename at a time under `%LOCALAPPDATA%/SE2ML/Settings/Files`. Dispose each stream, and ensure any pending writes finish before unloading. Use the built-in JSON settings for atomic replacement. Trusted C# mods run in the game process with the user's permissions.
+
+## Local chat
+
+Register handlers once in OnLoad. Submit local input with **Ctrl+Shift+Enter** during focused gameplay or type `chat /count` in F8. The handler below consumes the command and reports a count to this client.
+
+```csharp
+api.ChatEntered += message =>
+{
+    if (!message.Text.Equals("/count", StringComparison.OrdinalIgnoreCase)) return;
+    message.Suppress();
+    api.ShowHud($"Loaded blocks: {api.GetBlocks().Length}");
+};
+```
+
+Only confirmed user input reaches ChatEntered. Suppress prevents local display and ChatReceived for that line. Other ChatEntered handlers can still see it. ChatReceived includes mod-generated messages and their ModId. `api.SendLocalChat(text)` queues a line without invoking command handlers. It returns false during delivery, for invalid input, without a world or when the queue is full. Each line allows up to 400 characters. The client queues 64 lines and drains up to eight per update. A zero sender ID means unavailable or mod-generated. No network messages are sent.
+
+## Textured markers
+
+Build a texture once and reuse it in client callbacks. The pixel array is row-major sRGB with straight alpha. The texture takes a copy. Use dimensions from 1 to 256 pixels per axis.
+
+```csharp
+var mark = new BillboardTexture(2, 2, new HudColor[]
+{
+    new(40, 220, 180), default,
+    default, new(40, 220, 180)
+});
+// Inside OnClientFrame, with a, b, c and d in world metres
+api.DrawTexturedBillboard(a, b, c, d, mark, HudColor.White);
+```
+
+Supply the four corners in top-left, top-right, bottom-right, bottom-left order. Optional TextureUv values specify the top-left and bottom-right crop in normalized coordinates. Reverse an edge to flip the image. DrawTexturedTriangle takes a UV per vertex. The renderer clips the projected geometry and merges adjacent runs of equal pixels into UI fills. It uses nearest sampling with up to 4,096 samples per shape and 16,384 per frame across mods. Larger images lose detail and additional textured draws may be skipped. This path is designed for small icons. The renderer does not sample scene depth or load Workshop files.
+
+## Watching a station as grids stream in
+
+World load can precede grid discovery. In OnWorldLoaded, read cached activity periodically and log changes.
+
+```csharp
+Api.WatchChanges(TimeSpan.FromSeconds(5), () => Api.GetActivity(), sample =>
+{
+    if (sample is { } s)
+        Api.Log($"{s.SampledCargoBlocks}/{s.CargoBlocks} containers sampled, {s.CargoMassKg} kg");
+});
+```
+
+Pass a session grid ID to GetActivity to restrict the result. Outside a world it returns null. A grid with no matching indexed devices returns zero totals, including when the ID is unknown. Mass and capacity sum only available cargo inventory slots. WorkingRefineries counts the working flag, which does not guarantee active processing. Readings are successive cache observations and cannot prove every grid has arrived.
+
+WatchChanges samples after each interval on a background worker, delivers the first value, then compares using the default equality comparer. Prefer immutable records or scalars. Changes between polls may be missed. Callbacks run sequentially. Exceptions stop the job and are logged. Dispose the returned handle to cancel early. World exit and mod shutdown cancel future samples automatically.
+
+## Local block placement
+
+Use `Api.Placement` for the current local preview and `Api.CubeBuilder` for detailed geometry. Subscribe in OnWorldLoaded to handle tool, validation, grid, cell and symmetry changes on the client frame.
+
+```csharp
+Api.OnPlacementChanged(state =>
+{
+    if (state is not { Active: true, Pasting: false, CanPlace: true,
+                       GridId: long grid, Cell: GridCell cell }) return;
+    Api.Log($"Valid preview on grid {grid} at {cell}");
+});
+```
+
+A null sample means no local reading is available. An idle tool has Active set to false. WaitingForPlayerData indicates the fallback symmetry preference is still syncing. A null Symmetry with no pending replication means the preference is unavailable. Treat both cases as unknown and wait for a new reading before offering a toggle.
+
+Call `Api.GetPlacementPreview()` for an on-demand report. The helper reads one builder sample and resolves names from the local caches. A missing name leaves the ID available. A null result means there is no client sample. An idle sample has `State.Active == false`.
+
+```csharp
+if (Api.GetPlacementPreview() is { Visible: true, Face: { } face } preview)
+{
+    Api.Log($"{preview.BlockName} on {preview.GridName} at {face.Placement}");
+    Api.Log($"Hit {face.Intersected}, normal {face.Normal}, verdict {preview.State.CanPlace}");
+}
+```
+
+The hit cell, placement cell and face normal are grid relative. A face with a zero normal is unavailable even if the engine remembers a grid. A real cell at the origin remains valid. Visibility and the nullable placement verdict are independent of grid alignment. Use the detailed query for changes to visibility or hit geometry.
+
+The first frame delivers a snapshot even if null. Later callbacks compare the fields on PlacementState. A change to distance or camera position alone is ignored. Dispose the subscription to stop early. World exit cancels it. Use BlockAdded and BlockRemoved for observed changes to the block index. Preview validation alone does not establish placement or identify the player responsible.
+
+### Validation and HUD overlays (0.7)
+
+Read `Api.Placement?.Failures`, `Api.CubeBuilder?.Failures` or `preview.State.Failures`. Null means no validation was supplied. A successful check has `PlacementFailure.None`. Any combination of OccupiedCells, Collision, Terrain, MissingMountPoint, Distance, Ownership, PcuLimit, GameplayRules and Unsupported can block placement. Check individual bits with `flags.HasFlag(PlacementFailure.Distance)`. Unknown bits are preserved. `DescribeValidation()` supplies English fallback text. A reason change triggers OnPlacementChanged even when CanPlace stays false.
+
+Register once per world in OnWorldLoaded. Cache labels on changes and register the overlay after the observer so both use the same frame.
+
+```csharp
+HudLabel? hint = null;
+Api.OnPlacementChanged(state =>
+{
+    hint = state is { Active: true } tool
+        ? new HudLabel(tool.DescribeValidation(), HudColor.White)
+        : null;
+});
+Api.AddHudOverlay(_ => hint, x: 0.5f, y: 0.68f);
+```
+
+The label is centered at viewport fractions from 0 to 1 measured from the top left. Return null to hide it. The overlay skips hidden UI and named screens other than HUD screens. Keep callbacks short. Dispose the returned subscription to stop early. World exit removes it. A blocked tool may have no visible ghost, so check Active when displaying failure reasons.
+
+### HUD widgets (0.8)
+
+Use `Api.AddHud` in OnWorldLoaded. Keep the canvas inside the callback. The subscription ends on world exit or disposal. Coordinates are pixels from the upper-left of the current HUD. Use `ui.Frame.Gui.Width` and `Height` to anchor widgets. The callback skips hidden UI and non-HUD screens.
+
+```csharp
+bool expanded = false;
+Api.AddHud(ui =>
+{
+    var color = new HudColor(94, 229, 205);
+    ui.Panel(new(24, 180, 320, 154), color);
+    ui.Icon(new(48, 205), HudIcon.Power, color);
+    ui.Label(new(70, 192), "Charge", HudColor.White);
+    ui.Progress(new(44, 236, 280, 8), 0.75, color);
+    expanded = ui.Toggle(new(44, 256, 280, 36), "Details", expanded, 0x76);
+    if (expanded) ui.Label(new(44, 300), "75 percent", color);
+});
+```
+
+- Fill draws a solid rectangle. Panel adds a dark background and accent. Progress clamps a finite fraction to 0 through 1 and draws an empty track for invalid data.
+- Icon draws Check, Warning, Target or Power using line segments. Label draws text. The underlying client budgets are shared across mods.
+- Button returns true on a new key press or visible-cursor left press inside its rectangle. Toggle returns the new value. Pass a virtual key code or zero to disable the key. The window must have focus. Inputs remain available to SE2 and other mods. The API does not unlock the cursor. Avoid conflicting bindings and overlapping controls.
+- Marker projects a WorldPoint in metres, draws a diamond and caption, and returns false for points behind the camera, too close or outside the viewport. It does not check occlusion. For custom drawing, CameraInfo.TryProject returns camera-resolution pixels. For a moving grid, refresh the grid snapshot and use GridInfo.CellToWorld each frame.
+- Use cached data for HUD rendering. The starter samples refinery counts on a worker and reads the latest immutable result in the client callback. The panel covers all loaded grids.
+
+### Interactive HUD windows (0.9)
+
+Create a window once in OnWorldLoaded. Use a stable ID within the mod. Keep the returned object in a field if a command will open it later.
+
+```csharp
+float range = 20;
+int palette = 0;
+string label = "Pin";
+var window = Api.CreateHudWindow("waypoint", "Waypoint")
+    .Slider("Range (m)", 5, 100, range, value => range = value)
+    .Dropdown("Color", ["Mint", "Amber", "Ice"], palette, index => palette = index)
+    .TextField("Label", label, value => label = value);
+if (!window.TryOpen()) Api.Log("Another editor is active.");
+```
+
+**Input lifetime.** TryOpen reserves the single mod editor slot. IsOpen indicates a reservation. HasCursor becomes true after the focused game HUD acquires native cursor control. SE2ML adds an unnamed input context that captures lower game actions. The editor suspends during focus loss, chat and other screens. Returning to gameplay resumes it. Use Close to relinquish the slot or Dispose to retire a window. X closes on mouse release. Escape closes when delivered to the editor. The world token cancels the window on unload or reload. Ordinary HudCanvas buttons ignore presses while an editor has the cursor. Raw input snapshots remain observable to mods, so avoid sensitive text.
+
+**Controls.** Configure controls before opening. The viewport shows up to six form rows. Use the wheel over the rows or click the scroll track for more. A slider sends a float as the thumb moves. A dropdown takes one to six choices and sends a zero-based index. The single-line text field appends committed characters up to 64 UTF-16 code units. Backspace removes a text element and Enter finishes editing. Keep callbacks short. They run on the client frame and an exception retires the window.
+
+**Layout.** Drag the title bar and release to save the position in Api.Settings under SE2ML.HudWindow. followed by the ID. The two fractions are relative to available travel on each axis. This keeps the window within a resized viewport that can fit it. Unsaved worlds have no durable layout. Unbound controls retain values only in memory.
+
+### Shared mod settings and tables (0.10)
+
+Set minApi to 0.10.0 for these methods. In OnWorldLoaded register each finished window once. Players type `settings` in F8 and hide the console to choose an editor. A mod can also call `Api.OpenModSettings()` from its own shortcut. It returns false if the directory is empty, a window is open or the caller has no world. Use < Mods to go back. Disable, reload and world exit remove registrations automatically.
+
+```csharp
+bool enabled = true;
+InventoryItemSnapshot[] items = [];
+string[][] totals = [];
+var window = Api.CreateHudWindow("station", "Station monitor")
+    .Tab("Settings")
+    .BindCheckbox("monitor.enabled", "Monitor", true, value => enabled = value)
+    .Tab("Inventory")
+    .Inventory(() => Volatile.Read(ref items))
+    .Tab("Totals")
+    .Table(["Grid", "Mass kg"], () => Volatile.Read(ref totals))
+    .RegisterSettings();
+```
+
+**Binding.** BindCheckbox, BindSlider, BindDropdown and BindTextField take a stable Api.Settings key before the usual control arguments. Give each value a distinct key within the mod. The callback runs once during setup with the saved value or fallback, then on edits. Slider values are clamped. Dropdowns store indices, so preserve option order. Invalid indices revert to the fallback. Slider writes wait for release. Text saves on edited frames. Unsaved worlds use in-memory values. External writes require rebuilding the window to refresh it.
+
+**Data.** Declare the first tab before any controls. Use up to four tabs with independent scroll positions. Give a table or inventory a dedicated tab. Tables have one to four columns and pinned headings. Hover over a shortened cell to see up to 37 characters. Both views are read-only. The visible tab reads its provider on the client frame. Publish fresh arrays from a scheduled job with Volatile.Write and leave published arrays unchanged. Inventory caches formatted rows by list reference. It displays individual stacks and computes kg from amount and mass per unit. The SDK template shows a complete five-second sampler.
+
+### Window tools and native terminal context (0.11)
+
+Drag the lower-right grip to resize a window. Width ranges from 456 to 1400 pixels and height changes in whole rows up to 18, subject to viewport space. Saved positions and sizes share the window ID. Existing layouts use their original size until resized. Click Search above a table and type to filter all columns. Backspace removes one text element. Enter finishes editing. Click a header to sort, then click again to reverse. Numeric cells use the current culture. Supply a new array when data changes so cached search and sort results refresh.
+
+```csharp
+var monitor = Api.CreateHudWindow("monitor", "Station")
+    .BindCheckbox("enabled", "Enabled", true, value => enabled = value)
+    .Tooltip("Show the station panel")
+    .RegisterSettings();
+var shortcut = new KeyChord(0x76, Ctrl: true);
+Api.RegisterKeybinding(shortcut, () =>
+{
+    if (monitor.TryOpen()) Api.ShowNotification("Monitor opened", NoticeKind.Success);
+});
+Api.OnNativeTerminalChanged(state =>
+    Api.Log(state == null ? "Closed" : $"Page {state.Page}, block {state.BlockId}"));
+Api.RegisterTerminalShortcut(shortcut, state => monitor.TryOpen());
+```
+
+Register in OnWorldLoaded. Assign enabled to a local or field in your mod. Use HudCanvas.Tooltip with a rectangle for custom drawing. ShowNotification returns an IHudMessage. Info, Success, Warning and Error select the tint. Default duration is three seconds. Dispose a zero-duration message when finished.
+
+Shortcuts observe exact Ctrl, Shift and Alt combinations on a virtual key press. They do not reserve the key or suppress SE2 actions. Gameplay shortcuts pause in chat and other screens and while an editor owns the cursor. Terminal shortcuts require Ctrl or Alt and run on the focused native terminal. A reserved window appears after returning to gameplay. Short taps between client updates can be missed. Dispose the subscription to unbind early.
+
+Terminal state comes from the native TerminalScreen, its selected sub-screen and its interacted entity. An interaction ID may be missing, especially for personal inventory. It identifies the block used to open the terminal and may differ from the row selected inside it. With the terminal open, F8 `terminal` resolves that ID for registered mod controls. An explicit block ID takes priority. In gameplay it uses the crosshair. The F8 companion panel remains available alongside the native drawer introduced in 0.12.
+
+### Inventory transfers
+
+```csharp
+var transfer = Api.CreateHudWindow("cargo", "Cargo")
+    .InventoryTransfer(() => (sourceKey, destinationKey));
+transfer.TryOpen();
+```
+
+Supply two InventoryKey values for distinct blocks on a dedicated page. Hover for stack details. Each pane scrolls independently. Drag an item across or right-click it to choose an amount by item definition. Move submits the request. The server validates connectivity, filters and available amount and reports the actual moved quantity. Stale source snapshots, same-pane releases and concurrent drops are ignored. Identical definitions can share multiple stacks, so this operation cannot select a unique instance of a tool or tank. Use Inventory for read-only lists.
+
+### Native terminal drawer and dialogs (0.12)
+
+Use minApi 0.12.0 for these controls. The SE2ML / Mods button attaches to the native terminal using Avalonia. Open it with the normal game controls or run `terminal open` in F8 and hide the console. Code can await Api.OpenCharacterTerminalAsync(). The drawer includes mod settings and registered global buttons even in personal inventory. Register global controls once during mod load. A global callback runs on a worker thread. Close the terminal to use a HUD editor opened by the callback.
+
+```csharp
+Api.Terminal.GlobalButton("Monitor", () => editor?.TryOpen());
+```
+
+When an interacted block is available, the drawer also resolves button, toggle, slider, text and label controls for that block. Refresh controls after a reload. The F8 companion panel also supports lists. The native drawer resolves action IDs against the current mod and rechecks the block before applying an edit.
+
+Create a HUD window on world load. BindKey saves a KeyChord in the mod's world settings and calls the change handler at setup and on edits. Replace any previous subscription when changing keys. F8, Escape and standalone modifiers are reserved. ContextMenu returns up to eight right-click actions. Confirm invokes its callback only on confirmation. Cancel, Escape, outside clicks and losing focus discard pending dialogs.
+
+```csharp
+IDisposable? binding = null;
+var window = Api.CreateHudWindow("monitor", "Monitor");
+window.BindKey("monitor.open", "Open", new KeyChord(0x76, Ctrl: true), key =>
+{
+    binding?.Dispose();
+    binding = Api.RegisterKeybinding(key, () => window.TryOpen());
+});
+window.ContextMenu(() => [new HudMenuItem("Close", () =>
+    window.Confirm("Close this monitor?", window.Close))]);
+window.RegisterSettings();
+```
+
+Transfers ask for a quantity before sending any request. Choose One, Half, All or type a positive quantity up to the sampled amount. Half may be fractional. SE2 decides which quantities are valid for the item. The selected stack and endpoint pair are checked again at confirmation.
+
+### Network session preview
+
+Session.Role distinguishes SinglePlayer, Host, RemoteClient and Unknown. DedicatedServer is reserved. A disabled multiplayer feature flag takes precedence over the presence of transport components. HasServerAuthority describes the simulation role and grants no player permissions. Host inventory transfers require unrestricted access to both blocks. Remote clients have no local simulation index or inventory write service.
+
+Session.ConnectedClients contains session-scoped client IDs received by the server listener. Api.OnPeerChanged compares snapshots at client frame boundaries. It reports initial peers and can miss connections lasting less than one frame. The callback ends with the world. The installed build disables multiplayer, so remote startup, native connection events and multi-user behavior require future live verification. The native game transport is still pending. See the adapter preview below. SendLocalPacket is still local only.
+
+### Block controls and player access (0.13)
+
+Set minApi to 0.13.0. The native drawer follows the interacted block. In a single-player character terminal, Find blocks searches unrestricted devices by grid, name or session ID. It returns the first 20 matches. Select a result to load its mod controls, name and enabled state when supported. Refresh after other edits. The drawer also supports choice and list fields from RegisterPanel. Selecting a target in this drawer does not change Keen’s grid selection.
+
+```csharp
+Api.Terminal.Button("Standby", async (block, token) =>
+{
+    if (!await block.TrySetEnabledAsync(true, false, token))
+        Api.Log("Permission, target or power state changed.");
+}, block => block.Info.HasProduction && block.Info.HasPower && block.CanEditProperties);
+```
+
+Block.Allows(playerId, PlayerPermission.BasicUse) uses a game identity ID. AdvancedUse and EditProperties query separate permission flags. Missing samples, other viewers and removed blocks return false. These are local viewer checks. A network client ID is not a game identity. Never use an ID from a message payload to authorize an edit.
+
+TryRenameAsync(expectedName, newName, token) and TrySetEnabledAsync(expectedEnabled, newEnabled, token) compare the live value and verify the result on the simulation thread. Both require unrestricted use and the local single-player server. A false result means refresh before trying again. Invalid names, cancellation and an unavailable simulation can throw. Changes affect the world. These guards apply to the new helpers and do not sandbox trusted DLLs.
+
+### Mod channels and shared settings (0.13 preview)
+
+Create subscriptions after the session role is known. Keep them for the world lifetime and dispose on replacement. Use a unique channel per purpose within your mod. For example, given an IModTransport adapter named transport and a saved world,
+
+```csharp
+var messages = Api.OpenChannel(10, packet =>
+    Api.Log($"Received {packet.Data.Length} bytes from {packet.ClientId}"), transport);
+var limit = Api.ShareSetting(11, "cargoLimit", 25, transport);
+limit.Changed += value => Api.Log($"Cargo limit {value}");
+if (Api.Session?.HasServerAuthority == true) limit.TrySet(30);
+```
+
+ToServer, ToClient and Broadcast return whether the route accepted a message, with a 16 KiB payload limit. Single-player loops back to the same channel. Remote routes return false without an adapter. Supply a trusted, world-scoped IModTransport that routes by mod ID and channel, authenticates the sender independently of payload bytes and delivers callbacks serially on the calling thread or a shared game thread. Only the server can target clients or broadcast. On a client a null destination means the server. On a server it means broadcast. See ConsoleTests/ChannelTests.cs for a two-endpoint test adapter.
+
+Use immutable JSON values. The server saves a versioned snapshot under shared/ plus the key. TrySet reports local persistence, not delivery. Clients request a snapshot on creation and ignore older revisions. Call Request after reconnect or Publish on the host after a missed update. Read Value after construction since an immediate reply can precede event subscription. Only share data intended for every connected player. This protocol has been tested with simulated peers. The public playtest and native remote transport remain untested.
+
+### Block operations and debugging (0.14)
+
+Set minApi to 0.14.0. Use fresh block handles from the current world. All new writes require a local authoritative session and unrestricted access. They affect the game immediately.
+
+#### Watch a block
+
+```csharp
+var block = Api.Block(id) ?? throw new InvalidOperationException();
+var subscription = block.Watch(update =>
+    Api.Log($"#{update.BlockId} frame {update.Frame} {update.Changes}"), everyFrames: 10);
+```
+
+Keep the subscription and dispose it when done. The watcher compares immutable samples on client frames, reports Device, Queue, Access, Connections and Removed, and stops on removal or world exit. Device readings may include changing measurements. Sampling can miss changes between frames. Use InventoryChanged, PowerChanged, BlockAdded, BlockRemoved or ProductionCompleted for existing specialized notifications. Keep callbacks short and watch selected blocks only.
+
+Read block.Sample().Device before editing. TrySetHudAsync(expected, visible, token) checks the old value again on the server. TrySetLightAsync(new LightChange(Brightness: value), token), TrySetStockpileAsync(enabled, token) and TrySetAntennaAsync(text, visible, token) use the corresponding device services. These three convenience methods do not compare old values. Check the returned bool and refresh the device sample.
+
+#### Manage production
+
+```csharp
+var queue = await block.ReadQueueAsync(token);
+if (queue != null && queue.Active == null && queue.Waiting.IsEmpty)
+{
+    var updated = await block.AppendAsync(queue, recipeId, 1, token);
+    if (updated == null) Api.Log("Queue unavailable or changed");
+}
+```
+
+ReadQueueAsync reads the simulation directly. Active is separate from Waiting. AppendAsync accepts 1–100 batches of a supported recipe and also works behind existing orders. CancelWaitingAsync(snapshot, index, token) removes one zero-based waiting entry. Never pass the combined queue index from GetMachineRecipes. No operation cancels the active batch. Use a snapshot from the same world and block. Stale or unauthorized requests return null. Identical orders have no persistent identities. After an exception refresh before retrying since a write may already have happened.
+
+#### Route cargo
+
+```csharp
+var preview = await Api.RouteAsync(source, destinations, itemId, amount, token: token);
+foreach (var step in preview.Steps)
+    Api.Log($"{step.Destination} {step.Status} {step.MassLimitedAmount}");
+```
+
+Use InventoryKey values for the source and up to 64 distinct destinations on other blocks. The default preview checks each destination independently without transferring. Connected means the path and filters passed. The mass estimate cannot guarantee stack space. To move items call RouteAsync again with preview: false. The server checks both directions, applies mass limits and attempts destinations in order until the request is filled or the list ends. Inspect Moved and Remaining. Partial moves persist. Transfers are by definition, not a specific stack. Do not blindly retry after an exception. This uses SE2 conveyor reachability and does not choose individual pipe segments.
+
+#### Register a tab and debugger
+
+```csharp
+Api.Terminal.RegisterTab("Access", block =>
+    [new(new("access", $"Editable {block.CanEditProperties}", TerminalKind.Label))]);
+Api.RegisterDebugger(Api.Id + "-debug");
+```
+
+Register during OnLoad. Return an empty widget list to hide a tab for a particular block. The tabs appear inside SE2ML / Mods in the native terminal. Choose Block to return. Tab callbacks run on the terminal worker and follow RegisterPanel rules. Dispose the returned registrations for early removal. The debugger exposes read-only F8 tools. Omit it in production builds if not needed.
+
+### Native automation and exploration (0.15)
+
+Use minApi 0.15.0. Start world-specific work from OnWorldLoaded and wait for the local player, inventory samples and recipe catalog before making decisions. Reacquire blocks and IDs after each world change.
+
+#### Conveyor and recipe trials
+
+```csharp
+var test = await Api.TrialRouteAsync(source, destination, itemId, token);
+if (test != null) Api.Log($"{test.Before} -> {test.During} -> {test.After}");
+```
+
+The trial requests one unit through the same server routing code as RouteAsync. It needs two editable blocks, a return path, both filters and a stack of at least one. It compares totals by item definition and returns the moved quantity before the simulation callback exits. Use ordinary stackable materials without individual state. A null result means no eligible move. A failed restoration throws. Stop and inspect both inventories before retrying. For a lasting transfer use RouteAsync with preview set to false.
+
+TrialRecipeAsync(recipeId, token) checks access, queues one single-output order on an idle converter and removes the verified order in the same simulation callback. It tests queue acceptance only. Both trials mutate the world temporarily and can emit events.
+
+#### Stock automation
+
+```csharp
+var target = new StockTarget(recipeId, outputItemId, Quantity: 50m, BatchLimit: 2);
+var decision = await machine.RestockAsync(target, token: token);
+Api.Log($"{decision.Status} | stock {decision.Stock} | batches {decision.Batches}");
+```
+
+The default call previews the order. Use preview set to false for a single live attempt. For repeated live attempts use the following and keep the returned handle.
+
+```csharp
+var job = machine.MaintainStock(target, TimeSpan.FromSeconds(10), result => Api.Log(result.Status));
+```
+
+Dispose the job to stop. The first run waits one interval. Each run waits for the preceding run to complete. The interval must be at least one second. The target counts only that machine’s output inventory. The plan uses nominal recipe yield, rounds up and caps each order at 1–100 batches. Exporting output may trigger further orders. The controller leaves existing work alone, rechecks sampled stock and uses the guarded queue operation. Ingredients, available space and power determine actual production. A queued order can stall. Invalid or missing data can stop the job and log the reason.
+
+#### Grid assemblies and budgets
+
+```csharp
+var group = Api.AssemblyOf(gridId, GridLinkKind.Mechanical);
+var changes = Api.WatchAssembly(gridId, current => Api.Log($"Members {current?.Grids.Length}"));
+var plan = await Api.DistributeAsync(gridId, "Electricity", 2.5f, priorityIds);
+```
+
+Subgrids lists peers relative to the chosen root. The grouping is undirected. Choose Mechanical, Physical, Electrical or Logical to match the task. WatchAssembly reports membership and endpoint changes after the initial sample. CommandEndpointAsync(group, blockId, command, token) compares the sampled endpoint and requests an authorized native operation. Check a subsequent sample to confirm attachment, movement or release.
+
+DistributeAsync plans demand ceilings in the given order for 1–128 unique blocks. Electricity uses MW within one electrical group. Other resources use native rates on the same grid. The plan limits current demand. It cannot create supply or guarantee delivery. Preview is the default. Passing preview set to false requests changes to editable primary sinks only. Check Applied on each changed row. A refusal stops later writes. Earlier writes can persist and the simulation can recalculate demand. GetResourceSupply reads distributor totals. GetResourceInputs reports individual sinks. Avoid adding the same electrical group supply more than once.
+
+#### Managed block components
+
+Implement IBlockComponent with Update(ClientFrame) and Dispose(). In OnWorldLoaded register a placement filter and factory.
+
+```csharp
+var registration = Api.RegisterBlockComponent(
+    info => info.HasProduction, block => new MachineMonitor(block, Api.Log), everyFrames: 60);
+```
+
+The generated mod contains MachineMonitor. Existing and new matching placements receive an instance. Client frames process up to 4096 queued IDs per frame. Update failures stop only the affected instance. Disposal follows removal, explicit unregistration or world exit. Cleanup may run on the cancellation thread. Keep callbacks short. These are managed mod instances and do not add serialized game definitions.
+
+#### API Explorer
+
+Call Api.CreateExplorer() once per world, retain the returned HudWindow and call TryOpen() on demand. RegisterDebugger also exposes it through the explorer command. API lists selected public types, members and parameter names. Devices, Grids and Resources refresh once per second while open. The resource table sums observed input requests and deliveries per grid. The explorer is read-only.
+
+## 0.16 automation and saved components
+
+Register rules in OnWorldLoaded. The client samples the predicate every N frames. The first true sample starts work, then the predicate must go false and true to trigger again. Edges during a running action are dropped. Dispose to cancel. Pass the token to asynchronous operations. An action exception logs and disables the rule. Only trusted compiled mod code runs.
+
+```csharp
+Api.When(frame => frame.Gui.Focused && !frame.Gui.TerminalOpen,
+    token => {
+        Api.Log("Gameplay focus acquired");
+        return Task.CompletedTask;
+    }, everyFrames: 10);
+```
+
+Use `var count = block.State("runs.v1", 0);` and `count.Set(count.Value + 1);` on a completed operation. Use immutable JSON values and version the key when changing schema. Check IsPersistent before promising a durable save. A uniquely named grid, definition and minimum cell identify the location within a world. A replacement at that location can inherit state. Renames, splits, moves and duplicate grid names can break continuity.
+
+```csharp
+Api.RegisterPersistentComponent("runs.v1", b => b.HasProduction, b => 0,
+    (block, state) => new Counter(block, state), everyFrames: 60);
+```
+
+Supply your own Counter implementing IBlockComponent. Its constructor receives a Block and ComponentState<int>. Save on meaningful changes. Release subscriptions on disposal.
+
+## 0.16 physics and world controls
+
+```csharp
+Api.WorldAction("Ctrl+F6  Inspect", new(0x75, Ctrl:true),
+    b => b.Info.HasInventory, b => Api.Log($"Inventory block {b.Id}"));
+```
+
+The button follows the current usable interaction hit or block position. Chat, the terminal, lost focus and an owned HUD cursor suppress it. Include the shortcut in the label. Avoid conflicting bindings because the game still receives input.
+
+On a disposable, locally controlled dynamic grid in open space, try
+`await Api.NudgeGridAsync(gridId, new WorldPoint(0.1,0,0), 0.1, token);`
+then inspect velocity before calling
+`await Api.BrakeGridAsync(gridId, 0.1, token);`.
+Both submit a center-of-mass impulse through the grid force API. The cap limits the requested change in m/s per call. Mass and velocity are snapshots. Other forces can change the outcome. Check the bool result and measure again before retrying.
+
+See the SDK README for native content generation and the F8 catalog check.
+
+## 0.17 machine ports and effects
+
+Generate a project named PressWorks and include PressWorksMachine.cs in the mod. Use the generated GUIDs to avoid display-name collisions. Register the tab once on load and scope effects to the world.
+
+```csharp
+protected override void OnLoad() => PressWorksMachine.Install(Api);
+
+protected override void OnWorldLoaded(WorldInfo world)
+{
+    PressWorksMachine.Effects(Api);
+}
+```
+
+For your own controls call `Api.Terminal.RegisterBlockTab(definitionId, title, build)`. The filter is evaluated when reading the tab and again when applying an edit. Dispose the registration for early removal. Use a short tab title and stable widget IDs. Test with a different block and after reloading.
+
+Given a placed Block named press and a player-selected InventoryKey named cargo, these calls preview one batch. Run each operation separately with preview set to false to commit. Wait for fresh inventory samples and actual production completion between operations.
+
+```csharp
+var machine = PressWorksMachine.Definition;
+var token = Api.JobStopping;
+var routes = await machine.SupplyAsync(press, cargo, preview:true, token:token);
+var order = await machine.ProduceAsync(press, target:1, preview:true, token:token);
+// Only preview collection once one unit is available.
+var collection = await machine.CollectAsync(press, cargo, 1, preview:true, token:token);
+```
+
+SupplyAsync requests the shortfall of each ingredient for one batch. An empty list means no missing input at sample time. These are separate moves, with no rollback or automatic retry. ProduceAsync targets output stock, limits each order to one batch and refuses overlapping queued work. CollectAsync sends the specified finished quantity to the chosen port. Inspect Steps, Status and Moved. A preview moves zero units. The server checks current inventory, permissions, both conveyor directions, filters and mass. Use an editable local session.
+
+Use `Api.GetEmissiveParts(press.Id)` to discover materials after the client streams the model. Pass the exact part name to the generated Effects method to pulse it during production. Machine effects use client samples, stop on idle or disposal and follow the block position. Audio depends on a loaded event and available client voice. Only enable an extra effect if it complements the block's native audio.
+
+## 0.18 imported sound effects
+
+WaveEffect.Load reads a local file. Its stream constructor also accepts seekable streams from embedded resources. Supply 16-bit PCM mono or stereo at 8–96 kHz, up to 15 seconds and 8 MiB including the RIFF header. The reader checks chunk lengths and sample layout. Use audio you own or have permission to include.
+
+```csharp
+var clip = WaveEffect.Load(localWavPath);
+var handle = Api.PlayEffect(clip, volume: 0.2f, loop: true);
+// Keep the handle during playback. Stop when finished.
+handle?.Stop();
+```
+
+PlayEffect queues listener-relative audio through the active FMOD master bus. No separate device or game bank is created. The client may refuse an unavailable or exhausted audio stage. IsPlaying can be true before startup. Looping becomes non-null once FMOD starts the voice. Check SE2ML.log for playback failures. Stop releases an imported clip without a fade. Keep existing PlaySound for spatial native events.
+
+Generate with -EffectWav to embed a loop in the companion source. Register the companion's Effects method once per world. The generated controller plays while the matching recipe progresses and releases on idle or removal. The loop is listener-relative, so avoid using it on large fleets. The current native bridge relies on the installed VRage audio manager's Studio system field. Retest after engine updates.
+
+See the SDK README for Block Studio, model stages, collision geometry and asset import.
+
+## 0.19 block geometry
+
+Use api.BlockDefinitions[definitionId].Geometry when the native client has published the catalog. Bounds.SizeMetres includes both end cells and any gaps. HasMountFace tests a local unit normal, and GetMount checks a particular cell. A matching face alone cannot prove conveyor connectivity. Inspect the connected inventory keys after placement.
+
+```csharp
+if (Api.BlockDefinitions.TryGetValue(block.Info.DefinitionId, out var def) && def.Geometry is { } shape)
+{
+    var size = shape.Bounds.SizeMetres;
+    var top = shape.HasMountFace(new GridCell(0, 1, 0));
+    Api.Log($"{def.DisplayName} {size} m, upper mount {top}, collision {shape.Collision}");
+}
+```
+
+## 0.20 model attachments
+
+Read the model after the native catalog is available. LocalPosition is in metres, including the model pivot. ConveyorPorts filters marker names using the large, small and generic conveyor prefixes. A port marker describes authored geometry. Confirm actual routing through the inventory graph.
+
+```csharp
+if (Api.GetModelForDefinition(block.Info.DefinitionId) is { } model)
+{
+    foreach (var port in model.ConveyorPorts)
+        Api.Log($"{port.Name} at {port.LocalPosition}");
+    var tool = model.FindAttachment("SideDeviceSubpart");
+    if (tool != null) Api.Log($"Tool anchor {tool.LocalPosition}");
+}
+```
+
+## 0.21 animation timelines
+
+Use a timeline when a loop has unequal intervals. Each key specifies elapsed seconds, local travel in metres and normalized light intensity.
+
+```csharp
+var cycle = new AnimationTimeline(
+    new AnimationKey(0, 0, 0.2f),
+    new AnimationKey(1, 1, 1),
+    new AnimationKey(3, 0, 0.2f));
+var frame = cycle.Sample(2); // 0.5 metres and 0.6 intensity
+var end = cycle.Sample(3, loop: false);
+var light = new EmissiveAnimation(cycle);
+```
+
+Sampling linearly interpolates channels. The duration wraps to the first key by default. Pass false for a clamped endpoint. Use 2–256 finite keys starting at zero, separated by at least a microsecond, with a final time up to 86400 seconds. Brightness is in [0,1]. AnimationTimeline.Parse accepts invariant rows such as `0,0,0.2;1,1,1;3,0,0.2`. Sampling alone performs no game writes. Use the returned travel with a suitable transform in your own code. See the [Studio workflow](SE2SDK/README.md#block-studio-021-workflow) for motion export limits and generated block types.
+
+## 0.22 runtime playback and conveyor distribution
+
+```csharp
+var cycle = AnimationTimeline.Parse("0,0,0;1,1,1;3,0,0");
+var playback = api.PlayTimeline(cycle, frame =>
+    api.DrawHudText("Transfer", 80 + 200 * frame.Travel, 160), loop: false);
+```
+
+PlayTimeline samples elapsed real time on client frames. A one-shot includes the final sample. Dispose the returned subscription to stop early. For a generated production tool use `new EmissiveAnimation(cycle, animationGuid)` with the machine effects registration. Use the Animation ID from ContentIds.json. TrySetToolTravel requests a local offset along that translator's axis. GetAppliedToolTravel reports the most recent client write, which expires after 250 ms. This is local visual state. Separate server visual leaves can use AnimateSubpartAsync with an ID from GetBlockSubparts. It attempts to restore the original matrix when finished. Missing, physical and unauthorized targets can reject the write.
+
+```csharp
+var plan = await api.DistributeAsync(source, new[] { primary, overflow }, itemId, 10);
+if (plan.Remaining == 0 && confirmed)
+{
+    var result = await api.DistributeAsync(source, new[] { primary, overflow }, itemId, 10,
+        preview: false, token: api.JobStopping);
+    api.Log($"Delivered {result.Moved}, remaining {result.Remaining}");
+}
+```
+
+Supply InventoryKey values on other blocks in priority order. Preview checks live filters, mass and connectivity and consumes the proposed allocation in order without moving stock. Committing rechecks the native route for each destination and can yield a different result. Earlier successful moves survive later rejection, cancellation or exceptions. Re-read inventory before retrying. The game selects the physical path. This API does not force a particular intermediate port.

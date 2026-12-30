@@ -1,0 +1,329 @@
+#requires -Version 7
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]{2,47}$')][string]$Name,
+    [Parameter(Mandatory)][string]$GameDir,
+    [string]$BlockName='Plate Press',[string]$ItemName='Pressed Plate',
+    [ValidateRange(1,100)][int]$InputPlates=2,
+    [ValidateRange(1,3600)][int]$Seconds=5,
+    [ValidateRange(1,100000)][int]$PowerKW=800,
+    [string]$Destination='.',
+    [ValidateRange(0.01,10)][float]$AnimationSpeed=0.5,
+    [ValidateRange(0.01,5)][float]$AnimationDistance=1.65,
+    [string]$EffectWav,
+    [ValidateSet('Production','Cargo','Battery','Conveyor','Timer')][string]$BlockType='Production',
+    [ValidateRange(1,2000000000)][int]$BatteryCapacity=14400000,
+    [ValidateRange(1,100000000)][int]$ChargeRate=9599,
+    [ValidateRange(1,100000000)][int]$DischargeRate=9600,
+    [ValidateRange(1,100000000)][int]$CargoKg=67200,
+    [ValidatePattern('^[0-9.,; +\-]+$')][string]$Timeline,[switch]$ConveyorTest,[switch]$ExerciseBlock,[switch]$PoweredRig,[switch]$TestInGame,[switch]$CustomBody,[string]$LayoutFile,[string]$TrimTexture,[string]$TrimMaterial,
+    [string]$BodyFolder,
+    [ValidateSet('PaintedMetalYellow','GratingMetallic')][string]$Accent='PaintedMetalYellow',
+    [string]$Blender='C:/Program Files/Blender Foundation/Blender 5.1/blender.exe',
+    [guid]$ModelAsset,
+    [string]$ModelFolder,
+    [ValidatePattern('^event:/SFX/[A-Za-z0-9_ /.-]+$')][string]$UseSound,
+    [ValidatePattern('^event:/SFX/[A-Za-z0-9_ /.-]+$')][string]$DestroyedSound,
+    [string]$Sdk
+)
+$ErrorActionPreference='Stop'
+if(([int][bool]$PoweredRig + [int][bool]$ExerciseBlock + [int][bool]$ConveyorTest) -gt 1){throw 'Select only one test setup.'}
+if(($PoweredRig -or $ConveyorTest) -and (!$CustomBody -or $BodyFolder)){throw 'Rig testing requires a generated body.'}
+if(!$BlockName.Trim() -or !$ItemName.Trim()){throw 'Supply both display names.'}
+if($TestInGame -and (!$Sdk -or !(Test-Path "$PSScriptRoot/SE2ML.Native.dll") -or (Get-Process SpaceEngineers2 -ErrorAction SilentlyContinue))){throw "Use the extracted kit, set -Sdk and close SE2 first."}
+if($BlockType -ne 'Production' -and (!$CustomBody -or $BodyFolder -or $ModelFolder -or $EffectWav -or $UseSound -or $DestroyedSound)){throw 'Utility blocks require generated bodies without production tool or sound overrides.'}
+if($Timeline){
+    if($BlockType -ne 'Production'){throw 'Timelines require production blocks.'}
+    $assembly=Join-Path $PSScriptRoot 'SE2ML.dll'
+    if(!(Test-Path $assembly)){$assembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
+    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
+    $curve=[SE2ML.AnimationTimeline]::Parse($Timeline)
+    $peak=($Timeline.Split(';')|ForEach-Object {[double]($_.Split(',')[1])}|Measure-Object -Maximum -Minimum)
+    $speed=2*$peak.Maximum/$curve.Duration
+    if($peak.Minimum -lt 0 -or $peak.Maximum -gt 5 -or $peak.Maximum -lt .01 -or $speed -lt .01 -or $speed -gt 10){throw 'Use 0–5 m travel, peak >= 0.01 m and 0.01–10 m/s cycle speed.'}
+    $AnimationDistance=$peak.Maximum
+    $AnimationSpeed=$speed
+}
+$root=(Resolve-Path "$GameDir/../GameData/Vanilla/Content").Path
+$out=Join-Path (Resolve-Path -LiteralPath $Destination).Path $Name
+if(Test-Path -LiteralPath $out){throw "Choose a new folder. Already exists: $out"}
+$folder=New-Item -ItemType Directory -Path "$out/Assets"
+function New-ContentId($key){
+    $bytes=[Text.Encoding]::UTF8.GetBytes("SE2SDK/$Name/$key")
+    return [guid]::new([byte[]]([Security.Cryptography.SHA256]::HashData($bytes)[0..15])).ToString()
+}
+function Read-Base($file){Get-Content -LiteralPath "$root/$file" -Raw|ConvertFrom-Json -AsHashtable}
+function Save-Json($file,$value){$value|ConvertTo-Json -Depth 64|Set-Content -LiteralPath $file -Encoding utf8NoBOM}
+$project=Read-Base '../Vanilla.vrgproj'
+$p=$project.'$Value'
+$p.ProjectDependencies=@($p.ProjectID)
+$p.ProjectID=@{Guid=New-ContentId 'project';ModId=$null;ServiceId=''}
+$p.Name=$Name
+$p.Type='Mod'
+$p.DefinitionSetNames=@('World','Core')
+foreach($key in 'ProjectDirectories','GameExecutableSearchPaths','ReferencedAssemblies','ReferencedAssembliesSearchPaths','EditorExtensionAssemblies','EditorExtensionAssembliesSearchPaths'){$p[$key]=@()}
+$projectPath="$out/$Name.vrgproj"
+Save-Json $projectPath $project
+$ids=[ordered]@{}
+function Save-Meta($path,$guid,$entries){
+    Save-Json "$path.meta" ([ordered]@{'$Bundles'=$project.'$Bundles';'$Type'='VRage:Keen.VRage.ContentPipeline.Metafiles.MetaData';'$Value'=@{AssetID=$guid;InternalItems=$entries}})
+}
+Save-Meta $folder.FullName (New-ContentId 'assets') @([ordered]@{'$Type'='VRage:Keen.VRage.ContentPipeline.Definitions.DefinitionSetItem';DefinitionSetName='World'})
+function Write-Asset($key,$base,$fields,$mode='Copy'){
+    $guid=New-ContentId $key
+    $ids[$key]=$guid
+    if($mode -ne 'Override'){$fields.Guid=$guid}
+    $ext='partialdef'
+    $type='VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff'
+    $value=[ordered]@{BaseDefinition=$base.'$Value'.Guid;PartialDefinitionKind=$mode;Manipulator=$fields;DefinitionType=$base.'$Type' -replace 'ObjectBuilder$','';PriorityOverride=$false}
+    if($mode -eq 'New'){$ext='def';$type=$base.'$Type';$value=$fields}
+    $file="$folder/$key.$ext"
+    Save-Json $file ([ordered]@{'$Bundles'=$base.'$Bundles';'$Type'=$type;'$Value'=$value})
+    Save-Meta $file $guid @()
+}
+# Load the text catalog before the World definitions are validated.
+$core=New-Item -ItemType Directory -Path "$folder/Core"
+Save-Meta $core.FullName (New-ContentId 'core') @([ordered]@{'$Type'='VRage:Keen.VRage.ContentPipeline.Definitions.DefinitionSetItem';DefinitionSetName='Core'})
+$textId=New-ContentId 'texts'
+
+$texts=@{"${Name}_Machine"=$BlockName;"${Name}_Product"=$ItemName;"${Name}_Description"="Makes $ItemName from steel plates."}
+if($BlockType -ne 'Production'){$texts["${Name}_Description"]="$BlockType block"}
+Save-Json "$core/English.loc-texts" $texts
+Save-Meta "$core/English.loc-texts" $textId @()
+$BlockName="${Name}_Machine"
+$ItemName="${Name}_Product"
+$description="${Name}_Description"
+$culture=Read-Base 'MainMenuData/Texts/en-US.def'
+$resources=$culture.'$Value'.Resources
+$folder=$core
+Write-Asset EnglishCulture $culture @{Resources=[ordered]@{
+    '$DeltaEncoded'=$true
+    Keys=@($resources.Key)+(New-ContentId 'resource')
+    Changed=@([ordered]@{Kind='Insert';Index=$resources.Count;Value=[ordered]@{ContentId=$Name;Asset="{G}$textId"}})
+    Removed=@()
+}} Override
+$folder=$core.Parent
+$ids.Remove('EnglishCulture')
+function New-SetChange($add,$remove=@()){return [ordered]@{'$DeltaEncoded'=$true;Removed=@($remove);Added=@($add)}}
+$a='Blocks/Assembler/Assembler/500/Assembler500'
+$menu='UI/Screens/GScreen/Production/Components'
+if($BlockType -eq 'Production'){
+$plate=Read-Base 'Components/Simple/SteelPlate/ItemSteelPlate.def'
+$inputId=$plate.'$Value'.Guid
+Write-Asset Item $plate @{DisplayName=$ItemName;MassPerUnit=$plate.'$Value'.MassPerUnit*$InputPlates;VolumePerUnit=$plate.'$Value'.VolumePerUnit*$InputPlates}
+Write-Asset Recipe (Read-Base 'Components/Simple/SteelPlate/ItemRecipeSmelterSteelPlate.def') @{
+    DisplayNameOverride=$ItemName;TimeToConvert=[long]$Seconds*10000000
+    Inputs=@([ordered]@{Key=New-ContentId 'ingredient';Value=@{Item=$inputId;Amount=$InputPlates}})
+    Outputs=@([ordered]@{Key=New-ContentId 'product';Value=@{Item=$ids.Item;Amount=1}})
+} New
+Write-Asset List (Read-Base 'Blocks/Assembler/Assembler/500/Assembler_ItemRecipesDefinition.def') @{
+    Recipes=@([ordered]@{Key=New-ContentId 'recipe-link';Value=$ids.Recipe})
+} New
+}
+Write-Asset Group (Read-Base "$menu/AssemblerBlockGroupDefinition.def") @{Name=$BlockName}
+Write-Asset Kind (Read-Base "$menu/Assembler/AssemblerBlockKindDefinition.def") @{
+    Name=$BlockName;Description=$description;OrderingPriority=0
+    BlockGroups=@([ordered]@{Key=New-ContentId 'group-link';Value=$ids.Group})
+} New
+$map=@{}
+if(($LayoutFile -or $TrimTexture -or $TrimMaterial) -and (!$CustomBody -or $BodyFolder)){throw "Layout and trim require generated geometry."}
+if($CustomBody -or $BodyFolder){. "$PSScriptRoot/BodyAssets.ps1"}
+if($BlockType -eq 'Production'){
+if($ModelFolder){
+    $source=(Get-Item -LiteralPath $ModelFolder).FullName
+    $models=@(Get-ChildItem -LiteralPath $source -File -Filter '*.model')
+    if($models.Count -ne 1 -or $ModelAsset){throw 'Use one .model with its .meta and dependencies, or use -ModelAsset.'}
+    $ModelAsset=(Get-Content -LiteralPath ($models[0].FullName+'.meta') -Raw|ConvertFrom-Json -AsHashtable).'$Value'.AssetID
+    if($ModelAsset -eq [guid]::Empty){throw 'Missing model asset ID.'}
+    foreach($entry in Get-ChildItem -LiteralPath $source -Recurse -Force){
+        if($entry.Extension -eq '.def' -and (Get-Content -LiteralPath $entry.FullName -Raw|ConvertFrom-Json -AsHashtable).'$Type' -ne 'VRage:Keen.VRage.Core.Render.Materials.Templates.PBRMaterialDefinitionObjectBuilder'){
+            throw 'Only PBR material definitions belong in the model folder.'
+        }
+        if($entry.LinkType -or (!$entry.PSIsContainer -and $entry.Extension -notin '.model','.meta','.fbx','.png','.dds','.tga','.comptex','.material','.obj','.tif','.jpg','.texture','.exr','.def')){
+            throw "Unexpected model dependency: $($entry.Name)"
+        }
+    }
+    Copy-Item -LiteralPath $source -Destination "$folder/Geometry" -Recurse
+    Save-Meta "$folder/Geometry" (New-ContentId 'geometry') @()
+}
+# Keep the base block and its collision, damage and fracture stages. The moving tool is a separate mesh.
+$subdir='Blocks/Assembler/Assembler/500/Subparts'
+$tool="$subdir/Assembler500_S1SideDeviceSubpart"
+$original=Read-Base "$($tool)_Composite.def"
+$slots=$original.'$Value'.Components
+$edits=@()
+$animation=Read-Base "$($tool)_InfiniteTranslationAnimationDefinition.def"
+Write-Asset Animation $animation @{Velocity=[ordered]@{X=0;Y=0;Z=$AnimationSpeed};Distance=$AnimationDistance}
+$replacements=@{}
+$replacements[$animation.'$Value'.Guid]=$ids.Animation
+if($ModelAsset -and $ModelAsset -ne [guid]::Empty){
+    $model=Read-Base "$subdir/S1_SideDevice_ModelComponentDefinition.def"
+    Write-Asset Model $model @{Model="{G}$ModelAsset"}
+    $replacements[$model.'$Value'.Guid]=$ids.Model
+}
+for($i=0;$i -lt $slots.Count;$i++){
+    $oldId=$slots[$i].Value.Definition
+    if($oldId -and $replacements.ContainsKey($oldId)){
+        $edits+=[ordered]@{Kind='Update';Index=$i;Value=@{Definition=$replacements[$oldId]}}
+    }
+}
+if($edits.Count -ne $replacements.Count){throw 'Unsupported animated tool composition.'}
+Write-Asset ToolComposition $original @{Components=[ordered]@{'$DeltaEncoded'=$true;Keys=@($slots.Key);Changed=$edits;Removed=@()}}
+$prefab=Read-Base "$tool.def"
+Write-Asset Tool $prefab @{_entity=@{Definition=$ids.ToolComposition}}
+$parts=Read-Base "$($a)_ConditionalSubPartsDefinition.def"
+$dummy=(Read-Base "$($a)_S1DummyTypeDefinition.def").'$Value'.Guid
+if($parts.'$Value'.SubParts[$dummy] -ne $prefab.'$Value'.Guid){throw 'Incompatible animated tool mount.'}
+$parts.'$Value'.SubParts[$dummy]=$ids.Tool
+$map[$parts.'$Value'.Guid]=New-ContentId 'Parts'
+Write-Asset Parts $parts $parts.'$Value' New
+if($UseSound -or $DestroyedSound){
+    $effects=Read-Base "$($a)_Production_BlockEffectsComponentDefinition.def"
+    $sounds=@{}
+    if($UseSound){$sounds.OnUseAudio=$UseSound}
+    if($DestroyedSound){$sounds.OnDestroyedAudio=$DestroyedSound}
+    Write-Asset Effects $effects $sounds
+    $map[$effects.'$Value'.Guid]=$ids.Effects
+}
+foreach($key in 'Input','Output','Block','Converter'){
+    $suffix=@{Input='_Client_InventoryInDefinition';Output='_Client_InventoryOutDefinitionOut';Block='_ProductionPowerableBlockDefinition';Converter='_Client_ItemConverterDefinition'}[$key]
+    $base=Read-Base "$a$suffix.def"
+    $v=$base.'$Value'
+    if($key -eq 'Block'){$fields=@{BlockKind=$ids.Kind;UIData=@{Name=$BlockName;Icon=$v.UIData.Icon}}}
+    elseif($key -eq 'Converter'){
+        $categories=$v.RecipeDefinitions
+        $categories.ModifiedKeys[0].'$Value'=@($ids.List)
+        $fields=@{RecipeDefinitions=$categories;ConsumedResource=$PowerKW}
+    }else{
+        $wanted=if($key -eq 'Input'){$inputId}else{$ids.Item}
+        $old=$v.WhitelistedItems.Added
+        $fields=@{WhitelistedTypes='Component';WhitelistedItems=New-SetChange @($wanted|Where-Object {$_ -notin $old}) @($old|Where-Object {$_ -ne $wanted})}
+    }
+    if($key -eq "Block" -and $LayoutFile){$fields.MountPointGeneratorSettings=@{Directions=$layout.Mounts}}
+    Write-Asset $key $base $fields
+    $map[$v.Guid]=$ids[$key]
+}
+}else{. "$PSScriptRoot/UtilityBlock.ps1"}
+foreach($side in 'Server','Client'){
+    $comp=$side+'Composition'
+    $base=Read-Base "$($a)_$comp.def"
+    $delta=$base.'$Value'.Components
+    $delta.Removed=@()
+    $delta.Changed=@(foreach($entry in $delta.Changed){
+        $ref=$entry.Value.Definition
+        if($ref -and $map.ContainsKey($ref)){
+            $entry.Kind='Update'
+            $entry.Value.Definition=$map[$ref]
+            $entry
+        }
+    })
+    $expected=if($side -eq 'Server'){4}else{1}
+    if($side -eq 'Client'){$expected++}
+    if($ids.Body){$expected++}
+    if($ids.Breakable){$expected++}
+    if($ids.Effects -and $side -eq 'Client'){$expected++}
+    if($BlockType -ne 'Production'){$expected=3;if($side -eq 'Server' -and $BlockType -in 'Cargo','Battery'){$expected++}}
+    if($delta.Changed.Count -ne $expected){throw "Unsupported $side composition. Check installed definitions."}
+    Write-Asset $comp $base @{Components=$delta}
+    Write-Asset $side (Read-Base "$($a)_$side.def") @{_entity=@{Definition=$ids[$comp]}}
+}
+Write-Asset Binding (Read-Base "$a.def") @{ServerComposite=$ids.ServerComposition;ClientPrefab=$ids.Client}
+Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockConfiguration.def') @{
+    Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
+} Override
+Save-Json "$out/ContentIds.json" $ids
+$helper=@'
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using SE2ML;
+
+public static class PROJECTMachine
+{
+    public static Guid BlockId=>Definition.Block;
+    public static readonly MachineDefinition Definition = new(
+        new Guid("BLOCKID"), new Guid("RECIPEID"), new Guid("ITEMID"));
+
+    public static IDisposable Install(ModContext api) =>
+        api.Terminal.RegisterBlockTab(Definition.Block,"Production tools",block =>
+        {
+            var machine=api.GetMachineRecipes(block.Id);
+            if(machine?.OutputIndex is not int output || !machine.Recipes.Contains(Definition.Recipe)) return [];
+            var inventory=api.GetInventory(new(block.Id,output));
+            if(inventory==null) return [];
+            var amount=inventory.GetAmount(Definition.Item);
+            return [
+                new(new("output",$"Finished units {amount}",TerminalKind.Label)),
+                new(new("ports",$"External ports {inventory.Connected.Count(k=>k.BlockId!=block.Id)}",TerminalKind.Label)),
+                new(new("batch","Produce one more",TerminalKind.Button){Enabled=block.CanEditProperties},
+                    edit => _ = StartBatch(api,block,amount+1))
+            ];
+        });
+
+    private static async Task StartBatch(ModContext api,Block block,decimal target)
+    {
+        try
+        {
+            var result=await Definition.ProduceAsync(block,target,false,api.JobStopping);
+            api.Log($"Machine #{block.Id} {result.Status}");
+            api.Terminal.Refresh();
+        }
+        catch(OperationCanceledException) { }
+        catch(Exception ex) { api.Log(ex.Message); }
+    }
+
+    public static IDisposable Effects(ModContext api,string? material=null) =>
+        api.RegisterMachineEffects(Definition,material,new(50,215,190),
+            new EmissiveAnimation(TimeSpan.FromSeconds(1),0.2f,1,0.2f),"event:/SFX/Block/Assembler",0.25f);
+}
+'@
+if($BlockType -ne 'Production'){
+    $helper=@'
+using System;
+using SE2ML;
+public static class PROJECTMachine
+{
+    public static readonly Guid BlockId=new Guid("BLOCKID");
+    public static IDisposable Install(ModContext api) =>
+        api.Terminal.RegisterBlockTab(BlockId,"Diagnostics",block => [
+            new(new("id",$"Block {block.Id}",TerminalKind.Label)),
+            new(new("grid",$"Grid {block.Info.GridId}",TerminalKind.Label))
+        ]);
+    public static void Effects(ModContext api) { }
+}
+'@
+}
+if($Timeline){
+    $helper=$helper.Replace('public static Guid BlockId','public static readonly AnimationTimeline Timeline = AnimationTimeline.Parse("'+$Timeline+'");'+[Environment]::NewLine+'    public static Guid BlockId').Replace('new EmissiveAnimation(TimeSpan.FromSeconds(1),0.2f,1,0.2f)','new EmissiveAnimation(Timeline,new Guid("'+$ids.Animation+'"))')
+    if($CustomBody -and !$BodyFolder -and $layout.PortList.Count){$helper=$helper.Replace('string? material=null','string? material="EmissiveGreen"')}
+}
+if($EffectWav){
+    $assembly=Join-Path $PSScriptRoot 'SE2ML.dll'
+    if(!(Test-Path $assembly)){$assembly=Join-Path $PSScriptRoot '../Api/bin/Release/net9.0/SE2ML.dll'}
+    [void][System.Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
+    $wave=(Get-Item -LiteralPath $EffectWav).FullName
+    $null=[SE2ML.WaveEffect]::Load($wave)
+    $encoded=[Convert]::ToBase64String([IO.File]::ReadAllBytes($wave))
+    $helper=$helper.Replace('api.RegisterMachineEffects(Definition,material', 'api.RegisterMachineWave(Definition,new WaveEffect(new System.IO.MemoryStream(Convert.FromBase64String("'+$encoded+'"))),material').Replace(',"event:/SFX/Block/Assembler",0.25f)',',0.25f)')
+}
+$helper.Replace("BLOCKID",$ids.Block).Replace("RECIPEID",[string]$ids.Recipe).Replace("ITEMID",[string]$ids.Item).Replace("PROJECT",$Name) | Set-Content -LiteralPath "$out/$($Name)Machine.cs" -Encoding utf8NoBOM
+if($Sdk){
+    & "$Sdk/Editor/VRage.ContentPipeline.Builder.exe" -p $projectPath --globalProjectDirs "$Sdk/GameData" --globalAssemblyDirs "$Sdk/Editor" *> "$out/build.log"
+    if($LASTEXITCODE){throw "Builder failed. See $out/build.log"}
+    foreach($key in $ids.Keys){
+        $compiled=Get-Content -LiteralPath "$out/Content/$key.def" -Raw
+        $value=($compiled|ConvertFrom-Json -AsHashtable).'$Value'
+        if($key -ne "Unlock" -and $value.Guid -ne $ids[$key]){throw "Incorrect generated ID for $key"}
+        if($key -in "Input","Output","Unlock" -and $compiled.IndexOf('"Removed"') -gt $compiled.IndexOf('"Added"')){
+            throw "Invalid set order in $key"
+        }
+        if($key -eq "Recipe" -and ($value.Outputs[0].Value.Item -ne $ids.Item -or
+            $value.Inputs[0].Value.Item -ne $inputId -or $value.Inputs[0].Value.Amount -ne $InputPlates)){
+            throw "Recipe inputs or output do not match the request"
+        }
+    }
+    & "$Sdk/Editor/VRage.ContentPipeline.Builder.exe" -p $projectPath --globalProjectDirs "$Sdk/GameData" --globalAssemblyDirs "$Sdk/Editor" --generateCaches *> "$out/cache.log"
+    if($LASTEXITCODE){throw "Cache generation failed. See $out/cache.log"}
+    foreach($file in "contentcache.vrb","definitionsets.vrb"){if(!(Get-Item "$out/Content/$file").Length){throw "Missing $file"}}
+}
+if($TestInGame){. "$PSScriptRoot/Test-Machine.ps1"}
+Write-Output $projectPath

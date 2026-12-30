@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Remove="Probe/**/*.cs" />
+    <ProjectReference Include="../Loader/SE2ML.Loader.csproj" />
+    <Reference Include="Game2.Game" HintPath="$(GameDir)/Game2.Game.dll" Private="false" />
+    <Reference Include="Game2.Client" HintPath="$(GameDir)/Game2.Client.dll" Private="false" />
+    <Reference Include="Game2.Simulation" HintPath="$(GameDir)/Game2.Simulation.dll" Private="false" />
+    <Reference Include="VRage.Water" HintPath="$(GameDir)/VRage.Water.dll" Private="false" />
+    <Reference Include="VRage.Voxels" HintPath="$(GameDir)/VRage.Voxels.dll" Private="false" />
+    <Reference Include="VRage.Physics" HintPath="$(GameDir)/VRage.Physics.dll" Private="false" />
+    <Reference Include="VRage.Render" HintPath="$(GameDir)/VRage.Render.dll" Private="false" />
+    <Reference Include="VRage.UI.Shared" HintPath="$(GameDir)/VRage.UI.Shared.dll" Private="false" />
+    <Reference Include="VRage.UI" HintPath="$(GameDir)/VRage.UI.dll" Private="false" />
+    <Reference Include="Avalonia.Base" HintPath="$(GameDir)/Avalonia.Base.dll" Private="false" />
+    <Reference Include="Avalonia.Controls" HintPath="$(GameDir)/Avalonia.Controls.dll" Private="false" />
+    <Reference Include="VRage.Input" HintPath="$(GameDir)/VRage.Input.dll" Private="false" />
+    <Reference Include="VRage.Audio" HintPath="$(GameDir)/VRage.Audio.dll" Private="false" />
+    <Reference Include="VRage.Core.Game" HintPath="$(GameDir)/VRage.Core.Game.dll" Private="false" />
+    <Reference Include="VRage.Game" HintPath="$(GameDir)/VRage.Game.dll" Private="false" />
+    <Reference Include="VRage.Game.Client" HintPath="$(GameDir)/VRage.Game.Client.dll" Private="false" />
+    <Reference Include="VRage.Multiplayer" HintPath="$(GameDir)/VRage.Multiplayer.dll" Private="false" />
+    <Reference Include="VRage.Core" HintPath="$(GameDir)/VRage.Core.dll" Private="false" />
+    <Reference Include="VRage.DCS" HintPath="$(GameDir)/VRage.DCS.dll" Private="false" />
+    <Reference Include="VRage.Library" HintPath="$(GameDir)/VRage.Library.dll" Private="false" />
+  </ItemGroup>
+</Project>

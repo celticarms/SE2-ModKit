@@ -1,0 +1,72 @@
+using SE2ML;
+using SE2ML.Tools;
+
+internal static class OperationsProbe
+{
+    internal static async Task Check(ModContext api,Block block,Action tick,Commands console)
+    {
+        if(RouteStep.Fit(10,5,2,false)!=2 || RouteStep.Fit(10,5,2,true)!=2.5m ||
+            RouteStep.Fit(1,5,2,true)!=1 || RouteStep.Fit(1,-1,1,true)!=0)
+            throw new Exception("Route capacity limits.");
+        var id=block.Id;
+        var device=DeviceAccess.Current[id];
+        var item=Guid.NewGuid();
+        var queue=new QueueSnapshot(id,new(item,1),[]);
+        var source=new InventoryKey(id,0);
+        var dest=new InventoryKey(id+1,0);
+        var changes=new List<BlockUpdate>();
+        using var sub=block.Watch(changes.Add,1);
+        Operations.Queue=(_,request,_)=>{
+            if(request!=null)
+            {
+                if(!request.Expected.Matches(queue)) return Task.FromResult<QueueSnapshot?>(null);
+                queue=queue with { Waiting=request.Remove is int index ? queue.Waiting.RemoveAt(index) :
+                    queue.Waiting.Add(request.Append!.Value) };
+            }
+            return Task.FromResult<QueueSnapshot?>(queue);
+        };
+        Operations.Route=(request,_)=>Task.FromResult(new RouteResult(request.Amount,request.Preview,
+            [new(request.Targets[0],request.Preview?0:1,request.Preview?"Connected":"Moved"){MassLimitedAmount=1}]));
+        Operations.Hud=(_,_,expected,value,_)=>{
+            if(DeviceAccess.Current[id].ShowOnHud!=expected) return Task.FromResult(false);
+            DeviceAccess.Current[id]=device with { ShowOnHud=value };
+            return Task.FromResult(true);
+        };
+        try
+        {
+            var start=await block.ReadQueueAsync()??throw new Exception();
+            var next=await block.AppendAsync(start,item,2)??throw new Exception();
+            if(await block.AppendAsync(start,item)!=null || next.Waiting.Single().Batches!=2 ||
+                (await block.CancelWaitingAsync(next,0))?.Active!=start.Active || queue.Waiting.Length!=0)
+                throw new Exception("Stale queue or active batch changed.");
+            if((await api.RouteAsync(source,[dest],item,2)).Moved!=0 ||
+                (await api.RouteAsync(source,[dest],item,2,false)).Remaining!=1)
+                throw new Exception("Route accounting.");
+            var overflow=new InventoryKey(id+2,0);
+            var priority=new[]{dest,overflow,new InventoryKey(id+3,0)};
+            var plan=await api.DistributeAsync(source,priority,item,2);
+            var delivered=await api.DistributeAsync(source,priority,item,2,false);
+            if(plan.Allocated!=2 || plan.Moved!=0 || plan.Remaining!=0 || plan.Steps.Length!=2 ||
+                plan.Steps[0].Destination!=dest || plan.Steps[1].Destination!=overflow ||
+                delivered.Moved!=2 || delivered.Steps.Length!=2 || delivered.Remaining!=0)
+                throw new Exception("Conveyor priority or overflow accounting.");
+            try { await api.RouteAsync(source,[dest,dest],item,1); throw new Exception("Duplicate accepted."); }
+            catch(ArgumentException) { }
+            if(!await block.TrySetHudAsync(false,true) || await block.TrySetHudAsync(false,true))
+                throw new Exception("Stale property.");
+            tick(); tick();
+            if(changes.Count!=1 || changes[0].Changes!=BlockChanges.Device ||
+                !TerminalService.Describe(id).Any(r=>r.Tab=="Diagnostics") ||
+                !(await console.Execute($"SdkProbe-debug inspect {id}")).Contains("HUD True"))
+                throw new Exception("Block watcher, custom tab or debugger.");
+            Console.WriteLine("Queue concurrency, route preview, property checks, watch, tab and inspector passed.");
+        }
+        finally
+        {
+            DeviceAccess.Current[id]=device;
+            Operations.Queue=null;
+            Operations.Route=null;
+            Operations.Hud=null;
+        }
+    }
+}

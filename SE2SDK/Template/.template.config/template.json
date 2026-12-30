@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "SE2ML",
+  "identity": "SE2ML.SE2SDK.Mod",
+  "name": "SE2ML native C# mod",
+  "shortName": "se2mod",
+  "classifications": ["Game", "SE2ML"],
+  "tags": { "language": "C#", "type": "project" },
+  "sourceName": "StationMonitor",
+  "defaultName": "StationMonitor",
+  "preferNameDirectory": true,
+  "primaryOutputs": [{ "path": "StationMonitor.csproj" }]
+}

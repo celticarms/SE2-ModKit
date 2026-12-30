@@ -1,0 +1,28 @@
+{
+  "folders": [
+    {
+      "path": "../Loader"
+    },
+    {
+      "path": "../Native"
+    },
+    {
+      "path": "../Launcher"
+    },
+    {
+      "path": "../DevConsole"
+    },
+    {
+      "path": "../ConsoleTests"
+    },
+    {
+      "path": "../SmokeHost"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/bin": true,
+      "**/obj": true
+    }
+  }
+}

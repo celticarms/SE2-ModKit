@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>SE2ML.SE2SDK</PackageId>
+    <PackageType>Template</PackageType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The reference travels inside the generated project. This package installs a template. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+    <Description>Offline C# mod starter project for SE2ML with public API and IntelliSense.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Api/SE2ML.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="Template/**/*" Pack="true" PackagePath="content/SE2Mod/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="../Api/bin/$(Configuration)/net9.0/SE2ML.dll;../Api/bin/$(Configuration)/net9.0/SE2ML.xml"
+          Pack="true" PackagePath="content/SE2Mod/lib/" />
+  </ItemGroup>
+</Project>

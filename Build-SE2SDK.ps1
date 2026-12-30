@@ -1,0 +1,55 @@
+param([Parameter(Mandatory)][string]$GameDir)
+$ErrorActionPreference = 'Stop'
+$game = (Resolve-Path -LiteralPath $GameDir).Path
+if (!(Test-Path -LiteralPath "$game/SpaceEngineers2.exe")) { throw 'Specify the installed Game2 directory.' }
+Push-Location $PSScriptRoot
+try {
+    $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+    $out = New-Item -ItemType Directory -Path "dist/kit-$([guid]::NewGuid())"
+    $mods = New-Item -ItemType Directory -Path "$out/Mods"
+    ./Test-SE2SDK.ps1
+    dotnet pack Api/SE2ML.csproj -c Release -o dist/SE2SDK
+    if ($LASTEXITCODE) { throw 'API package failed' }
+    dotnet build Native/SE2ML.Native.csproj -c Release "-p:GameDir=$game"
+    if ($LASTEXITCODE) { throw 'Native build failed' }
+    dotnet build DevConsole -c Release
+    if ($LASTEXITCODE) { throw 'Console build failed' }
+    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
+    Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
+    Copy-Item -LiteralPath DevConsole/bin/Release/net9.0-windows/DevConsole.dll -Destination "$mods/DevConsole.mod.dll"
+    & "$out/Start-SE2.ps1" -GameDir $game -Check
+    dotnet publish SE2SDK/BlockStudio -c Release --no-self-contained -o "$out/Studio"
+    if($LASTEXITCODE){throw 'Studio build failed'}
+    dotnet "$out/Studio/BlockStudio.dll" --check
+    if($LASTEXITCODE){throw 'Studio preview check failed'}
+    # Compile a generated machine companion with the same API that ships in the kit.
+    $probe=New-Item -ItemType Directory -Path "dist/machine-$([guid]::NewGuid())"
+    $null= & "$out/New-SE2Content.ps1" -Name KitTest -GameDir $game -Destination $probe
+    $ids=Get-Content "$probe/KitTest/ContentIds.json" -Raw | ConvertFrom-Json
+    $source=Get-Content "$probe/KitTest/KitTestMachine.cs" -Raw
+    foreach($id in $ids.Block,$ids.Item,$ids.Recipe){
+        if(!$id -or !$source.Contains($id)){throw 'Incorrect generated machine IDs'}
+    }
+    $null= & "$out/New-SE2Content.ps1" -Name CurveTest -GameDir $game -Destination $probe -Timeline '0,0,0.2;1,1,1;3,0,0.2'
+    if(!(Select-String -Quiet -Path "$probe/CurveTest/CurveTestMachine.cs" -Pattern 'new EmissiveAnimation\(Timeline,new Guid' -ErrorAction Stop)){throw 'Timeline export failed'}
+    & {
+        $CustomBody=$true
+        $LayoutFile="$probe/input.json"
+        $out=$probe
+        function Save-Json($path,$data){$data|ConvertTo-Json -Depth 32|Set-Content $path}
+        '{"Collider":"Compound","PortList":[]}'|Set-Content $LayoutFile
+        . "$PSScriptRoot/SE2SDK/Layout.ps1"
+        if($layout.Shapes.Count -ne 7 -or $layout.PortList.Count){throw 'Unexpected compound layout'}
+        '{"PortList":[{"Face":"Front","U":0,"V":0,"Size":1.5},{"Face":"Front","U":0,"V":0.75,"Size":0.5}]}'|Set-Content $LayoutFile
+        try{. "$PSScriptRoot/SE2SDK/Layout.ps1";throw 'Overlap accepted'}
+        catch{if($_.Exception.Message -notlike 'Overlapping ports*'){throw}}
+    }
+    Copy-Item "$out/SE2ML.dll" $probe
+    '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><Reference Include="SE2ML" HintPath="SE2ML.dll"/></ItemGroup></Project>' | Set-Content "$probe/KitTest.csproj"
+    dotnet build "$probe/KitTest.csproj" -c Release
+    if($LASTEXITCODE){throw 'Generated machine companion failed to compile'}
+    $archive = Join-Path $PSScriptRoot "dist/SE2SDK-$version.zip"
+    Compress-Archive -Path "$out/*" -DestinationPath $archive -Force
+    Get-Item -LiteralPath $archive | Select-Object FullName,Length
+}
+finally { Pop-Location }

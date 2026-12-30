@@ -1,0 +1,16 @@
+{
+  "folders": [
+    {
+      "path": "../Api"
+    },
+    {
+      "path": "../LifecycleTests"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/bin": true,
+      "**/obj": true
+    }
+  }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <PackageId>SE2ML.SE2API</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Public Space Engineers 2 scripting contracts for SE2ML.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <!-- Optional binary compatibility check against a previously released SE2ML.dll. -->
+  <Target Name="CompareScriptingApi" AfterTargets="Build"
+          Condition="'$(SE2MLApiBaseline)' != ''" DependsOnTargets="CollectApiCompatInputs">
+    <Error Condition="!Exists('$(SE2MLApiBaseline)')" Text="Missing SE2MLApiBaseline DLL" />
+    <Microsoft.DotNet.ApiCompat.Task.ValidateAssembliesTask
+        RoslynAssembliesPath="$(MSBuildToolsPath)/Roslyn/bincore"
+        LeftAssemblies="$(SE2MLApiBaseline)" RightAssemblies="$(TargetPath)" />
+    <Message Importance="high" Text="Checked public API against $(SE2MLApiBaseline)" />
+  </Target>
+</Project>

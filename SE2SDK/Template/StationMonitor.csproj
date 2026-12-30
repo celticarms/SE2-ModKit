@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>StationMonitor.mod</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="SE2ML" HintPath="lib/SE2ML.dll" Private="false" />
+    <None Update="StationMonitor.mod.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckModName" BeforeTargets="PrepareForBuild">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^[A-Za-z][A-Za-z0-9_]*$'))"
+           Text="Start the mod name with a letter and use ASCII letters, digits and underscores." />
+  </Target>
+  <Target Name="StageMod" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath);$(ProjectDir)StationMonitor.mod.json"
+          DestinationFolder="$(TargetDir)Mods" />
+  </Target>
+  <Target Name="DeployMod" AfterTargets="StageMod" Condition="'$(SE2Kit)' != ''">
+    <PropertyGroup>
+      <KitRoot>$([System.IO.Path]::GetFullPath('$(SE2Kit)'))</KitRoot>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(KitRoot)/Start-SE2.ps1') Or !Exists('$(KitRoot)/Mods') Or !Exists('$(KitRoot)/SE2ML.dll')"
+           Text="SE2Kit must point to an extracted SE2SDK folder." />
+    <GetFileHash Files="$(ProjectDir)lib/SE2ML.dll">
+      <Output TaskParameter="Hash" PropertyName="ReferenceHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(KitRoot)/SE2ML.dll">
+      <Output TaskParameter="Hash" PropertyName="RuntimeHash" />
+    </GetFileHash>
+    <Error Condition="'$(RuntimeHash)' != '$(ReferenceHash)'"
+           Text="SDK reference and host differ. Check the API version and update the project lib folder from the matching template." />
+    <Copy SourceFiles="$(TargetDir)Mods/StationMonitor.mod.dll;$(TargetDir)Mods/StationMonitor.mod.json"
+          DestinationFolder="$(KitRoot)/Mods" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Deployed StationMonitor to $(KitRoot)/Mods. In F8 use mods reload StationMonitor for an already loaded mod." />
+  </Target>
+</Project>

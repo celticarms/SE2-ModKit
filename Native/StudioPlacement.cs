@@ -1,0 +1,107 @@
+using Keen.Game2.Simulation.WorldObjects.CubeGrids.Damage;
+using Keen.VRage.Core.Game.Components;
+using Keen.Game2.Client.GameSystems.Blueprints;
+using Keen.Game2.Simulation.Utils;
+using Keen.Game2.Simulation.WorldObjects.CubeGrids;
+using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.DCS.Components;
+using Keen.VRage.Library.Mathematics;
+using Keen.VRage.Library.Utils;
+using Keen.VRage.Physics.Data;
+
+namespace SE2ML.Native;
+
+public sealed partial class BlockObserver
+{
+    // Consume the launch request once, even if loading fails. Never carry it into a later save.
+    private static int studioConsumed;
+    private async Task PlaceStudioBlock(string worldName)
+    {
+        const string prefix="-se2studio:";
+        var args=Environment.GetCommandLineArgs();
+        var request=args.FirstOrDefault(a=>a.StartsWith(prefix,StringComparison.Ordinal));
+        if(request==null || Interlocked.Exchange(ref studioConsumed,1)!=0)return;
+        LoaderRuntime.Log($"Studio world '{worldName}', grids {nextGrid}, role {ServerRole()}");
+        if(!args.Contains("-startContent:EmptyWorld") || !Guid.TryParseExact(request[prefix.Length..],"D",out var prefab)
+            || nextGrid!=0 || ServerRole()!=NetworkRole.SinglePlayer ||
+            !worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase)){
+            LoaderRuntime.Log("Studio placement skipped outside the empty test session.");
+            return;
+        }
+        try
+        {
+            var scene=Session.Scene;
+            for(int attempt=0;attempt<60 && !closed;attempt++){
+                await Task.Delay(500).ConfigureAwait(false);
+                if(closed)return;
+                var camera=CameraObserver.Current;
+                if(camera==null)continue;
+                var aim=await camera.Aim().ConfigureAwait(false);
+                if(aim.direction.LengthSquared()<.9)continue;
+                await scene.MoveToDCS();
+                if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading || nextGrid!=0 ||
+                    ServerRole()!=NetworkRole.SinglePlayer)return;
+                var builder=new GridBuilder(Session);
+                string blueprint=$"{prefab:D}|0|0|0|0|0|0.5|0|4|1|\n";
+                var rig=args.FirstOrDefault(a=>a.StartsWith("-se2rig:",StringComparison.Ordinal));
+                if(rig!=null){
+                    var fields=rig[8..].Split(',');
+                    if(fields.Length!=3 || !int.TryParse(fields[0],out int gap)||gap<10||gap>25||
+                        !int.TryParse(fields[1],out int x)||Math.Abs((long)x)>17||
+                        !int.TryParse(fields[2],out int z)||Math.Abs((long)z)>17)
+                        throw new ArgumentException("Invalid studio rig coordinates.");
+                    bool route=args.Contains("-se2route");
+                    var lower=route?"51e6d0e7-6f67-4d22-8204-7b45453dbd1b":"b22450b6-ad1d-4902-a768-f54adb49516f";
+                    blueprint+=$"51e6d0e7-6f67-4d22-8204-7b45453dbd1b|{x}|{gap}|{z}|0|0|0.5|0|4|1|\n"+
+                        $"{lower}|0|{-gap}|0|0|0|0.5|0|4|1|\n";
+                    LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(route?"cargo":"battery")} 0,{-gap},0");
+                }
+                using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
+                var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
+                var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
+                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*16,
+                    Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,reader))
+                    throw new InvalidOperationException("Studio prefab rejected.");
+                builder.SetName("Block Studio");
+                builder.SetDampeners(true);
+                var grid=builder.BuildOne();
+                LoaderRuntime.Log($"Studio placed {prefab} on {grid.DebugName}");
+                if(args.Contains("-se2exercise") && rig==null){
+                    bool Active()=>!closed && scene.IsCurrentThreadDCS() && !Session.IsUnloading &&
+                        ServerRole()==NetworkRole.SinglePlayer;
+                    await Task.Delay(3000).ConfigureAwait(false);
+                    if(closed)return;
+                    await scene.MoveToDCS();
+                    if(!Active())return;
+                    var target=ids.Keys.Single(x=>x.Grid.Entity==grid);
+                    var id=ids[target];
+                    foreach(float stage in new[]{.05f,.3f,.8f,1f}){
+                        if(!Active() || !ids.ContainsKey(target) || target.Grid.Entity!=grid)return;
+                        target.ChangeBuildProgress(stage-target.EffectiveBuildProgress);
+                        LoaderRuntime.Log($"Studio build {id} target {stage} actual {target.BuildProgress}");
+                        await Task.Delay(2000).ConfigureAwait(false);
+                        if(closed)return;
+                        await scene.MoveToDCS();
+                    }
+                    foreach(float fraction in new[]{.2f,2f}){
+                        if(!Active() || !ids.ContainsKey(target) || target.Grid.Entity!=grid ||
+                            grid.TryGet<GridDamageReceiverComponent>() is not {} receiver)return;
+                        float health=target.AbsoluteHealth;
+                        receiver.DealDamage(target,health*fraction);
+                        await Task.Delay(2000).ConfigureAwait(false);
+                        if(closed)return;
+                        await scene.MoveToDCS();
+                        if(!Active())return;
+                        if(!ids.ContainsKey(target)||target.IsDestroyed){
+                            LoaderRuntime.Log($"Studio removed {id} after damage from {health}");return;
+                        }
+                        LoaderRuntime.Log($"Studio damage {id} health {health} to {target.AbsoluteHealth}");
+                    }
+                }
+                return;
+            }
+            LoaderRuntime.Log("Studio placement timed out waiting for the camera.");
+        }
+        catch(Exception ex){LoaderRuntime.Log($"Studio placement failed: {ex}");}
+    }
+}
