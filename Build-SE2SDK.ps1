@@ -30,7 +30,15 @@ try {
     foreach($id in $ids.Block,$ids.Item,$ids.Recipe){
         if(!$id -or !$source.Contains($id)){throw 'Incorrect generated machine IDs'}
     }
-    $null= & "$out/New-SE2Content.ps1" -Name CurveTest -GameDir $game -Destination $probe -Timeline '0,0,0.2;1,1,1;3,0,0.2'
+    $null= & "$out/New-SE2Content.ps1" -Name CurveTest -GameDir $game -Destination $probe -Timeline '0,0,0.2;1,1,1;3,0,0.2' -Ingredients 'SteelPlate=2,Wire=1' -OutputCount 2
+    $recipe=(Get-Content "$probe/CurveTest/Assets/Recipe.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'
+    $filter=(Get-Content "$probe/CurveTest/Assets/Input.partialdef" -Raw|ConvertFrom-Json -AsHashtable).'$Value'.Manipulator.WhitelistedItems
+    if($recipe.Inputs.Count -ne 2 -or $recipe.Outputs[0].Value.Amount -ne 2 -or $recipe.Inputs[1].Value.Item -ne 'e1f56096-b043-4f8e-aca0-40423c54b603' -or $recipe.Inputs[1].Value.Item -in $filter.Removed){throw 'Recipe export failed'}
+    foreach($bad in 'Wire=0','Wire=1,Wire=2','Unknown=1'){
+        try{& "$out/New-SE2Content.ps1" -Name InvalidRecipe -GameDir $game -Destination $probe -Ingredients $bad}
+        catch{if($_.Exception.Message -like 'Use distinct component*'){continue};throw}
+        throw "Accepted invalid recipe $bad"
+    }
     if(!(Select-String -Quiet -Path "$probe/CurveTest/CurveTestMachine.cs" -Pattern 'new EmissiveAnimation\(Timeline,new Guid' -ErrorAction Stop)){throw 'Timeline export failed'}
     & {
         $CustomBody=$true

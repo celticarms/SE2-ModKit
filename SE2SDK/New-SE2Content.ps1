@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]{2,47}$')][string]$Name,
     [Parameter(Mandatory)][string]$GameDir,
     [string]$BlockName='Plate Press',[string]$ItemName='Pressed Plate',
-    [ValidateRange(1,100)][int]$InputPlates=2,
+    [ValidateRange(1,100)][int]$InputPlates=2,[string]$Ingredients,[ValidateRange(1,100)][int]$OutputCount=1,
     [ValidateRange(1,3600)][int]$Seconds=5,
     [ValidateRange(1,100000)][int]$PowerKW=800,
     [string]$Destination='.',
@@ -15,7 +15,7 @@ param(
     [ValidateRange(1,100000000)][int]$ChargeRate=9599,
     [ValidateRange(1,100000000)][int]$DischargeRate=9600,
     [ValidateRange(1,100000000)][int]$CargoKg=67200,
-    [ValidatePattern('^[0-9.,; +\-]+$')][string]$Timeline,[switch]$ModuleTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest,[switch]$BatteryLoad,[switch]$TimerTest,[switch]$ToolTest,[switch]$ConveyorTest,[switch]$ExerciseBlock,[switch]$PoweredRig,[switch]$TestInGame,[switch]$CustomBody,[string]$LayoutFile,[string]$TrimTexture,[string]$TrimMaterial,
+    [ValidatePattern('^[0-9.,; +\-]+$')][string]$Timeline,[switch]$ModuleTest,[switch]$MachineryTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest,[switch]$BatteryLoad,[switch]$TimerTest,[switch]$ToolTest,[switch]$ConveyorTest,[switch]$ExerciseBlock,[switch]$PoweredRig,[switch]$TestInGame,[switch]$CustomBody,[string]$LayoutFile,[string]$TrimTexture,[string]$TrimMaterial,
     [string]$BodyFolder,
     [ValidateSet('PaintedMetalYellow','GratingMetallic')][string]$Accent='PaintedMetalYellow',
     [string]$Blender='C:/Program Files/Blender Foundation/Blender 5.1/blender.exe',
@@ -26,6 +26,7 @@ param(
     [string]$Sdk
 )
 $ErrorActionPreference='Stop'
+if($MachineryTest){$BuildingTest=$true}
 if($GlowTest -and ($SignalTest -or $ImpactTest -or $BuildingTest -or $ModuleTest)){throw 'Run the glow test separately from these rigs.'}
 if(([int][bool]$SignalTest+[int][bool]$ModuleTest+[int][bool]$BuildingTest+[int][bool]$ImpactTest+[int][bool]$PoweredRig + [int][bool]$ExerciseBlock + [int][bool]$ConveyorTest + [int][bool]$BatteryLoad + [int][bool]$TimerTest + [int][bool]$ToolTest) -gt 1){throw 'Select only one test setup.'}
 if($ModuleTest -and $BlockType -ne 'Battery'){throw 'Module service needs a battery.'}
@@ -33,6 +34,15 @@ if($BuildingTest -and $BlockType -ne 'Production'){throw 'Building test needs pr
 if($BatteryLoad -and $BlockType -ne 'Battery'){throw 'Battery load requires the Battery template.'}
 if($TimerTest -and $BlockType -ne 'Timer'){throw 'Timer actions require the Timer template.'}
 if(($ModuleTest -or $BuildingTest -or $PoweredRig -or $ConveyorTest -or $BatteryLoad -or $TimerTest -or $ToolTest) -and (!$CustomBody -or $BodyFolder)){throw 'Rig testing requires a generated body.'}
+if($BlockType -ne 'Production' -and ($Ingredients -or $OutputCount -ne 1)){throw 'Recipes require production blocks.'}
+$parts=[ordered]@{}
+if(!$Ingredients){$Ingredients="SteelPlate=$InputPlates"}
+foreach($pair in $Ingredients.Split(',')){
+    if($pair.Trim() -cnotmatch '^(ConstructionComponent|ElectronicParts|Glass|Motor|PowerCell|SteelPlate|TurbineBlades|Wire)=([1-9][0-9]?|100)$' -or $parts.Contains($Matches[1])){
+        throw "Use distinct component names and counts 1-100, e.g. SteelPlate=2,Wire=1"
+    }
+    $parts[$Matches[1]]=[int]$Matches[2]
+}
 if(!$BlockName.Trim() -or !$ItemName.Trim()){throw 'Supply both display names.'}
 if($TestInGame -and (!$Sdk -or !(Test-Path "$PSScriptRoot/SE2ML.Native.dll") -or (Get-Process SpaceEngineers2 -ErrorAction SilentlyContinue))){throw "Use the extracted kit, set -Sdk and close SE2 first."}
 if($BlockType -ne 'Production' -and (!$CustomBody -or $BodyFolder -or $ModelFolder -or $EffectWav -or $UseSound -or $DestroyedSound)){throw 'Utility blocks require generated bodies without production tool or sound overrides.'}
@@ -95,7 +105,7 @@ $core=New-Item -ItemType Directory -Path "$folder/Core"
 Save-Meta $core.FullName (New-ContentId 'core') @([ordered]@{'$Type'='VRage:Keen.VRage.ContentPipeline.Definitions.DefinitionSetItem';DefinitionSetName='Core'})
 $textId=New-ContentId 'texts'
 
-$texts=@{"${Name}_Machine"=$BlockName;"${Name}_Product"=$ItemName;"${Name}_Description"="Makes $ItemName from steel plates."}
+$texts=@{"${Name}_Machine"=$BlockName;"${Name}_Product"=$ItemName;"${Name}_Description"="Makes $OutputCount x $ItemName from $Ingredients."}
 if($BlockType -ne 'Production'){$texts["${Name}_Description"]="$BlockType block"}
 Save-Json "$core/English.loc-texts" $texts
 Save-Meta "$core/English.loc-texts" $textId @()
@@ -118,12 +128,21 @@ $a='Blocks/Assembler/Assembler/500/Assembler500'
 $menu='UI/Screens/GScreen/Production/Components'
 if($BlockType -eq 'Production'){
 $plate=Read-Base 'Components/Simple/SteelPlate/ItemSteelPlate.def'
-$inputId=$plate.'$Value'.Guid
-Write-Asset Item $plate @{DisplayName=$ItemName;MassPerUnit=$plate.'$Value'.MassPerUnit*$InputPlates;VolumePerUnit=$plate.'$Value'.VolumePerUnit*$InputPlates}
+$mass=0.0
+$volume=0.0
+$rows=@(foreach($part in $parts.Keys){
+    $componentFolder=if($part -eq 'ConstructionComponent'){'ConstructionComp'}else{$part}
+    $item=(Read-Base "Components/Simple/$componentFolder/Item$part.def").'$Value'
+    $mass+=$item.MassPerUnit*$parts[$part]
+    $volume+=$item.VolumePerUnit*$parts[$part]
+    $tag=if($part -eq 'SteelPlate'){'ingredient'}else{"ingredient_$part"}
+    [ordered]@{Key=New-ContentId $tag;Value=@{Item=$item.Guid;Amount=$parts[$part]}}
+})
+Write-Asset Item $plate @{DisplayName=$ItemName;MassPerUnit=$mass/$OutputCount;VolumePerUnit=$volume/$OutputCount}
 Write-Asset Recipe (Read-Base 'Components/Simple/SteelPlate/ItemRecipeSmelterSteelPlate.def') @{
     DisplayNameOverride=$ItemName;TimeToConvert=[long]$Seconds*10000000
-    Inputs=@([ordered]@{Key=New-ContentId 'ingredient';Value=@{Item=$inputId;Amount=$InputPlates}})
-    Outputs=@([ordered]@{Key=New-ContentId 'product';Value=@{Item=$ids.Item;Amount=1}})
+    Inputs=$rows
+    Outputs=@([ordered]@{Key=New-ContentId 'product';Value=@{Item=$ids.Item;Amount=$OutputCount}})
 } New
 Write-Asset List (Read-Base 'Blocks/Assembler/Assembler/500/Assembler_ItemRecipesDefinition.def') @{
     Recipes=@([ordered]@{Key=New-ContentId 'recipe-link';Value=$ids.Recipe})
@@ -204,9 +223,9 @@ foreach($key in 'Input','Output','Block','Converter'){
         $categories.ModifiedKeys[0].'$Value'=@($ids.List)
         $fields=@{RecipeDefinitions=$categories;ConsumedResource=$PowerKW}
     }else{
-        $wanted=if($key -eq 'Input'){$inputId}else{$ids.Item}
+        $wanted=if($key -eq 'Input'){foreach($row in $rows){$row.Value['Item']}}else{$ids.Item}
         $old=$v.WhitelistedItems.Added
-        $fields=@{WhitelistedTypes='Component';WhitelistedItems=New-SetChange @($wanted|Where-Object {$_ -notin $old}) @($old|Where-Object {$_ -ne $wanted})}
+        $fields=@{WhitelistedTypes='Component';WhitelistedItems=New-SetChange @($wanted|Where-Object {$_ -notin $old}) @($old|Where-Object {$_ -notin $wanted})}
     }
     if($key -eq "Block" -and $LayoutFile){$fields.MountPointGeneratorSettings=@{Directions=$layout.Mounts}}
     Write-Asset $key $base $fields
@@ -329,9 +348,13 @@ if($Sdk){
         if($key -in "Input","Output","Unlock" -and $compiled.IndexOf('"Removed"') -gt $compiled.IndexOf('"Added"')){
             throw "Invalid set order in $key"
         }
-        if($key -eq "Recipe" -and ($value.Outputs[0].Value.Item -ne $ids.Item -or
-            $value.Inputs[0].Value.Item -ne $inputId -or $value.Inputs[0].Value.Amount -ne $InputPlates)){
-            throw "Recipe inputs or output do not match the request"
+        if($key -eq "Recipe"){
+            if($value.Outputs[0].Value.Item -ne $ids.Item -or $value.Outputs[0].Value.Amount -ne $OutputCount -or
+               $value.Inputs.Count -ne $rows.Count){throw 'Recipe inputs or output do not match the request'}
+            foreach($row in $rows){
+                $match=@($value.Inputs|Where-Object {$_.Value.Item -eq $row.Value.Item -and $_.Value.Amount -eq $row.Value.Amount})
+                if($match.Count -ne 1){throw "Incorrect ingredient $($row.Value.Item)"}
+            }
         }
     }
     & "$Sdk/Editor/VRage.ContentPipeline.Builder.exe" -p $projectPath --globalProjectDirs "$Sdk/GameData" --globalAssemblyDirs "$Sdk/Editor" --generateCaches *> "$out/cache.log"

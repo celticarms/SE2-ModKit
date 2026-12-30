@@ -3,8 +3,9 @@ using SE2ML;
 
 internal sealed partial class Studio
 {
+    private readonly CurveEditor graph=new(){Bounds=new(16,266,408,182)};
     private AnimationTimeline? curve;
-    private readonly Label sample=new(){Bounds=new(16,232,410,72)};
+    private readonly Label sample=new(){Bounds=new(16,227,410,36)};
     private float Number(string key)=>float.Parse(inputs[key].Text,CultureInfo.InvariantCulture);
     private float[][] Boxes()=>string.IsNullOrWhiteSpace(inputs["Shapes"].Text)?[]:
         inputs["Shapes"].Text.Split(';').Select(row=>row.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray()).ToArray();
@@ -18,7 +19,7 @@ internal sealed partial class Studio
         Tab("Stages");
         Choice("BlockType","Block type",["Production","Cargo","Battery","Conveyor","Timer"]);
         Field("CargoKg","Cargo limit (kg)","67200");
-        Choice("Rig","Test setup",["Standalone","Powered","Build and destroy","Conveyor test","Battery load","Timer actions","Grind and weld","Collision and glow","Module swap","Impact test","Lights and motion","Production building"]);
+        Choice("Rig","Test setup",["Standalone","Powered","Build and destroy","Conveyor test","Battery load","Timer actions","Grind and weld","Collision and glow","Module swap","Impact test","Lights and motion","Production building","Physical machinery"]);
         Choice("AssemblyAt","Assembly ratio",["0.3","0.1","0.2","0.5333","0.7667"]);
         Field("Critical","Critical bands","3");
         Field("DamageTilt","Damage tilt (°)","4");
@@ -44,11 +45,13 @@ internal sealed partial class Studio
         var scrub=new TrackBar{Bounds=new(16,124,410,46),Maximum=1000,TickFrequency=100};
         var play=new Button{Bounds=new(16,177,200,42),Text="Play / pause"};
         page.Controls.AddRange([scrub,play,sample,new Label{Bounds=new(16,65,418,55),Text="Seconds, Z metres, brightness   ·   Example\n0,0,0.2;1,1,1;3,0,0.2"},
-            new Label{Bounds=new(16,305,418,95),Text="Scrub to preview. During production the companion samples motion and brightness. Without the companion the tool uses peak travel and cycle time."}]);
+            graph,new Label{Bounds=new(16,454,410,74),Text="Click to add, drag to adjust, right-click to remove. Edit duration above. The graph starts with a 3 s example."}]);
+        graph.Changed=(text,t)=>{inputs["Timeline"].Text=text;ShowSample(t,false);scrub.Value=Math.Clamp((int)(1000*t/(curve?.Duration??3)),0,1000);};
         inputs["Timeline"].TextChanged+=(_,_)=>{
             motion.Checked=false;curve=null;sample.Text="";
             try{if(inputs["Timeline"].Text.Trim().Length>0)curve=AnimationTimeline.Parse(inputs["Timeline"].Text);}
             catch(Exception ex){sample.Text=ex.Message;}
+            graph.SetCurve(curve);
         };
         scrub.Scroll+=(_,_)=>{motion.Checked=false;ShowSample((curve?.Duration??0)*scrub.Value/1000,false);};
         play.Click+=(_,_)=>motion.Checked=!motion.Checked;

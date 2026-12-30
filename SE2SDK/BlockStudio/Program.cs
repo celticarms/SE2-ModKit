@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.25";
+        Text="SE2SDK  •  Block Studio 0.26";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -62,8 +62,11 @@ internal sealed partial class Studio : Form
         Field("Name","Project ID","AlloyPress");
         Field("BlockName","Block name","Alloy press");
         Field("ItemName","Output","Pressed alloy");
-        Field("InputPlates","Steel plates / unit","2");
-        Field("Seconds","Seconds / unit","5");
+        Field("InputPlates","Plates / batch","2");
+        Field("Ingredients","Inputs override","");
+        ((TextBox)inputs["Ingredients"]).PlaceholderText="SteelPlate=2,Wire=1";
+        Field("OutputCount","Units / batch","1");
+        Field("Seconds","Seconds / batch","5");
         Field("PowerKW","Power (kW)","800");
         Field("AnimationSpeed","Motion speed","0.5");
         Field("AnimationDistance","Travel","1.65");
@@ -213,6 +216,7 @@ internal sealed partial class Studio : Form
             if(launch && Value("Rig")=="Module swap")start.ArgumentList.Add("-ModuleTest");
             if(launch && Value("Rig")=="Impact test")start.ArgumentList.Add("-ImpactTest");
             if(launch && Value("Rig")=="Lights and motion")start.ArgumentList.Add("-SignalTest");
+            if(launch && Value("Rig")=="Physical machinery")start.ArgumentList.Add("-MachineryTest");
             if(launch && Value("Rig")=="Production building")start.ArgumentList.Add("-BuildingTest");
             if(launch && Value("Rig")=="Battery load")start.ArgumentList.Add("-BatteryLoad");
             if(launch && Value("Rig")=="Timer actions")start.ArgumentList.Add("-TimerTest");
@@ -223,7 +227,7 @@ internal sealed partial class Studio : Form
             foreach(var (id,c) in inputs)
             {
                 if(id is "Rig" or "AssemblyAt" or "Critical" or "DamageTilt" or "PortSize" or "Shapes")continue;
-                if(id=="Timeline" && string.IsNullOrWhiteSpace(c.Text))continue;
+                if((id is "Timeline" or "Ingredients") && string.IsNullOrWhiteSpace(c.Text))continue;
                 if(id is "PreviewFile" or "Collider")continue;
                 if(id is "AnchorX" or "AnchorY" or "AnchorZ")continue;
                 if(id is "Width" or "Height" or "Depth" or "Inset" or "Mounts" or "Face")continue;
@@ -274,6 +278,15 @@ internal sealed partial class Studio : Form
         inputs["Timeline"].Text="0,0,0;1,1,1;3,0,0";
         ShowSample(2,false);
         if(view.Travel!=.5f || curve!.Sample(4).Light!=1)throw new Exception("Timeline error");
+        graph.Edit(200,45,false);
+        if(curve?.Keys.Count!=4)throw new Exception("Graph insertion failed");
+        graph.Edit(220,53,false,true);
+        if(curve.Keys[2].Travel!=2.5f || view.Travel!=2.5f)throw new Exception("Graph drag failed");
+        graph.Edit(220,132,false);
+        if(curve.Keys[2].Light!=.5f || curve.Keys[2].Travel!=2.5f)throw new Exception("Light edit changed motion");
+        using(var frame=new Bitmap(graph.Width,graph.Height))graph.DrawToBitmap(frame,graph.ClientRectangle);
+        graph.Edit(220,45,true);
+        if(curve?.Keys.Count!=3)throw new Exception("Graph removal failed");
         using var saved=JsonDocument.Parse(ExportLayout());
         view.Ports[0].Clear();
         RestorePorts(saved.RootElement);

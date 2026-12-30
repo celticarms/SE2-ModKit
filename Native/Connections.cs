@@ -142,6 +142,7 @@ public sealed partial class BlockObserver
             if(!connectionsStarted)
             {
                 connectionsStarted=true;
+                JointAccess.Drive=DriveJoint;
                 Volatile.Write(ref ConnectionAccess.Request,RequestLink);
                 try
                 {
@@ -150,6 +151,7 @@ public sealed partial class BlockObserver
                 }
                 catch(Exception ex) { Report(ex); }
             }
+            StopDrives();
             var devices=new Dictionary<long,ConnectionInfo>(connections.Count);
             foreach(var (id,endpoint) in connections)
             {
@@ -238,12 +240,15 @@ public sealed partial class BlockObserver
 
     private void ForgetConnection(long id)
     {
+        drives.Remove(id);
         connections.Remove(id);
         ConnectionAccess.Kinds.TryRemove(id,out _);
     }
 
     private void CloseConnections()
     {
+        if(JointAccess.Drive?.Target==this)JointAccess.Drive=null;
+        StopDrives(true);
         connections.Clear();
         ConnectionAccess.Reset();
     }

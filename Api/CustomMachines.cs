@@ -47,7 +47,7 @@ public sealed record MachineDefinition(Guid Block, Guid Recipe, Guid Item)
             throw new ArgumentException("Use external cargo on the same static grid.");
         var output=api.GetInventory(new(block.Id,machine.OutputIndex!.Value))??
             throw new InvalidOperationException("Missing output.");
-        decimal target=output.GetAmount(Item)+1;
+        decimal target=output.GetAmount(Item)+api.RecipeCatalog.Recipes[Recipe].Outputs.Where(i=>i.Item==Item).Sum(i=>i.Amount);
         var plan=await ProduceAsync(block,target,true,token).ConfigureAwait(false);
         if(plan.Status!="Planned")return plan;
         var input=api.GetInventory(new(block.Id,machine.InputIndex!.Value));

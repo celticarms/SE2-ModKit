@@ -1,4 +1,4 @@
-# SE2ML 0.25 scripting guide
+# SE2ML 0.26 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1475,3 +1475,18 @@ Keys interpolate time in seconds, colour, normalized brightness, travel in metre
 PlaySignalAsync submits visual requests locally. Check GetAppliedToolRotation, GetAppliedToolTravel and GetAppliedEmission for recently applied samples. A successful submission does not guarantee that a compatible mesh is visible. Translation resumes the native animation when samples stop. Rotation returns to its original orientation. The program cannot turn collision geometry or create physical hinges.
 
 PlayLampAsync updates an authorized lamp's actual colour and brightness at up to 10 Hz. Brightness scales to the lamp definition's maximum. The method attempts to restore the original settings while the world remains available. Avoid saving mid-cycle. Both controls are intended for local single-player use.
+
+## 0.26 physical machinery
+
+Bind named parts on one base grid. Each joint drives its own attached rigid grid. Use live Block handles from the same mod. A split invalidates the assembly if members separate.
+
+```csharp
+var press = new MachineAssembly(building, ("feed", piston), ("lid", hinge), ("turn", rotor));
+var speeds = new Dictionary<string, float> { ["feed"] = 1, ["lid"] = 0.4f, ["turn"] = -0.4f };
+bool stopped = await press.StrokeAsync(TimeSpan.FromSeconds(2), speeds, token);
+var hits = await press["feed"].ProbeHeadAsync(token);
+```
+
+SE2 represents both hinges and rotors through ConnectionKind.Hinge. Use MotorStatorSpec or PistonSpec from Specializations for speed limits. DriveJointAsync accepts radians per second for angular joints and metres per second for pistons. Nonzero drives run for 100 ms to 30 s of wall time and stop on the next simulation sample. Zero requests an immediate stop. Run asynchronously, never block the simulation thread.
+
+Local owner and build permission are required. Locked, disconnected or busy axes may refuse a stroke. A refusal signals cancellation to siblings. Motion is not transactional. Success indicates command acceptance and stop, with no guarantee of distance under load, limits or low simulation speed. Check live readings. ProbeHeadAsync keeps only face rays that hit the attached block or its physics grid. Rotating the probe also moves its sampling points. These rays do not establish impact forces or clearance across the whole arc.

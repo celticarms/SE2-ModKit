@@ -56,7 +56,51 @@ internal static class StudioDiagnostics
             await Task.Delay(600,ct);
             api.Log($"Studio signal released {(tool==null || api.GetAppliedToolRotation(b.Id,tool.Value)==null) && (part==null || api.GetAppliedEmission(b.Id,part)==null)}");
         }
-        if(args.Contains("-se2building") && grid.Length is 3 or 4){
+        if(args.Contains("-se2machinery")){
+            Block[] axes=[];
+            for(int i=0;i<40;i++){
+                axes=api.Blocks().Where(x=>x.Info.GridId==b.Info.GridId &&
+                    api.GetConnection(x.Id)?.Kind is ConnectionKind.Hinge or ConnectionKind.Piston).ToArray();
+                if(axes.Length==6 && axes.All(x=>api.GetConnection(x.Id) is {Attached:true,OtherBlockId:not null,OtherGridId:not null}))break;
+                await Task.Delay(250,ct);
+            }
+            if(axes.Length!=6 || axes.Any(x=>api.GetConnection(x.Id)?.OtherBlockId==null))
+                throw new InvalidOperationException("Incomplete machinery rig. Expected six attached heads.");
+            foreach(var pair in api.Specializations.Where(x=>x.Value is MotorStatorSpec or PistonSpec)){
+                var def=api.BlockDefinitions[pair.Key];
+                api.Log($"Studio axis {def.Subtype} {def.Size} block {axes.FirstOrDefault(x=>x.Info.DefinitionId==pair.Key)?.Id}");
+            }
+            var assembly=new MachineAssembly(b,axes.Select(x=>(x.Id.ToString(),x)).ToArray());
+            var speeds=new Dictionary<string,float>();
+            var starts=new Dictionary<long,FaceProbe[]>();
+            foreach(var axis in axes){
+                var link=api.GetConnection(axis.Id)!;
+                api.Log($"Studio joint {link} {api.GetDevice(axis.Id)?.Piston}");
+                if(!link.Attached)throw new InvalidOperationException("Head detached before stroke.");
+                speeds.Add(axis.Id.ToString(),link.Kind==ConnectionKind.Piston?1f:.4f);
+                starts.Add(axis.Id,await axis.ProbeHeadAsync(ct));
+            }
+            var duration=TimeSpan.FromSeconds(2);
+            bool driven=await assembly.StrokeAsync(duration,speeds,ct);
+            await Task.Delay(600,ct);
+            int verified=0;
+            foreach(var axis in axes){
+                var link=api.GetConnection(axis.Id)!;
+                double shift=0;
+                int count=0;
+                foreach(var ray in await axis.ProbeHeadAsync(ct)){
+                    if(starts[axis.Id].FirstOrDefault(x=>x.Face==ray.Face)?.Hit is not {} before || before.EntityId!=ray.Hit?.EntityId)continue;
+                    var p=before.Position;var q=ray.Hit!.Position;
+                    shift=Math.Max(shift,Math.Sqrt(Math.Pow(p.X-q.X,2)+Math.Pow(p.Y-q.Y,2)+Math.Pow(p.Z-q.Z,2)));
+                    count++;
+                }
+                if(driven && count==6 && shift>.001 && (link.Hinge?.Velocity??api.GetDevice(axis.Id)?.Piston?.Velocity)==0)verified++;
+                api.Log($"Studio drive {axis.Id} ok {driven} head grid {link.OtherGridId} angle {link.Hinge?.Angle} position {api.GetDevice(axis.Id)?.Piston?.Position} velocity {link.Hinge?.Velocity??api.GetDevice(axis.Id)?.Piston?.Velocity} hits {count} displacement {shift:F3} m");
+            }
+            bool reversed=driven && await assembly.StrokeAsync(duration,speeds.ToDictionary(p=>p.Key,p=>-p.Value),ct);
+            api.Log($"Studio moving heads verified {verified}/6, reverse {reversed}");
+        }
+        if(args.Contains("-se2building") && (grid.Length is 3 or 4 || args.Contains("-se2machinery"))){
             if(api.GetGrid(b.Info.GridId)?.IsStatic!=true)throw new InvalidOperationException("Building is not static");
             var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
             var path=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"ContentIds.json");
@@ -67,9 +111,13 @@ internal static class StudioDiagnostics
             var bin=new InventoryKey(grid.Single(x=>x.Id!=b.Id && api.Specializations.GetValueOrDefault(x.Info.DefinitionId) is CargoSpec).Id,0);
             var output=new InventoryKey(b.Id,info.OutputIndex!.Value);
             var recipe=api.RecipeCatalog.Recipes[machine.Recipe];
-            var steel=new Guid("292eba9e-e5f8-4951-8038-e476a677b584");
-            if(recipe.Inputs.Length!=1 || recipe.Inputs[0].Item!=steel || recipe.Inputs[0].Amount is <=0 or >100 ||
-                api.GetInventory(bin)?.Items.Length!=0)throw new InvalidOperationException("Expected fresh plate rig");
+            Guid[] allowed=[new("824e331b-a798-479e-9276-5d35dc02df35"),new("3df97616-e714-4ddc-baa6-d8fa2df800ce"),
+                new("f882a509-434f-4d05-ad2d-41491f6591b5"),new("13fe6b89-4d27-4291-88c0-d0ba06065fa0"),
+                new("089240e7-2ad9-4ec9-adef-cceeda83666e"),new("292eba9e-e5f8-4951-8038-e476a677b584"),
+                new("cc7e3d12-b44e-43f8-8c21-ab30e45728c2"),new("e1f56096-b043-4f8e-aca0-40423c54b603")];
+            if(recipe.Inputs.Length is <1 or >8 || recipe.Inputs.DistinctBy(i=>i.Item).Count()!=recipe.Inputs.Length ||
+                recipe.Inputs.Any(i=>!allowed.Contains(i.Item) || i.Amount is <=0 or >100) ||
+                api.GetInventory(bin)?.Items.Length!=0)throw new InvalidOperationException("Expected fresh component rig");
             var lamp=grid.SingleOrDefault(x=>api.GetDevice(x.Id)?.Light!=null);
             if(lamp!=null){
                 api.Log($"Studio lamp access {api.GetBlockOwnership(lamp.Id)}");
@@ -78,7 +126,12 @@ internal static class StudioDiagnostics
                 await Task.Delay(950,ct);
                 api.Log($"Studio building lamp {api.GetDevice(lamp.Id)?.Light} restored {await light}");
             }
-            var added=await api.AddItemsAsync(bin,steel,recipe.Inputs[0].Amount,ct);
+            decimal added=0;
+            foreach(var item in recipe.Inputs){
+                var n=await api.AddItemsAsync(bin,item.Item,item.Amount,ct);
+                if(n!=item.Amount)throw new InvalidOperationException("Incomplete ingredient stock.");
+                added+=n;
+            }
             api.Log($"Studio static building stock {added}, children {string.Join(",",api.GetBlockSubparts(b.Id).Select(x=>x.Name))}");
             await Task.Delay(800,ct);
             var preview=await machine.StartBuildingBatchAsync(b,bin,true,ct);
@@ -93,7 +146,7 @@ internal static class StudioDiagnostics
                 await Task.Delay(100,ct);
                 peak=Math.Max(peak,api.GetAppliedToolTravel(b.Id,tool)??0);
                 if(api.GetInventory(output)?.GetAmount(machine.Item)>0){
-                    var route=await machine.CollectAsync(b,bin,1,false,ct);
+                    var route=await machine.CollectAsync(b,bin,recipe.Outputs.Single(i=>i.Item==machine.Item).Amount,false,ct);
                     api.Log($"Studio building collected {route.Moved}, peak travel {peak} m");
                     return;
                 }

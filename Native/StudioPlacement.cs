@@ -58,6 +58,19 @@ public sealed partial class BlockObserver
                         $"{lower}|0|{-below}|0|0|0|0.5|0|4|1|\n";
                     if(args.Contains("-se2building"))
                         blueprint+=$"b0f3d403-87d4-4202-9c2a-a47539f7fd02|{x}|{gap+10}|{z}|0|0|0.5|0|4|1|\n";
+                    if(args.Contains("-se2machinery") && args.Contains("-se2building")){
+                        // Each mount is one 2.5 m battery wide. Coordinates are prefab pivots in 25 cm cells.
+                        foreach(int dx in new[]{-10,10,-20,20,-30,30})
+                            blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|{x+dx}|{gap}|{z}|0|0|0.5|0|4|1|\n";
+                        void Mount(string prefabId,int dx,int dy)=>
+                            blueprint+=$"{prefabId}|{x+dx}|{gap+dy}|{z}|0|0|0.5|0|4|1|\n";
+                        Mount("8342bb99-8e28-4f14-a2c1-22620b8d3e4f",-30,10); // Hinge250
+                        Mount("0ef0218a-59f2-4aa4-9a5d-14765153176f",-10,6);  // Hinge50
+                        Mount("92af4499-bc6d-405c-88d8-06474689f973",30,5);  // Piston500
+                        Mount("0e54e80e-5fee-444a-85d3-af0814ffe5fd",10,5);  // Piston150
+                        Mount("0eb843c0-f6f5-4d9e-8710-b550614a7760",20,10); // Rotor250
+                        Mount("58780319-bab2-4df0-b36c-ff857110b434",-20,6); // Rotor50
+                    }
                     LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(load?"gravity generator":route?"cargo":"battery")} 0,{-below},0");
                 }
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
@@ -72,6 +85,16 @@ public sealed partial class BlockObserver
                 builder.SetDampeners(true);
                 var grid=builder.BuildOne();
                 LoaderRuntime.Log($"Studio placed {prefab} on {grid.DebugName}");
+                if(args.Contains("-se2machinery") && args.Contains("-se2building")){
+                    await Task.Delay(2000).ConfigureAwait(false);
+                    if(closed)return;
+                    await scene.MoveToDCS();
+                    if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS())return;
+                    foreach(var endpoint in connections.Values.ToArray())
+                        if(!endpoint.Block.IsDestroyed && endpoint.Block.Grid.Entity==grid &&
+                           endpoint.Link is Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.ToppedMechanicalBlockComponent joint && !joint.IsConnected)
+                            joint.RequestSpawnTop();
+                }
                 if(args.Contains("-se2impact") && rig==null && owner.IsValid()){
                     var test=new GridBuilder(Session);
                     using var cargo=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes("51e6d0e7-6f67-4d22-8204-7b45453dbd1b|0|0|0|0|0|0.5|0|4|1|\n")));

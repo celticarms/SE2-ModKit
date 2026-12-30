@@ -10,6 +10,7 @@ public readonly record struct AnimationKey(double Seconds,float Travel,float Lig
 public sealed class AnimationTimeline
 {
     private readonly AnimationKey[] keys;
+    public IReadOnlyList<AnimationKey> Keys=>Array.AsReadOnly(keys);
     public double Duration => keys[^1].Seconds;
     public AnimationTimeline(params AnimationKey[] frames)
     {
