@@ -8,6 +8,7 @@ if($LayoutFile){
         $layout[$key]=$settings[$key]
     }
 }
+if($joint){$layout.PortList=@()}
 foreach($k in 'Width','Height','Depth'){
     $x=[double]$layout[$k]
     if(![double]::IsFinite($x) -or $x -lt 2.5 -or $x -gt 10 -or ($x*2)%1){throw "$k must be 2.5 to 10 metres in half-metre increments."}
@@ -89,7 +90,7 @@ foreach($box in $layout.Shapes){
         if(![double]::IsFinite($box[$j]+$box[$j+3]) -or $box[$j+3] -lt .025 -or 2*[math]::Abs([double]$box[$j])+$box[$j+3] -gt $limit+.00001){throw 'Collider outside body or too thin.'}
     }
 }
-Save-Json "$out/Layout.json" $layout
+Save-Json "$out/$($assetPrefix)Layout.json" $layout
 function Get-LayoutPosition($dummy){
     $pos=$dummy.Transform.Transform.Position
     $p=@{}

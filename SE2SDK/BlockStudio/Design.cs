@@ -9,6 +9,13 @@ internal sealed partial class Studio
     private float Number(string key)=>float.Parse(inputs[key].Text,CultureInfo.InvariantCulture);
     private float[][] Boxes()=>string.IsNullOrWhiteSpace(inputs["Shapes"].Text)?[]:
         inputs["Shapes"].Text.Split(';').Select(row=>row.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray()).ToArray();
+    private float[][] HeadBoxes(){
+        if(string.IsNullOrWhiteSpace(inputs["HeadShapes"].Text))return [];
+        var rows=inputs["HeadShapes"].Text.Split(';').Select(r=>r.Split(',').Select(v=>float.Parse(v,CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        if(rows.Length>128 || rows.Any(row=>row.Length!=6 || row.Any(v=>!float.IsFinite(v)||Math.Abs(v)>10) || row.Skip(3).Any(v=>v<.025f)))
+            throw new FormatException("Use up to 128 boxes, each x,y,z,width,height,depth in metres.");
+        return rows;
+    }
     private void ShowSample(double t,bool loop){
         if(curve==null)return;
         var key=curve.Sample(t,loop);
@@ -17,7 +24,7 @@ internal sealed partial class Studio
     }
     private void AddDesignControls(){
         Tab("Stages");
-        Choice("BlockType","Block type",["Production","Cargo","Battery","Conveyor","Timer"]);
+        Choice("BlockType","Block type",["Production","Cargo","Battery","Conveyor","Timer","Hinge","Rotor","Piston"]);
         Field("CargoKg","Cargo limit (kg)","67200");
         Choice("Rig","Test setup",["Standalone","Powered","Build and destroy","Conveyor test","Battery load","Timer actions","Grind and weld","Collision and glow","Module swap","Impact test","Lights and motion","Production building","Physical machinery"]);
         Choice("AssemblyAt","Assembly ratio",["0.3","0.1","0.2","0.5333","0.7667"]);
@@ -35,6 +42,40 @@ internal sealed partial class Studio
             view.Invalidate();
         };
         AddColliders();
+        Tab("Joint");
+        Field("HeadName","Head name","Mechanical head");
+        Field("HeadWidth","Head width (m)","3");
+        Field("HeadHeight","Head height (m)","2.5");
+        Field("HeadDepth","Head depth (m)","2.5");
+        Field("HeadInset","Head inset (m)","0.04");
+        Choice("HeadCollider","Head collision",["Box","Compound"]);
+        Field("HeadShapes","Head boxes","");
+        ((TextBox)inputs["HeadShapes"]).PlaceholderText="x,y,z,w,h,d; ...";
+        var pose=new TrackBar{Bounds=new(16,y,406,45),Maximum=100,TickFrequency=10};
+        var caption=new Label{Bounds=new(16,y+53,402,175)};
+        page.Controls.AddRange([pose,caption]);
+        void RefreshJoint(){
+            view.Joint=inputs["BlockType"].Text;
+            try{
+                view.HeadSize=new(Number("HeadWidth"),Number("HeadHeight"),Number("HeadDepth"));
+                view.HeadInset=Number("HeadInset");
+                view.HeadCompound=inputs["HeadCollider"].Text=="Compound";
+                view.HeadBoxes=HeadBoxes();
+                view.Phase=pose.Value/100f;
+                string value=view.Joint switch{
+                    "Piston"=>$"{view.Phase*3:0.00} m",
+                    "Hinge"=>$"{view.Phase*90:0}°",
+                    "Rotor"=>$"{view.Phase*360:0}°",
+                    _=>"Select a joint on Stages"
+                };
+                caption.Text=$"Pose   {value}\n\nUse Generated body and Standalone. Base and head dimensions use 0.5 m steps from 2.5 to 10 m. The preview shows the moving envelope. Use Collision for head bounds. Compound boxes use x,y,z,w,h,d in metres. Blank uses a shell. Ports are omitted.";
+            }catch(FormatException){caption.Text="Enter head dimensions in metres.";view.HeadSize=default;}
+            view.Invalidate();
+        }
+        foreach(string id in new[]{"BlockType","HeadWidth","HeadHeight","HeadDepth","HeadInset","HeadCollider","HeadShapes"})
+            inputs[id].TextChanged+=(_,_)=>RefreshJoint();
+        pose.ValueChanged+=(_,_)=>RefreshJoint();
+        RefreshJoint();
         Tab("Power");
         Choice("BatteryCapacity","Capacity (MWh)",["4","1","2","3","5","6","7","8"]);
         Field("ChargeRate","Charge (kW)","9599");

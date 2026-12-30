@@ -8,7 +8,7 @@ if(!$BodyFolder){
     if($light.'$Type' -notlike '*PBREmissiveMaterialDefinitionObjectBuilder'){throw 'Missing indicator material.'}
     ($materialData|Where-Object MaterialName -eq 'EmissiveGreen').MaterialReference=$light.'$Value'.Guid
 }
-$art=New-Item -ItemType Directory "$folder/BodyArt"
+$art=New-Item -ItemType Directory "$folder/$($assetPrefix)BodyArt"
 Save-Meta $art.FullName (New-ContentId 'body-art') @()
 if(!$BodyFolder){. "$PSScriptRoot/Layout.ps1"}
 if($TrimTexture -or $TrimMaterial){
@@ -35,8 +35,10 @@ if($TrimTexture -or $TrimMaterial){
 }
 $stages='Frame','Assembly','Body','Damaged','Fracture'
 if(!$BodyFolder){
-    & $Blender --background --factory-startup --python-exit-code 1 --python "$PSScriptRoot/Build-Body.py" -- $art.FullName $Accent *> "$out/geometry.log"
-    if($LASTEXITCODE){throw "Geometry generation failed. See $out/geometry.log"}
+    $geometryOptions=@()
+    if($joint){$geometryOptions+=@("--joint")}
+    & $Blender --background --factory-startup --python-exit-code 1 --python "$PSScriptRoot/Build-Body.py" -- $art.FullName $Accent @geometryOptions *> "$out/$($assetPrefix)geometry.log"
+    if($LASTEXITCODE){throw "Geometry generation failed. See $out/$($assetPrefix)geometry.log"}
 }
 if(!$BodyFolder){
     foreach($shape in 'Pieces','Shell'){ Save-Meta "$art/$shape.gltf" (New-ContentId "$shape.gltf") @() }
@@ -195,6 +197,7 @@ if(!$BodyFolder){
     }
     $bodyFields.Dummies=[ordered]@{'$DeltaEncoded'=$true;Keys=$newKeys;Changed=$newEntries;Removed=$removed}
 }
+if($joint){Set-JointPivot}
 Write-Asset Body $bodyBase $bodyFields
 $map[$bodyBase.'$Value'.Guid]=$ids.Body
-Save-Json "$out/BodyIds.json" $refs
+Save-Json "$out/$($assetPrefix)BodyIds.json" $refs

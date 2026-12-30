@@ -2,7 +2,7 @@
 
 Native C# modding API, SDK and Block Studio for Space Engineers 2. This independent Windows developer preview uses the SE2ML loader. Existing mods can keep their SE2ML namespace and assembly references.
 
-**0.26.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-026-diagnostics) · [Workspaces](Workspaces/README.md)
+**0.27.0-alpha** · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-027-diagnostics) · [Workspaces](Workspaces/README.md)
 
 ## Start developing
 

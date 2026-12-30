@@ -92,6 +92,12 @@ if($PoweredRig){
 if($StudioWorld){
     if(!$ContentProject){throw 'StudioWorld needs a generated content project.'}
     $manifest=Get-Content -LiteralPath "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json
+    if($manifest.HeadBlock){
+        if($PoweredRig -or $ExerciseBlock -or $GlowTest -or $ImpactTest -or $SignalTest){throw 'Use Standalone for the joint rig.'}
+        $layout=Get-Content "$($project.DirectoryName)/Layout.json" -Raw|ConvertFrom-Json
+        if($layout.Mounts -ne 'All' -and 'Down' -notin ($layout.Mounts -split ', ')){throw 'Joint rig needs a bottom mount.'}
+        $start.ArgumentList.Add("-se2joint:$([int](2*$layout.Height+5))")
+    }
     $prefab=[guid]$manifest.Server
     if($prefab -eq [guid]::Empty){throw 'Missing studio prefab.'}
     $start.ArgumentList.Add('-startContent:EmptyWorld')

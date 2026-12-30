@@ -67,3 +67,15 @@ The local 0.26 Empty World rig mounted six vanilla drives on a static custom pre
 This covers stock joints on the installed build. Custom sizes require compatible pivots, limits, mount geometry and allowed head types. The static rig and drive writes are for local testing. No multiplayer, arbitrary mesh deformation or custom joint definitions were tested.
 
 Quick Start Survival cross-check with Creative=false used a local placement harness outside the package. Early placement during streaming produced missing heads and missed probes. Ground placement after loading produced both outputs but only four attached heads at sampling time. A farther placement also failed the attachment check. Delaying placement by 22 seconds and raising the rig 32 m along camera up produced six attached heads, 36 paired ray hits, zero stopped velocities and a successful reverse. The elevated grid became dynamic, so the static building guard refused that batch. Combined motion and production passed in Empty World. The packaged launcher keeps automatic placement confined to a fresh Empty World and the diagnostic waits for six attached heads.
+
+## 0.27.0-alpha
+
+Repeated 0.26 in local Quick Start Survival with the elevated placement harness. All six native heads passed the paired ray and reversal check. The press could not run on the elevated dynamic grid. The automatic joint rig therefore uses a dedicated battery, the selected joint and its own head. The shipped launcher keeps the Empty World guard.
+
+Custom tests on the installed SE2 build used fresh local projects generated from installed definitions. The first rotor moved 0.5125 rad and matched six face probes. The first hinge had a centred pivot and stopped at 0.074 rad against the base. Moving both pivots to the opening edge produced 0.479 rad, six matching head probes and four changed fixed rays. Both reversed. These two tests ran in Empty World.
+
+A 3.5 × 5.5 × 3 m piston carried a 3.5 × 2.5 × 3 m compound head. Travel reached 2.117 m in Empty World and 2.083 m in Quick Start Survival with Creative=false. Both fixed rays that initially hit the open shell changed. Each of the seven boxes returned Hit before and after the Survival stroke and reverse completed. The Survival placement harness is local only. Multiplayer, long-term damage, every size combination and full-stroke clearance under load remain unverified.
+
+The content pipeline can return 301 with LOD recommendations. Restrict acceptance to the recognized model LOD warnings on joint projects and still require valid compiled definitions and successful cache generation. Keep generated assets and local game data outside Git.
+
+Final extracted SDK check used -TestInGame with a 3.5 × 3 × 3 m rotor and 4 × 2.5 × 3 m head. The runtime matched the generated head ID and measured 0.517 rad, six paired face hits, four changed fixed rays and a successful reverse. Block Studio --check exercised the preview bindings and rendering. The full build and launch used the packaged PowerShell path.

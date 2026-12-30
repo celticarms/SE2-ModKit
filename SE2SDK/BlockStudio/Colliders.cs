@@ -34,7 +34,8 @@ internal sealed partial class Preview
         Apply(face is 2 or 3?2:0,horizontal);
         Apply(face>=4?2:1,vertical);
     }
-    internal float[][] ShellBoxes(){
+    internal float[][] ShellBoxes()=>ShellBoxes(SizeM,Inset);
+    private static float[][] ShellBoxes(Vector3 SizeM,float Inset){
         var s=SizeM-new Vector3(2*Inset);
         List<float[]> list=[];
         foreach(int sign in new[]{-1,1}){

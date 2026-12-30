@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.26";
+        Text="SE2SDK  •  Block Studio 0.27";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -189,6 +189,7 @@ internal sealed partial class Studio : Form
     {
         if(busy)return;
         using var temp=new TempLayout();
+        using var headFile=new TempLayout();
         try
         {
             busy=true;test.Enabled=build.Enabled=tabs.Enabled=false;
@@ -205,6 +206,13 @@ internal sealed partial class Studio : Form
                         throw new ArgumentException(k+" must be 2.5 to 10 m in half-metre steps.");
                 if(new[]{"AnchorX","AnchorY","AnchorZ"}.Any(k=>Value(k)!="") && view.ToolAnchor==null)
                     throw new ArgumentException("Supply three finite tool coordinates or leave all blank.");
+                if(Value("BlockType") is "Rotor" or "Piston" or "Hinge"){
+                    File.WriteAllText(headFile.FileName,JsonSerializer.Serialize(new{
+                        Width=Number("HeadWidth"),Height=Number("HeadHeight"),Depth=Number("HeadDepth"),
+                        Inset=Number("HeadInset"),Collider=Value("HeadCollider"),Shapes=Value("HeadCollider")=="Compound"?HeadBoxes():Array.Empty<float[]>(),Mounts="Up"
+                    }));
+                    start.ArgumentList.Add("-HeadLayoutFile");start.ArgumentList.Add(headFile.FileName);
+                }
                 File.WriteAllText(temp.FileName,ExportLayout());
                 start.ArgumentList.Add("-CustomBody");start.ArgumentList.Add("-LayoutFile");start.ArgumentList.Add(temp.FileName);
             }
@@ -226,6 +234,10 @@ internal sealed partial class Studio : Form
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
+                if(id=="ItemName" && Value("BlockType") is ("Hinge" or "Piston" or "Rotor")){
+                    start.ArgumentList.Add("-ItemName");start.ArgumentList.Add(Value("HeadName"));continue;
+                }
+                if(id.StartsWith("Head",StringComparison.Ordinal))continue;
                 if(id is "Rig" or "AssemblyAt" or "Critical" or "DamageTilt" or "PortSize" or "Shapes")continue;
                 if((id is "Timeline" or "Ingredients") && string.IsNullOrWhiteSpace(c.Text))continue;
                 if(id is "PreviewFile" or "Collider")continue;
@@ -306,6 +318,16 @@ internal sealed partial class Studio : Form
         view.BoxEdit=true;view.ActiveBox=0;
         using var bitmap=new Bitmap(view.Width,view.Height);
         view.DrawToBitmap(bitmap,view.ClientRectangle);view.BoxEdit=false;
+        inputs["HeadCollider"].Text="Compound";
+        inputs["HeadShapes"].Text="0,0,0,2,1,1";
+        view.Editing=false;view.Collision=true;
+        foreach(string type in new[]{"Hinge","Rotor","Piston"}){
+            inputs["BlockType"].Text=type;
+            var headSize=view.HeadSize;
+            if(view.Joint!=type || headSize.X!=3 || view.HeadBoxes.Length!=1)throw new Exception("Joint preview binding failed");
+            view.Phase=.5f;view.DrawToBitmap(bitmap,view.ClientRectangle);
+        }
+        inputs["BlockType"].Text="Production";
         for(int i=0;i<5;i++){view.Stage=i;view.DrawToBitmap(bitmap,view.ClientRectangle);}
     }
 }

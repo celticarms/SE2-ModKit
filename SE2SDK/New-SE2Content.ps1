@@ -10,7 +10,8 @@ param(
     [ValidateRange(0.01,10)][float]$AnimationSpeed=0.5,
     [ValidateRange(0.01,5)][float]$AnimationDistance=1.65,
     [string]$EffectWav,
-    [ValidateSet('Production','Cargo','Battery','Conveyor','Timer')][string]$BlockType='Production',
+    [string]$HeadLayoutFile,
+    [ValidateSet('Production','Cargo','Battery','Conveyor','Timer','Hinge','Rotor','Piston')][string]$BlockType='Production',
     [ValidateRange(1,2000000000)][int]$BatteryCapacity=14400000,
     [ValidateRange(1,100000000)][int]$ChargeRate=9599,
     [ValidateRange(1,100000000)][int]$DischargeRate=9600,
@@ -26,6 +27,11 @@ param(
     [string]$Sdk
 )
 $ErrorActionPreference='Stop'
+$joint=$BlockType -in 'Hinge','Rotor','Piston'
+$assetPrefix=''
+if($joint -and !$PSBoundParameters.ContainsKey("ItemName")){$ItemName="$BlockName head"}
+if($HeadLayoutFile -and !$joint){throw 'Head layouts require a physical joint.'}
+if($joint -and ($PoweredRig -or $ExerciseBlock -or $ConveyorTest -or $ToolTest -or $SignalTest -or $ImpactTest -or $GlowTest)){throw 'Select Standalone for the automatic joint test.'}
 if($MachineryTest){$BuildingTest=$true}
 if($GlowTest -and ($SignalTest -or $ImpactTest -or $BuildingTest -or $ModuleTest)){throw 'Run the glow test separately from these rigs.'}
 if(([int][bool]$SignalTest+[int][bool]$ModuleTest+[int][bool]$BuildingTest+[int][bool]$ImpactTest+[int][bool]$PoweredRig + [int][bool]$ExerciseBlock + [int][bool]$ConveyorTest + [int][bool]$BatteryLoad + [int][bool]$TimerTest + [int][bool]$ToolTest) -gt 1){throw 'Select only one test setup.'}
@@ -96,7 +102,7 @@ function Write-Asset($key,$base,$fields,$mode='Copy'){
     $type='VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff'
     $value=[ordered]@{BaseDefinition=$base.'$Value'.Guid;PartialDefinitionKind=$mode;Manipulator=$fields;DefinitionType=$base.'$Type' -replace 'ObjectBuilder$','';PriorityOverride=$false}
     if($mode -eq 'New'){$ext='def';$type=$base.'$Type';$value=$fields}
-    $file="$folder/$key.$ext"
+    $file="$folder/$assetPrefix$key.$ext"
     Save-Json $file ([ordered]@{'$Bundles'=$base.'$Bundles';'$Type'=$type;'$Value'=$value})
     Save-Meta $file $guid @()
 }
@@ -155,6 +161,7 @@ Write-Asset Kind (Read-Base "$menu/Assembler/AssemblerBlockKindDefinition.def") 
 } New
 $map=@{}
 if(($LayoutFile -or $TrimTexture -or $TrimMaterial) -and (!$CustomBody -or $BodyFolder)){throw "Layout and trim require generated geometry."}
+if($joint){. "$PSScriptRoot/JointAssets.ps1"}
 if($CustomBody -or $BodyFolder){. "$PSScriptRoot/BodyAssets.ps1"}
 if($BlockType -eq 'Production'){
 if($ModelFolder){
@@ -231,34 +238,8 @@ foreach($key in 'Input','Output','Block','Converter'){
     Write-Asset $key $base $fields
     $map[$v.Guid]=$ids[$key]
 }
-}else{. "$PSScriptRoot/UtilityBlock.ps1"}
-foreach($side in 'Server','Client'){
-    $comp=$side+'Composition'
-    $base=Read-Base "$($a)_$comp.def"
-    $delta=$base.'$Value'.Components
-    $delta.Removed=@()
-    $delta.Changed=@(foreach($entry in $delta.Changed){
-        $ref=$entry.Value.Definition
-        if($ref -and $map.ContainsKey($ref)){
-            $entry.Kind='Update'
-            $entry.Value.Definition=$map[$ref]
-            $entry
-        }
-    })
-    $expected=if($side -eq 'Server'){4}else{1}
-    if($side -eq 'Client'){$expected++}
-    if($ids.Body){$expected++}
-    if($ids.Breakable){$expected++}
-    if($ids.Effects -and $side -eq 'Client'){$expected++}
-    if($BlockType -ne 'Production'){$expected=3;if($side -eq 'Server' -and $BlockType -in 'Cargo','Battery'){$expected++}}
-    if($delta.Changed.Count -ne $expected){throw "Unsupported $side composition. Check installed definitions."}
-    $composition=@{Components=$delta}
-    $entity=@{Definition=New-ContentId $comp}
-    if($side -eq 'Server' -and $BlockType -eq 'Battery' -and $moduleCount -ne 4){Set-BatteryModules $composition $entity}
-    Write-Asset $comp $base $composition
-    Write-Asset $side (Read-Base "$($a)_$side.def") @{_entity=$entity}
-}
-Write-Asset Binding (Read-Base "$a.def") @{ServerComposite=$ids.ServerComposition;ClientPrefab=$ids.Client}
+}elseif($joint){Write-JointHead; . $bindJoint $false}else{. "$PSScriptRoot/UtilityBlock.ps1"}
+. "$PSScriptRoot/Composition.ps1"
 Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockConfiguration.def') @{
     Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
 } Override
@@ -324,6 +305,9 @@ public static class PROJECTMachine
 }
 '@
 }
+if($joint){
+    $helper=$helper.Replace('public static IDisposable Install','public static readonly JointDefinition Joint=new(BlockId,new Guid("'+$ids.HeadBlock+'"));'+[Environment]::NewLine+'    public static IDisposable Install')
+}
 if($Timeline){
     $helper=$helper.Replace('public static Guid BlockId','public static readonly AnimationTimeline Timeline = AnimationTimeline.Parse("'+$Timeline+'");'+[Environment]::NewLine+'    public static Guid BlockId').Replace('new EmissiveAnimation(TimeSpan.FromSeconds(1),0.2f,1,0.2f)','new EmissiveAnimation(Timeline,new Guid("'+$ids.Animation+'"))')
     if($CustomBody -and !$BodyFolder -and $layout.PortList.Count){$helper=$helper.Replace('string? material=null','string? material="EmissiveGreen"')}
@@ -340,7 +324,25 @@ if($EffectWav){
 $helper.Replace("BLOCKID",$ids.Block).Replace("RECIPEID",[string]$ids.Recipe).Replace("ITEMID",[string]$ids.Item).Replace("PROJECT",$Name) | Set-Content -LiteralPath "$out/$($Name)Machine.cs" -Encoding utf8NoBOM
 if($Sdk){
     & "$Sdk/Editor/VRage.ContentPipeline.Builder.exe" -p $projectPath --globalProjectDirs "$Sdk/GameData" --globalAssemblyDirs "$Sdk/Editor" *> "$out/build.log"
-    if($LASTEXITCODE){throw "Builder failed. See $out/build.log"}
+    if($LASTEXITCODE){
+        # VRage can return 301 for LOD recommendations on nonstandard sizes.
+        $status=$LASTEXITCODE
+        $issues=@(Get-Content "$out/build.log" | Where-Object {$_ -match 'BuildingProjectComponent.*Warning:'})
+        if(!$joint -or $status -ne 301 -or !$issues.Count -or
+            @($issues | Where-Object {$_ -notmatch 'Warning: (LOD\d+ has too many triangles|Model does not have correct number of LODs)'}).Count -or
+            (Select-String -Quiet -Path "$out/build.log" -Pattern 'fail:|error:|exception')){
+            throw "Builder failed. See $out/build.log"
+        }
+        Write-Warning "Review LOD recommendations in $out/build.log"
+    }
+    if($joint){
+        $top=(Get-Content "$out/Content/Drive.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'.TopPrefab
+        if($top -ne $ids.HeadServer){throw 'Compiled mechanical head mismatch.'}
+        foreach($part in 'Body','HeadBody'){
+            $model=(Get-Content "$out/Content/$part.def" -Raw|ConvertFrom-Json -AsHashtable).'$Value'
+            if(@($model.Dummies.Changed.Value|Where-Object Name -eq Pivot).Count -ne 1){throw "Invalid $part pivot."}
+        }
+    }
     foreach($key in $ids.Keys){
         $compiled=Get-Content -LiteralPath "$out/Content/$key.def" -Raw
         $value=($compiled|ConvertFrom-Json -AsHashtable).'$Value'

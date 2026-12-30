@@ -3,17 +3,18 @@ import bpy, pathlib, sys, math
 root=pathlib.Path(sys.argv[sys.argv.index('--')+1])
 accent=sys.argv[sys.argv.index('--')+2]
 import json
-cfg=json.loads((root.parents[1]/'Layout.json').read_text(encoding='utf-8-sig'))
+cfg=json.loads((root.parents[1]/('HeadLayout.json' if root.name=='HeadBodyArt' else 'Layout.json')).read_text(encoding='utf-8-sig'))
 dims=[cfg[k] for k in ('Width','Height','Depth')]
 scale=[a/b for a,b in zip(dims,[2.5,5,5])]
 collision=[a-2*cfg['Inset'] for a in dims]
 steel='PaintedMetalColorable'
 dark='PaintedMetalDarker'
+joint='--joint' in sys.argv
 for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
-  for lod in range(3 if stage in ("Frame","Assembly") else 4):
+  last=2 if stage in ("Frame","Assembly") or (joint and stage in ("Damaged","Fracture")) else 3
+  for lod in range(last+1):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     def box(name,loc,size,mat=steel,tilt=0):
-        last=2 if stage in ("Frame","Assembly") else 3
         if lod==last:
             if name!='Base' or loc[1]<0: return
             loc=(0,0,0)
@@ -93,7 +94,7 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
         hull=[tuple(v.co) for v in verts]
         tris=[indices[v] for f in bm.faces for v in f.verts]
         bm.free()
-    groups=5 if broken and lod<3 else 1
+    groups=5 if broken and lod<last else 1
     slices=[[] for _ in range(groups)]
     for obj in objects: slices[max(0,min(groups-1,int((obj.location.z-.125)/scale[1]+2.5)))].append(obj)
     for j in range(groups):

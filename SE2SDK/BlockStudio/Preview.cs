@@ -8,6 +8,14 @@ internal sealed partial class Preview : Control
     internal Vector3? ToolAnchor;
     internal FbxMesh? Mesh,ToolMesh;
     internal bool Convex,Compound,AnchorEdit,Animating;
+    internal string Joint="";
+    internal Vector3 HeadSize;
+    internal float HeadInset,Phase;
+    internal bool HeadCompound;
+    internal float[][] HeadBoxes=[];
+    private bool HasHead=>!Editing && !BoxEdit && Joint is ("Hinge" or "Piston" or "Rotor") &&
+        HeadSize.X is >=2.5f and <=10 && HeadSize.Y is >=2.5f and <=10 && HeadSize.Z is >=2.5f and <=10 &&
+        HeadInset is >=0 and <=.12f;
     internal float Travel;
     internal float[][] Shapes=[];
     internal int[] Critical=[3];
@@ -24,7 +32,7 @@ internal sealed partial class Preview : Control
     public Action? Changed;
     private float yaw=.65f,pitch=.36f,zoom=1;
     private Point last;
-    private float Pixels=>.88f*Math.Min(Width,Height)*zoom/SizeM.Length();
+    private float Pixels=>.88f*Math.Min(Width,Height)*zoom/(HasHead?SizeM.Length()+HeadSize.Length()+(Joint=="Piston"?3:0):SizeM.Length());
     private Vector3 Normal(int i)=>i switch{0=>-Vector3.UnitZ,1=>Vector3.UnitZ,2=>-Vector3.UnitX,3=>Vector3.UnitX,4=>Vector3.UnitY,_=>-Vector3.UnitY};
     private Vector3 U(int i)=>i is 2 or 3 ? Vector3.UnitZ:Vector3.UnitX;
     private Vector3 V(int i)=>i>=4?Vector3.UnitZ:Vector3.UnitY;
@@ -81,15 +89,27 @@ internal sealed partial class Preview : Control
         var right=Editing||BoxEdit?U(Selected):new Vector3(c,0,s);
         var up=Editing||BoxEdit?V(Selected):new Vector3(-b*s,a,b*c);
         var eye=Editing||BoxEdit?Normal(Selected):new Vector3(a*s,b,-a*c);
-        PointF P(Vector3 p)=>new(Pixels*Vector3.Dot(right,p),-Pixels*Vector3.Dot(up,p));
+        var origin=HasHead?Vector3.UnitY*HeadSize.Y/2:Vector3.Zero;
+        PointF P(Vector3 p)=>new(Pixels*Vector3.Dot(right,p-origin),-Pixels*Vector3.Dot(up,p-origin));
         using var grid=new Pen(Color.FromArgb(31,51,66));
         for(int i=-40;i<=40;i++){float f=i*Pixels*.5f;g.DrawLine(grid,f,-250,f,250);g.DrawLine(grid,-250,f,250,f);}
         List<(float depth,PointF[] points,Color color)> faces=[];
-        void Box(Vector3 pos,Vector3 size,Color color,Pen? pen=null){
+        void Box(Vector3 pos,Vector3 size,Color color,Pen? pen=null,bool head=false){
+            var rotation=head?Joint switch{
+                "Hinge"=>Quaternion.CreateFromAxisAngle(Vector3.UnitZ,Phase*MathF.PI/2),
+                "Rotor"=>Quaternion.CreateFromAxisAngle(Vector3.UnitY,Phase*MathF.Tau),
+                _=>Quaternion.Identity
+            }:Quaternion.Identity;
+            Vector3 Rotate(Vector3 v)=>Vector3.Transform(v,rotation);
+            if(head){
+                var edge=Joint=="Hinge"?Vector3.UnitX:Vector3.Zero;
+                var pivot=Vector3.UnitY*(SizeM.Y/2+(Joint=="Piston"?3*Phase:0))-edge*SizeM.X/2;
+                pos=pivot+Rotate(pos+Vector3.UnitY*HeadSize.Y/2+edge*HeadSize.X/2);
+            }
             for(int i=0;i<6;i++){
-                float light=Vector3.Dot(Normal(i),eye);
+                float light=Vector3.Dot(Rotate(Normal(i)),eye);
                 if(light<.001f && pen==null)continue;
-                var mid=pos+Center(i,size);var r=U(i)*size*.5f;var t=V(i)*size*.5f;
+                var mid=pos+Rotate(Center(i,size));var r=Rotate(U(i)*size*.5f);var t=Rotate(V(i)*size*.5f);
                 PointF[] points=[P(mid-r-t),P(mid+r-t),P(mid+r+t),P(mid-r+t)];
                 if(pen!=null)g.DrawPolygon(pen,points);
                 else faces.Add((Vector3.Dot(mid,eye),points,ControlPaint.Dark(color,.55f*(1-light))));
@@ -115,6 +135,11 @@ internal sealed partial class Preview : Control
             Mesh.Draw(g,Width,Height,right,up,eye,Pixels*SizeM.Length()/Mesh.Size.Length());
             return;
         }
+        if(HasHead){
+            if(Joint=="Piston" && Phase>0)Box(Vector3.UnitY*(SizeM.Y/2+Phase*1.5f),new(.6f,Phase*3,.6f),dark);
+            Box(Vector3.Zero,HeadSize,Color.CadetBlue,null,true);
+            Box(new(0,HeadSize.Y*.4f,0),HeadSize*new Vector3(1.01f,.08f,1.01f),trim,null,true);
+        }
         if(Animating && ToolMesh==null)Box((ToolAnchor??new Vector3(0,0,-.9345878f*SizeM.Z/5))+Vector3.UnitZ*Travel,new(.6f,.5f,.65f),Color.HotPink);
         foreach(var f in faces.OrderBy(f=>f.depth)){
             using var brush=new SolidBrush(f.color);g.FillPolygon(brush,f.points);g.DrawPolygon(Pens.Black,f.points);
@@ -139,6 +164,16 @@ internal sealed partial class Preview : Control
                     Box(new(shape[0],shape[1],shape[2]),new(shape[3],shape[4],shape[5]),default,line);
                 }
             }
+        }
+        if(HasHead){
+            if(Collision){
+                line.Color=Color.Gold;
+                if(HeadCompound){
+                    foreach(var box in HeadBoxes.Length==0?ShellBoxes(HeadSize,HeadInset):HeadBoxes)
+                        Box(new(box[0],box[1],box[2]),new(box[3],box[4],box[5]),default,line,true);
+                }else Box(Vector3.Zero,HeadSize-new Vector3(2*HeadInset),default,line,true);
+            }
+            return;
         }
         if(BoxEdit)return;
         void DrawAnchor(){if(ToolAnchor!=null||AnchorEdit||Animating){

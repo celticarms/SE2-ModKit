@@ -1,4 +1,4 @@
-# SE2ML 0.26 scripting guide
+# SE2ML 0.27 scripting guide
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 
@@ -1490,3 +1490,19 @@ var hits = await press["feed"].ProbeHeadAsync(token);
 SE2 represents both hinges and rotors through ConnectionKind.Hinge. Use MotorStatorSpec or PistonSpec from Specializations for speed limits. DriveJointAsync accepts radians per second for angular joints and metres per second for pistons. Nonzero drives run for 100 ms to 30 s of wall time and stop on the next simulation sample. Zero requests an immediate stop. Run asynchronously, never block the simulation thread.
 
 Local owner and build permission are required. Locked, disconnected or busy axes may refuse a stroke. A refusal signals cancellation to siblings. Motion is not transactional. Success indicates command acceptance and stop, with no guarantee of distance under load, limits or low simulation speed. Check live readings. ProbeHeadAsync keeps only face rays that hit the attached block or its physics grid. Rotating the probe also moves its sampling points. These rays do not establish impact forces or clearance across the whole arc.
+
+## 0.27 custom heads and collision
+
+Each generated joint companion exposes a JointDefinition. GetHead checks both definition IDs and live attachment. CaptureHeadAsync samples the current rigid head in six directions and stores only hits. CompareAsync repeats those exact world rays. A lost hit or a distance change above 1 mm counts as changed. A rotating symmetric face can leave the distance unchanged. Whole-grid motion can change the result. Test on a stationary base and check the actual angle or piston position too.
+
+```csharp
+var head = RamDemoMachine.Joint.GetHead(axis);
+if (head is null) return;
+var before = await axis.CaptureHeadAsync(token);
+if (!await axis.DriveJointAsync(1f, TimeSpan.FromSeconds(2), token)) return;
+var changes = await before.CompareAsync(token);
+foreach (var ray in changes)
+    api.Log($"{ray.Face} changed {ray.Changed}");
+```
+
+A detached or replaced head invalidates the sample. Use ProbeCompoundAsync on the single-block head grid to inspect specific shapes. An open shell may have zero centre hits.

@@ -13,6 +13,53 @@ internal static class StudioDiagnostics
         if(b.Info.GridName!="Block Studio" || api.Session is not {LocalOnly:true,IsServer:true} ||
             !args.Contains("-startContent:EmptyWorld"))return;
         var grid=api.Blocks().Where(x=>x.Info.GridId==b.Info.GridId).ToArray();
+        if(args.Any(a=>a.StartsWith("-se2joint:",StringComparison.Ordinal))){
+            var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
+            string path=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"ContentIds.json");
+            using var ids=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(path,ct));
+            var expected=ids.RootElement.GetProperty("HeadBlock").GetGuid();
+            for(int i=0;i<40 && api.GetConnection(b.Id)?.OtherBlockId==null;i++)await Task.Delay(250,ct);
+            var link=api.GetConnection(b.Id);
+            api.Log($"Studio custom joint {link}");
+            if(link?.OtherBlockId is not long peer || api.GetBlock(peer)?.DefinitionId!=expected)
+                throw new InvalidOperationException("Expected the generated head on the test joint.");
+            api.Log($"Studio custom head {expected} size {api.BlockDefinitions[expected].Size}");
+            float speed=link.Kind==ConnectionKind.Piston?1:.25f;
+            var duration=TimeSpan.FromSeconds(2);
+            var head=api.Blocks().Single(x=>x.Id==peer);
+            string headPath=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"HeadLayout.json");
+            using var layout=System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(headPath,ct));
+            async Task CheckBoxes(string phase){
+                var root=layout.RootElement;
+                if(root.GetProperty("Collider").GetString()!="Compound")return;
+                var shapes=root.GetProperty("Shapes").EnumerateArray().Select(row=>new ColliderBox(
+                    new(row[0].GetDouble(),row[1].GetDouble(),row[2].GetDouble()),
+                    new(row[3].GetDouble(),row[4].GetDouble(),row[5].GetDouble())));
+                foreach(var probe in await head.ProbeCompoundAsync(shapes,ct))
+                    api.Log($"Studio head {phase} collider {probe.Index} {probe.Face} {probe.Status}");
+            }
+            await CheckBoxes("before");
+            var sample=await b.CaptureHeadAsync(ct);
+            var start=sample.Rays;
+            if(!await b.DriveJointAsync(speed,duration,ct))throw new InvalidOperationException("Joint drive rejected");
+            await Task.Delay(500,ct);
+            var end=await b.ProbeHeadAsync(ct);
+            await CheckBoxes("after");
+            var fixedRays=await sample.CompareAsync(ct);
+            api.Log($"Studio fixed rays changed {fixedRays.Count(r=>r.Changed)}/{fixedRays.Length}");
+            double shift=0;
+            int matched=0;
+            foreach(var ray in end){
+                if(start.FirstOrDefault(x=>x.Face==ray.Face)?.Hit is not {} hit || hit.EntityId!=ray.Hit?.EntityId)continue;
+                var p=hit.Position;var q=ray.Hit!.Position;
+                shift=Math.Max(shift,Math.Sqrt(Math.Pow(p.X-q.X,2)+Math.Pow(p.Y-q.Y,2)+Math.Pow(p.Z-q.Z,2)));
+                matched++;
+            }
+            api.Log($"Studio custom drive angle {api.GetConnection(b.Id)?.Hinge?.Angle} position {api.GetDevice(b.Id)?.Piston?.Position} matching rays {matched} max shift {shift:F3} m");
+            if(api.GetConnection(b.Id)?.OtherBlockId==peer)
+                api.Log($"Studio custom reverse {await b.DriveJointAsync(-speed,duration,ct)}");
+            return;
+        }
         if(grid.Length==1){
             var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
             var file=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(project)!,"Layout.json");

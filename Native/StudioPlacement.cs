@@ -43,6 +43,12 @@ public sealed partial class BlockObserver
                     ServerRole()!=NetworkRole.SinglePlayer)return;
                 var builder=new GridBuilder(Session);
                 string blueprint=$"{prefab:D}|0|0|0|0|0|0.5|0|4|1|\n";
+                var jointArg=args.FirstOrDefault(a=>a.StartsWith("-se2joint:",StringComparison.Ordinal));
+                if(jointArg!=null){
+                    if(!int.TryParse(jointArg[10..],out int offset) || offset is <10 or >25)
+                        throw new ArgumentException("Invalid joint rig height.");
+                    blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|0|{-offset}|0|0|0|0.5|0|4|1|\n";
+                }
                 var rig=args.FirstOrDefault(a=>a.StartsWith("-se2rig:",StringComparison.Ordinal));
                 if(rig!=null){
                     var fields=rig[8..].Split(',');
@@ -77,7 +83,7 @@ public sealed partial class BlockObserver
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
                 var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
                 if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*((args.Contains("-se2glow") || args.Contains("-se2signals")) && rig==null ? 8 : 16),
-                    Quaternion.CreateFromForwardUp(forward,up),args.Contains("-se2building")?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,reader))
+                    Quaternion.CreateFromForwardUp(forward,up),jointArg!=null || args.Contains("-se2building")?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,reader))
                     throw new InvalidOperationException("Studio prefab rejected.");
                 var owner=LocalIdentity();
                 if(owner.IsValid())builder.SetOwner(owner);
@@ -85,7 +91,7 @@ public sealed partial class BlockObserver
                 builder.SetDampeners(true);
                 var grid=builder.BuildOne();
                 LoaderRuntime.Log($"Studio placed {prefab} on {grid.DebugName}");
-                if(args.Contains("-se2machinery") && args.Contains("-se2building")){
+                if(jointArg!=null || args.Contains("-se2machinery") && args.Contains("-se2building")){
                     await Task.Delay(2000).ConfigureAwait(false);
                     if(closed)return;
                     await scene.MoveToDCS();
