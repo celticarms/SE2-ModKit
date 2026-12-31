@@ -196,6 +196,26 @@ internal static class SdkProbe
             void Draw(KeyboardState keys=default,MouseButtons buttons=0,bool focus=true) =>
                 ClientAccess.Tick(++frame,client with { Camera=camera },keys,hud,
                     pointer:new(1536,370,0,0,0,buttons),gui:new(focus,true,true,"CharacterHUDScreen",null,1920,1080),geometry:shapes);
+            bool heldOrder=false;
+            ProductionReport testReport=new(42,8,1,[new("Tank",1,0,1,"Busy")]);
+            using(observer.AddProductionDashboard(()=>testReport,()=>heldOrder,value=>heldOrder=value))
+            {
+                Draw();
+                Draw(buttons:MouseButtons.Left,focus:false);
+                if(heldOrder) throw new Exception("Unfocused production click");
+                Draw();
+                Draw(buttons:MouseButtons.Left);
+                Draw(buttons:MouseButtons.Left);
+                if(!heldOrder || !hud.Any(t=>t.Text=="Resume")) throw new Exception("Order pause failed");
+                Draw();
+                Draw(default(KeyboardState).With(17).With(16).With(80));
+                if(heldOrder) throw new Exception("Order resume failed");
+                testReport=testReport with {Orders=[..Enumerable.Repeat(testReport.Orders[0],5),new("Last",0,0,1,"Busy")]};
+                Draw(default(KeyboardState).With(17).With(16).With(78));
+                Draw();
+                if(!hud.Any(t=>t.Text.StartsWith("Last ")) || !hud.Any(t=>t.Text=="Page 2/2")) throw new Exception("Paging failed");
+            }
+            Console.WriteLine("Production pause, held mouse, focus, resume and page controls passed.");
             await console.Execute("SdkProbe panel on");
             Draw();
             if(!hud.Any(t=>t.Text.StartsWith("REFINERIES")) || !shapes.Any(s=>s.Kind==DrawKind.ScreenQuad))

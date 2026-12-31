@@ -27,6 +27,21 @@ using SE2ML;
     ProductionSchedule testPlan=new(1,new(2,0),new(3,0),[new(4,Guid.NewGuid(),part),new(5,Guid.NewGuid(),bar)],
         [new("part",part,1,10),new("bar",bar,1,80)]);
     Check(testPlan.Ranked()[0].Product==bar);
+    var supplier=new ProductionSupplier(new(9,8,2,1),new(10,0),[ore],[],1);
+    (testPlan with {Supplier=supplier}).Ranked();
+    bool wrongDirection=false;
+    try { (testPlan with {Supplier=supplier with {Dock=new(8,9,1,2)}}).Ranked(); }
+    catch(ArgumentException){wrongDirection=true;}
+    Check(wrongDirection);
+    BlockInfo Site(int number,long grid)=>new(number,grid,part,"test")
+        {GridName=grid==1?"Home":"Supplier",Properties=new("Test",new(number,0,0),default,1,1,1)};
+    BlockInfo[] sites=[Site(1,1),Site(2,1),Site(3,1),Site(4,2),Site(5,2)];
+    ProductionAddress Addr(int index)=>ProductionAddress.Capture(sites[index]);
+    SavedSchedule savedPlan=new(new(Addr(0),0),new(Addr(0),0),[new(Addr(1),bar,part,1)],
+        [new("Part",part,2)],1,false,new(Addr(3),Addr(2),new(Addr(4),0),[ore],[],1),true);
+    var restoredPlan=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedPlan))!;
+    Check(restoredPlan.Paused && restoredPlan.Resolve(sites.Select(b=>b with {Id=b.Id+100}).ToArray())?.Supplier?.Dock==new ConnectorPair(104,103,2,1));
+    Check(restoredPlan.Resolve([..sites,sites[1] with {Id=22}])==null && restoredPlan.Resolve(sites[..4])==null);
     bool invalid=false;
     try { (testPlan with {ReserveMW=float.NaN}).Ranked(); }
     catch(ArgumentException) { invalid=true; }

@@ -1,6 +1,22 @@
-# SE2SDK 0.33.5-alpha
+# SE2SDK 0.33.6-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Supply desk in 0.33.6
+
+Use two named, connected grids you own in single-player Survival. Put iron ore in the supplier cargo. Connect it to the smelter and outbound connector. On the receiving grid, link a cargo container to the other connector and an assembler. Install SupplyDesk and use session block IDs in the console.
+
+```text
+SupplyDesk preview outboundConnector supplyCargo smelter homeCargo assembler target
+SupplyDesk start outboundConnector supplyCargo smelter homeCargo assembler target
+SupplyDesk pause
+SupplyDesk resume
+SupplyDesk stop
+```
+
+The target is the number of heavy-duty plates to maintain in home cargo. Each side reserves 1 MW. The smelter produces steel plates in batches of up to four. Only steel plates may cross the selected dock. Preview reports one step. Start saves the order and replaces the previous SupplyDesk job. Pause keeps monitoring without issuing new work. Stop removes the saved order. Neither action clears machine queues.
+
+Use Ctrl+Shift+P to toggle pause and Ctrl+Shift+N for the next five orders, or click the buttons when the game cursor is available. Use one production dashboard at a time. The example has one order. See [cross-grid production](../SCRIPTING.md#cross-grid-production) for multiple orders.
 
 ## Production desk in 0.33.5
 
@@ -116,7 +132,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.5-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.6-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -145,7 +161,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.33.5-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.33.6-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

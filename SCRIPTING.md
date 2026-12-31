@@ -1,4 +1,29 @@
-# SE2ML 0.33.5 scripting guide
+# SE2ML 0.33.6 scripting guide
+
+## Cross-grid production
+
+A ProductionSupplier adds one upstream grid to an existing ProductionSchedule. Use the connector on the supplier side. The other end must be on the schedule's grid. SupplyDesk shows the complete [example](SE2SDK/Examples/SupplyDesk.cs).
+
+```csharp
+var pair = api.GetConnectorPair(outboundId)
+    ?? throw new InvalidOperationException("Dock the supplier first");
+var linked = plan with {
+    Supplier = new ProductionSupplier(pair, new(supplyCargoId, 0),
+        [steelPlate], [new(smelterId, steelRecipe, steelPlate, 4)], ReserveMW: 1)
+};
+var preview = await api.RunScheduleAsync(linked, token: ct);
+// Save only after StorageReady and explicit opt-in.
+api.SaveSchedule("line", linked, paused: true);
+var job = api.ResumeSchedule("line", TimeSpan.FromSeconds(1),
+    report => Volatile.Write(ref latest, report));
+api.PauseSchedule("line", false);
+```
+
+Declare the steel plate stage on the supplier only. The home stages consume that import. The scheduler sends available stock first and makes missing stock on the supplier if configured. An empty supplier stage list allows stock transfers alone. Only listed imports can cross the chosen physical path. A changed dock holds imports. Each tick can act on one grid or transfer one item type across grids. Other orders can proceed while a machine waits. The dashboard power reading is for the home grid.
+
+On future StorageReady events call LoadSchedule and start one ResumeSchedule worker for each saved plan. Dispose the worker before replacing its plan. RemoveSchedule forgets the order. Pausing previews future actions and leaves in-flight transfers and existing queues alone. Stable addresses require a unique grid name, cell and block definition combination. Missing or ambiguous addresses show Unbound at startup. A changed binding or grid revision after binding stops the job with TopologyChanged. Inspect and rebind it explicitly.
+
+In WorldLoaded use `api.AddProductionDashboard(() => latest, () => paused, Pause)`. The callback receives the desired pause state. Write it with PauseSchedule and update the local flag. The read-only single-argument overload remains available.
 
 ## Production scheduling
 
