@@ -4,7 +4,7 @@ $root=(Resolve-Path $Kit).Path
 $templates=New-Item -ItemType Directory -Force -Path "$root/VisualStudio"
 $examples=New-Item -ItemType Directory -Force -Path "$root/Examples"
 $stage=[IO.Directory]::CreateTempSubdirectory("se2-starters-").FullName
-foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','SpatialWatch','GroupReport','GridLogistics','StockPlanner','FleetManager','ProductionDesk','SupplyDesk','StationMonitor'){
+foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','SpatialWatch','GroupReport','GridLogistics','StockPlanner','FleetManager','ProductionDesk','SupplyDesk','UpgradeBench','StationMonitor'){
     $src=if($name -eq 'StationMonitor'){"$PSScriptRoot/Template/Mod.cs"}else{"$PSScriptRoot/Examples/$name.cs"}
     $folder=New-Item -ItemType Directory "$stage/$name"
     $null=New-Item -ItemType Directory "$folder/lib"

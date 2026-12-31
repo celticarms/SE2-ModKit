@@ -47,6 +47,7 @@ public sealed partial class BlockObserver
         if(!CanWrite(id,request.Player) || !request.Expected.Matches(before)) return null;
         if(request.Guard is {} guard)
         {
+            if(guard.Multiplier!=UpgradeAccess.Yield(id))return null;
             var rule=guard.Rule;
             if(!entityGrids.TryGetValue(rule.GridId,out var grid) ||
                 !renderBlocks.TryGetValue(id,out var block) || block.Grid!=grid.Grid ||

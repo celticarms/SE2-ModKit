@@ -10,6 +10,21 @@ public sealed partial class ModContext
     // Serialize cooperative fleet decisions, including independent mods sharing a destination.
     private static readonly SemaphoreSlim fleetGate=new(1,1);
 
+    internal static int[] DivideByOutput(decimal deficit,decimal[] outputs,int limit)
+    {
+        if(outputs.Length is <1 or >32 || outputs.Any(q=>q<=0) || limit is <1 or >100)
+            throw new ArgumentOutOfRangeException(nameof(outputs));
+        if(outputs.All(q=>q==outputs[0])) return DivideBatches(deficit,outputs[0],outputs.Length,limit);
+        var shares=new int[outputs.Length];
+        for(int round=0;round<limit && deficit>0;round++)
+            for(int i=0;i<outputs.Length && deficit>0;i++)
+            {
+                shares[i]++;
+                deficit-=outputs[i];
+            }
+        return shares;
+    }
+
     internal static int[] DivideBatches(decimal deficit,decimal yield,int machines,int limit)
     {
         if(yield<=0 || machines is <1 or >32 || limit is <1 or >100)
@@ -52,7 +67,7 @@ public sealed partial class ModContext
                 return new("TopologyChanged",0,0,[]);
             decimal stored=store.Items.GetValueOrDefault(target.Item);
             decimal ready=machines.Sum(m=>stock.Bins[m.Output].Items.GetValueOrDefault(target.Item));
-            decimal pending=ready+machines.Sum(m=>m.Queue.CountBatches(target.Recipe)*yield);
+            decimal pending=ready+machines.Sum(m=>m.Queue.CountBatches(target.Recipe)*yield*UpgradeAccess.Yield(m.Block.Id));
             if(stored>=target.Quantity) return new("Satisfied",stored,pending,[]);
             var steps=ImmutableArray.CreateBuilder<MachineStep>();
             var idle=machines.Where(m=>m.Queue.Active==null && m.Queue.Waiting.IsEmpty).ToArray();
@@ -68,7 +83,7 @@ public sealed partial class ModContext
             }
             else if(idle.Length>0)
             {
-                var shares=DivideBatches(target.Quantity-stored-pending,yield,idle.Length,target.BatchLimit);
+                var shares=DivideByOutput(target.Quantity-stored-pending,idle.Select(m=>yield*UpgradeAccess.Yield(m.Block.Id)).ToArray(),target.BatchLimit);
                 for(int i=0;i<idle.Length;i++)
                 {
                     if(shares[i]==0) continue;

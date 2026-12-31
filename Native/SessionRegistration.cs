@@ -160,6 +160,7 @@ public sealed partial class BlockObserver : SessionComponent
         }
         LoaderRuntime.Log($"Native session observed {blocks.Count} blocks on {nextGrid} grids");
         Volatile.Write(ref ProductionAccess.Handler,Production);
+        Volatile.Write(ref UpgradeAccess.Change,ChangeUpgrade);
         Volatile.Write(ref PowerAccess.Dispatch,Dispatch);
         Volatile.Write(ref PowerAccess.Edit,EditEnabled);
         Volatile.Write(ref BlockNaming.Access,NameBlock);
@@ -287,6 +288,7 @@ public sealed partial class BlockObserver : SessionComponent
             instruments.Remove(id);
             DeviceAccess.Current.TryRemove(id,out _);
             RecipeAccess.Machines.TryRemove(id,out _);
+            ForgetUpgrades(id);
             machines.Remove(id);
             powered.Remove(id);
             var info = Bridge.RemoveBlock(id);
@@ -302,6 +304,8 @@ public sealed partial class BlockObserver : SessionComponent
     protected override void OnBeforeSessionUnloaded()
     {
         Interlocked.CompareExchange(ref ActivePeers,null,peers);
+        Volatile.Write(ref UpgradeAccess.Change,null);
+        RefreshUpgrades(true);
         CloseMassEdits();
         CloseTextSurfaces();
         closed = true;

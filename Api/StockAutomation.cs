@@ -6,7 +6,7 @@ public sealed record StockRule(long GridId,InventoryKey Supply,InventoryKey Dest
     public bool RequirePhysicalPath { get; init; }
 }
 public sealed record StockStep(string Status,decimal Stock,int Batches=0,RouteStep? Transfer=null);
-internal sealed record StockGuard(StockRule Rule,decimal Output,decimal Stored);
+internal sealed record StockGuard(StockRule Rule,decimal Output,decimal Stored,decimal Multiplier);
 
 public sealed partial class Block
 {
@@ -41,7 +41,8 @@ public sealed partial class Block
             !context.RecipeCatalog.Recipes.TryGetValue(target.Recipe,out var recipe) ||
             rule.Destination.BlockId==Id || rule.Supply.BlockId==Id)
             throw new ArgumentException("Choose external inventories and a supported machine recipe.");
-        decimal yield=recipe.Outputs.Where(i=>i.Item==target.Item).Sum(i=>i.Amount);
+        decimal multiplier=UpgradeAccess.Yield(Id);
+        decimal yield=recipe.Outputs.Where(i=>i.Item==target.Item).Sum(i=>i.Amount)*multiplier;
         target.Plan(0,yield);
         var queue=await ReadQueueAsync(ct).ConfigureAwait(false);
         if(queue==null) return new("Unavailable",0);
@@ -85,7 +86,7 @@ public sealed partial class Block
         }
         if(!scan.IsCurrentGrid) return new("TopologyChanged",stored);
         if(preview) return new("PreviewQueue",stored,batches);
-        var after=await QueueOperation(queue,new(target.Recipe,batches),null,ct,new(rule,ready,stored)).ConfigureAwait(false);
+        var after=await QueueOperation(queue,new(target.Recipe,batches),null,ct,new(rule,ready,stored,multiplier)).ConfigureAwait(false);
         return after==null ? new("Refused",stored) : new("Queued",stored,batches);
     }
 

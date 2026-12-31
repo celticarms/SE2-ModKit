@@ -102,6 +102,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.34 · Production and logistics
 
+[0.34.0](releases/0.34.0-alpha.md) adds removable speed, yield and power upgrades, stock planning by output, resource samples and UpgradeBench. The [native API audit](KEEN-API-AUDIT.md) prioritizes conversion events, item requests, contracts and survival.
+
 [0.33.8](releases/0.33.8-alpha.md) adds targeted docking requests, physical path diagnostics, supplier failover and production recovery after a save reload.
 
 [0.33.7](releases/0.33.7-alpha.md) adds multiple supplier grids, automatic dock selection, production load balancing and a dashboard with native cursor capture.
@@ -118,8 +120,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 - [ ] Verify that the simulation dispatcher cancels pending work when switching worlds. Confirm that queued writes cannot reach the next world.
 - [ ] Expose route failures, queue changes and production totals through the public API. Test grid splits, merges, disconnected conveyors and streamed inventories.
-- [ ] Build an example upgrade mod using only public references. Install and remove speed and efficiency modules during the same recipe.
-- [ ] Compare elapsed time, input consumed, output and energy per item against an unchanged refinery. Verify that removal restores baseline behavior and leaves the control untouched.
+- [x] Build an example upgrade mod using only public references. Install and remove speed and efficiency modules during the same recipe.
+- [x] Compare elapsed time, input consumed, output and energy per item against an unchanged refinery. Verify that removal restores baseline behavior and leaves the control untouched.
 
 ### 0.35 · Player recovery and saved worlds
 

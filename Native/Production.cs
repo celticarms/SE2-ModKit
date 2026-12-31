@@ -29,6 +29,8 @@ public sealed partial class BlockObserver
         if (closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading ||
             !machines.TryGetValue(id,out var machine))
             throw new InvalidOperationException("Production block unavailable");
+        if(upgrades.ContainsKey(id) && (speed!=null || trial || demand!=null))
+            throw new InvalidOperationException("Remove production upgrades before direct overrides.");
         var data = machine.Entity.Data;
         if (!data.TryGet<Data>(out var original)) throw new InvalidOperationException("Missing converter data");
         DEntityContext sink = default;

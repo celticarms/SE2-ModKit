@@ -1,6 +1,25 @@
-# SE2SDK 0.33.8-alpha
+# SE2SDK 0.34.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## UpgradeBench in 0.34
+
+Install the sample in a backed-up single-player world. Use F8 to list production blocks, then substitute the chosen ID for 123. Choose a powered refinery you own. This example changes gameplay and charges no construction cost.
+
+```text
+UpgradeBench list
+UpgradeBench install 123 Speed
+UpgradeBench install 123 Yield
+UpgradeBench install 123 Power
+UpgradeBench show 123
+UpgradeBench remove 123 Power
+UpgradeBench remove 123 Yield
+UpgradeBench remove 123 Speed
+```
+
+Each slot belongs to the installing mod in this world session. The example applies 1.5x speed, 2x output and 0.75x active power demand. These are software slots on an existing converter. There is no new physical attachment or inventory item. Remove modules before saving. Persistence of active multipliers in game saves is unverified.
+
+See the [upgrade and resource API](../SCRIPTING.md#production-upgrades-and-resource-flows) and [native coverage review](../KEEN-API-AUDIT.md).
 
 ## Live docking and recovery in 0.33.8
 
@@ -167,7 +186,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.8-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.34.0-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -196,7 +215,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.33.8-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.34.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

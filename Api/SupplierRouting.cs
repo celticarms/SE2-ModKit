@@ -65,7 +65,7 @@ public sealed partial class ModContext
                     broken=true;
                     continue;
                 }
-                yield=recipe.Outputs.Where(o=>o.Item==item).Sum(o=>o.Amount);
+                yield=recipe.Outputs.Where(o=>o.Item==item).Sum(o=>o.Amount)*UpgradeAccess.Yield(stage.MachineId);
                 ready=produced.Items.GetValueOrDefault(item);
                 pending=queue.CountBatches(stage.Recipe)*yield;
                 busy=queue.Active!=null || !queue.Waiting.IsEmpty;

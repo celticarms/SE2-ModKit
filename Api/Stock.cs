@@ -27,7 +27,7 @@ public sealed partial class Block
             throw new ArgumentException("Choose an output of a supported recipe on a machine with an output inventory.");
         var inventory=context.GetInventory(new(Id,output))??throw new InvalidOperationException("Output inventory unavailable.");
         var stock=inventory.GetAmount(target.Item);
-        var batches=target.Plan(stock,recipe.Outputs.First(o=>o.Item==target.Item).Amount);
+        var batches=target.Plan(stock,recipe.Outputs.First(o=>o.Item==target.Item).Amount*UpgradeAccess.Yield(Id));
         ProductionDecision Result(string status,int n=0)=>new(status,n,stock,target.Quantity);
         if(batches==0) return Result("Satisfied");
         if(!CanEditProperties) return Result("Denied");

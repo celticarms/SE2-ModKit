@@ -1,0 +1,37 @@
+# SE2API exposure review for 0.34.0
+
+The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
+
+## How to reproduce
+
+Build the native adapter in Release. From the repository root in PowerShell 7 run:
+
+```powershell
+$types = ./Audit-Keen.ps1 -GameDir $game
+$types | Group-Object Assembly,DirectReference
+$types | Where-Object { !$_.DirectReference } | Export-Csv ./dist/review.csv
+```
+
+The scan reads .NET metadata without loading the game. It counts public top-level Keen.Game2 types ending in Component, System, Service, Manager or Definition. It checks for direct type references in SE2ML.Native.dll. On game build 4.1.1.97 the release adapter scan produced the following shortlist.
+
+| Assembly | Direct references | Other candidates |
+| --- | ---: | ---: |
+| Game2.Simulation | 170 | 714 |
+| Game2.Client | 27 | 676 |
+| Game2.Game | 2 | 16 |
+
+These counts cannot measure API coverage. A native reference might support just one property. Reflection, inherited members and shared services can provide access without a direct reference. The scanner misses enums, nested types and other naming patterns. It includes debug, replication and internal infrastructure that should stay outside the scripting API. Re-run after game updates.
+
+## Priorities after reviewing public wrappers
+
+| Priority | Native leads | Current capability and next public contract | Acceptance test |
+| --- | --- | --- | --- |
+| 1 | ItemToResourceConverterComponent, ResourceContainerInventorySyncServerComponent | Input and output rates, distributor readings, container data and demand controls exist. Add reasoned conversion events with units, network identity and simulation timestamps. | Reconcile a tank, producer and consumer across a disconnect without double counting. |
+| 1 | ItemRequesterComponent, PersistentRequestProcessorComponent | SupplyDesk issues explicit transfers. Expose existing game requests and their lifecycle before adding another scheduler. | Observe fulfillment, cancellation and full inventory refusal with no duplicate transfer. |
+| 2 | ContractBlockComponent, ContractStartedEventComponent, ContractEndedEventComponent, TraderComponent | Inventory and HUD primitives exist. Start with read-only contract IDs, objectives, rewards and trade offers. | Track an accepted contract through save, reload and completion. Verify rewards once. |
+| 2 | CharacterConsumablesComponent, RespawnSessionComponent | Medical room and character readings cover parts of survival. Add consumable effects, duration, and respawn events. | Track one effect across death and respawn. |
+| 3 | NPCComponent, AIControllerComponent, PatrolPathComponent, NPCDialogComponent | Entity queries and physics exist. Add NPC identity, current behavior and dialogue events before issuing AI commands. | Observe a patrol, target change and despawn without retaining stale handles. |
+| 3 | WeaponConvergeGridComponent, TargetingSessionComponent, SimulatedProjectileComponent | Target locks and projectile traces exist. Correlate weapon groups, shots and impacts with a stable shot ID. | Match simultaneous shots from two weapons to their impacts. |
+| 3 | AntennaConnectionsSessionComponent, ConnectedUsersServerSessionComponent | Antenna controls and ownership snapshots exist. Add link changes, identity mapping and server-validated permissions. | Reject an unauthorized edit and a stale request after reconnect on a real multiplayer host. |
+
+Each new API should expose game-independent value types, explicit units, lifecycle cancellation, a small public-only SDK example and a repeatable in-game test. These are investigation leads. The scan alone does not establish that a native interface is supported or safe to write.

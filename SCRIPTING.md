@@ -1,4 +1,24 @@
-# SE2ML 0.33.8 scripting guide
+# SE2ML 0.34.0 scripting guide
+
+## Production upgrades and resource flows
+
+```csharp
+var installed = await api.InstallUpgradeAsync(id, new(UpgradeSlot.Speed, 1.5m), ct);
+if (installed)
+{
+    try { api.Log((await api.ReadProductionAsync(id)).ToString()); }
+    finally { await api.RemoveUpgradeAsync(id, UpgradeSlot.Speed); }
+}
+foreach (var type in api.GetResourceKinds()) api.Log($"{type.Name} {type.RateUnit}");
+var watch = api.WatchResources(id, TimeSpan.FromMilliseconds(500),
+    change => api.Log(string.Join(", ", change.After.Inputs)));
+```
+
+Dispose the watch when done. GetResourceReadings returns the latest input and output sample or null. GetResourceOutputs lists producer nodes. GetResourceSupply reads the distributor. Electricity uses MW and fluid rates use litres per second. The older ProductionState fields RequestedPower and CurrentFlow are raw kW. Polling can miss short transitions. Flow may lag a demand change. Treat wall-clock integration as an estimate.
+
+GetProductionUpgrades lists slot owners. Install requires a local authorized converter. Speed and Yield factors must exceed 1 and cannot exceed 10. Power accepts 0.1 up to but excluding 1. Power scales the active rated request at sampling time. It does not cap the instantaneous peak. Reinstalling the same slot replaces its factor relative to baseline. Another mod cannot take the slot. Removal and cleanup on owner cancellation restore the converter settings. Avoid direct production writes while modules are installed.
+
+Stock targets, fleets and production schedules include the installed yield factor when estimating batches. A batch already underway can change output when a module changes. Base recipes, external overrides and indivisible output rounding can differ from observed totals. Recheck inventories after completion.
 
 ## Live docking and recovery
 
@@ -124,7 +144,7 @@ var next = await machine.RunStockRuleAsync(rule, token: token);
 Api.Log(next.Status);
 ```
 
-Set `RequirePhysicalPath = true` on a StockRule to require an enabled path before feeding or delivering. The default follows the game’s inventory permissions. A machine at a unique location on a named grid in a saved world can use `machine.LoadStockTarget("plates")`. Rebind inventory keys every session. The target counts the destination slot only. Use dedicated storage for each product. One pass can deliver available output, stage one missing ingredient, or enqueue work on an idle machine. The calculation uses base recipe amounts. Efficiency modifiers, byproducts, capacity, and external changes can affect subsequent steps. A pass is not a transaction across inventories. Staged materials remain if stopped.
+Set `RequirePhysicalPath = true` on a StockRule to require an enabled path before feeding or delivering. The default follows the game’s inventory permissions. A machine at a unique location on a named grid in a saved world can use `machine.LoadStockTarget("plates")`. Rebind inventory keys every session. The target counts the destination slot only. Use dedicated storage for each product. One pass can deliver available output, stage one missing ingredient, or enqueue work on an idle machine. The calculation uses base recipe amounts and installed yield upgrades. Byproducts, capacity and external changes can affect subsequent steps. A pass is not a transaction across inventories. Staged materials remain if stopped.
 
 After player approval call `machine.AutomateStock(rule, TimeSpan.FromSeconds(3), step => Api.Log(step.Status))`. Keep and dispose the returned handle. Each pass waits for the previous one. Choose one rule per machine to avoid contention. A detected split or merge invalidates both grid revisions and stops affected jobs on their next pass. Handle `Api.LogisticsChanged` to rescan both IDs and ask before rebinding. IsSplit distinguishes a split from a merge. MatchingGeometry is inferred and can also describe an exact cut and paste. GridStock.IsCurrentGrid checks the world and observed grid revisions only. Live counts and connections still require rechecking.
 

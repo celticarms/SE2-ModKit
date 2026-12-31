@@ -90,7 +90,7 @@ public sealed partial class ModContext
                     !machine.Recipes.Contains(stage.Recipe) || !RecipeCatalog.Recipes.TryGetValue(stage.Recipe,out var recipe) ||
                     !stock.Bins.ContainsKey(new(id,input)) || !stock.Bins.ContainsKey(new(id,output)))
                     return Result("Unavailable",stage);
-                decimal yield=recipe.Outputs.Where(o=>o.Item==product).Sum(o=>o.Amount);
+                decimal yield=recipe.Outputs.Where(o=>o.Item==product).Sum(o=>o.Amount)*UpgradeAccess.Yield(id);
                 if(yield<=0) return Result("WrongRecipe",stage);
                 var goal=new StockTarget(stage.Recipe,product,target,stage.BatchLimit);
                 bool deliver=Count(new(id,output),product)>0;

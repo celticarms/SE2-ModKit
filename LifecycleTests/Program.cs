@@ -76,6 +76,21 @@ using SE2ML;
         new("C",1,3,3,"Satisfied",Product:ore)]),[ore]);
     Check(offline.Orders[0].Status=="SupplierOffline" && offline.Orders[0].Stored==2 &&
         offline.Orders[1].Status=="MissingInput" && offline.Orders[2].Status=="Satisfied");
+    foreach(var module in new ProductionUpgrade[]{new(UpgradeSlot.Speed,1.5m),new(UpgradeSlot.Yield,2),new(UpgradeSlot.Power,.75m)})
+        module.Validate();
+    foreach(var module in new ProductionUpgrade[]{new(UpgradeSlot.Speed,1),new(UpgradeSlot.Yield,11),new(UpgradeSlot.Power,0),new(UpgradeSlot.Power,1),new((UpgradeSlot)99,2)})
+    {
+        bool invalidFactor=false;
+        try{module.Validate();}catch(ArgumentOutOfRangeException){invalidFactor=true;}
+        Check(invalidFactor);
+    }
+    Check(ModContext.DivideByOutput(6,[2,1],4).SequenceEqual(new[]{2,2}));
+    Check(ModContext.DivideByOutput(2,[2,1],4).SequenceEqual(new[]{1,0}));
+    Check(ModContext.DivideByOutput(12,[2,2],2).SequenceEqual(new[]{2,2}));
+    ResourceReadings samples=new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)]);
+    Check(samples.Same(new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)])));
+    Check(!samples.Same(samples with { Outputs=[] }) && !samples.Same(samples with {Inputs=[]}));
+    Console.WriteLine("Upgrade factor limits and resource sample comparisons passed.");
     Console.WriteLine("Dock transitions, missing supplier isolation, saved pause and remapped machine IDs passed.");
     var restoredPlan=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedPlan))!;
     Check(restoredPlan.Paused && restoredPlan.Resolve(sites.Select(b=>b with {Id=b.Id+100}).ToArray())?.Supplier?.Dock==new ConnectorPair(104,103,2,1));

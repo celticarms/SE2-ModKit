@@ -26,6 +26,8 @@ public sealed partial class BlockObserver
         {
             var defs=Singleton<DefinitionManager>.Instance;
             resourceTypes=defs.GetDefinitionsOfTypeAndDescendants<ResourceTypeDefinition>().ToArray();
+            Volatile.Write(ref FlowAccess.Kinds,resourceTypes.Select(t=>new ResourceKind(t.Guid,ResourceName(t),
+                t.FlowRateUnits==Unit.Kilowatts?"MW":t.FlowRateUnits.ToString(),t.RequiresConveyors)).ToArray());
             foreach(var def in defs.GetDefinitionsOfTypeAndDescendants<PowerableBlockDefinition>())
                 if(def.ConsumedResource.HasValue)
                     ResourceAccess.Priorities[def.Guid]=def.ConsumptionPriority.Priority;
@@ -35,6 +37,7 @@ public sealed partial class BlockObserver
 
     private void ForgetResources(long id)
     {
+        FlowAccess.Blocks.TryRemove(id,out _);
         resources.Remove(id);
         PowerOutputAccess.Current.TryRemove(id,out _);
         demandChanges.Remove(id);
@@ -43,6 +46,8 @@ public sealed partial class BlockObserver
 
     private void CloseResourceSinks()
     {
+        FlowAccess.Blocks.Clear();
+        Volatile.Write(ref FlowAccess.Kinds,[]);
         ResourceAccess.Reset();
         PowerOutputAccess.Current.Clear();
         resources.Clear();
@@ -78,12 +83,15 @@ public sealed partial class BlockObserver
         {
             foreach(var source in sources) source.GetResources(buffer.GetReference());
             var readings=new List<ResourceInput>();
+            List<ResourceOutput>? outputs=null;
             PowerOutput? output=null;
             foreach(var data in buffer.ReadOnlyData)
             {
                 var type=data.Resource;
                 if(!data.IsConsumer)
                 {
+                    (outputs??=[]).Add(new(type.Guid,ResourceName(type),Rate(type,data.Current),
+                        Rate(type,data.CurrentMax),Rate(type,data.TheoreticalMax)));
                     if(type.FlowRateUnits==Unit.Kilowatts)
                     {
                         var total=output.GetValueOrDefault();
@@ -126,17 +134,29 @@ public sealed partial class BlockObserver
                 else readings[index]=readings[index] with
                     { Capacity=Math.Max(capacity,readings[index].Capacity),Supplied=power!.Supplied };
             }
+            // Converter and powerable components can report the same sink's rating twice.
+            if(machines.TryGetValue(id,out var machine))
+            {
+                int index=readings.FindIndex(i=>i.Resource=="Electricity");
+                float ratedMW=(float)machine.Definition.ConsumedResource/1000f;
+                if(index>=0 && ratedMW>0)
+                    readings[index]=readings[index] with { Capacity=Math.Max(readings[index].Required,ratedMW) };
+            }
             if(output.HasValue) PowerOutputAccess.Current[id]=output.Value;
             else PowerOutputAccess.Current.TryRemove(id,out _);
             if(readings.Count==0) ResourceAccess.Inputs.TryRemove(id,out _);
             else if(!ResourceAccess.Inputs.TryGetValue(id,out var previousInputs) || !previousInputs.SequenceEqual(readings))
                 ResourceAccess.Inputs[id]=[..readings];
+            if(!FlowAccess.Blocks.TryGetValue(id,out var old) || !old.Inputs.SequenceEqual(readings) ||
+               (outputs==null ? !old.Outputs.IsEmpty : !old.Outputs.SequenceEqual(outputs)))
+                FlowAccess.Blocks[id]=new(id,ResourceAccess.Inputs.GetValueOrDefault(id,[]),outputs==null?[]:[..outputs]);
         }
         finally { buffer.Dispose(); }
     }
 
     private void SampleResources()
     {
+        if(upgrades.Count>0)RefreshUpgrades();
         foreach(var (id,change) in demandChanges)
         {
             if(!change.Owner.IsCancellationRequested) continue;
@@ -212,6 +232,7 @@ public sealed partial class BlockObserver
         if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
             session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) ||
+            upgrades.TryGetValue(id,out var active) && active.Slots.ContainsKey(UpgradeSlot.Power) ||
             !powered.TryGetValue(id,out var power) || !power.Enabled || !power.Functional || power.IsDestroyed ||
             power.Definition.ConsumedResource is not { } rated || ResourceName(rated.Type)!=resource ||
             Sink?.GetValue(power) is not DEntityContext handle || !handle.TryGet<ResourceNode>(out var node) ||
