@@ -7,7 +7,14 @@ public sealed partial class HudWindow
     {
         private string text=station.Document.Source.ReplaceLineEndings("\n"),argument="",status="Edit with arrows and Enter. Run saves valid code.";
         private BlockLanguage language=station.Document.Language;
-        private int caret;
+        private int caret,variable;
+        private readonly HashSet<int> breaks=[];
+        private ScriptDebugSession? debug;
+        private CancellationTokenSource? runStop;
+        internal void CancelRun()
+        {
+            try{runStop?.Cancel();}catch(ObjectDisposedException){}
+        }
         private Task<ScriptResult>? pending;
         private bool tracking;
         private Task<ScriptFrame[]>? preview;
@@ -34,16 +41,32 @@ public sealed partial class HudWindow
             ui.Panel(new(x,y,w,h),Aqua);
             if(!interactive && w>764)ui.Label(new(x+446,y+19),"Read only - focus game",new(255,194,110),.6f);
             if(Key(w-100,86,"Close")){window.Close();return;}
-            if(Key(14,136,Languages[(int)language]+" >"))
+            bool live=pending is {IsCompleted:false};
+            if(live && debug==null && Key(14,112,"Abort"))CancelRun();
+            if(live && debug!=null)
+            {
+                if(Key(14,114,"Resume"))debug.Resume();
+                if(Key(136,90,"Step"))debug.Resume(true);
+                if(Key(234,96,"Abort"))debug.Abort();
+                if(Key(338,125,"Inspect"))variable++;
+                if(debug.Paused is {} pause)
+                {
+                    var pair=pause.Variables.ElementAt(variable%pause.Variables.Count);
+                    status=$"Paused L{pause.Line} | {pair.Key} = {pair.Value}".Replace('\n',' ');
+                    caret=text.Split('\n').Take(pause.Line-1).Sum(row=>row.Length+1);
+                }
+                else status="Running...";
+            }
+            if(!live && Key(14,136,Languages[(int)language]+" >"))
             {
                 language=(BlockLanguage)(((int)language+1)%Languages.Length);
                 status="Language changed. Source retained.";failed=false;
             }
-            bool check=Key(158,94,"Check"),save=Key(260,82,"Save"),run=Key(350,76,"Run");
-            bool repeat=interactive && w>650 && Key(434,112,station.Scheduled?"Stop":"5s loop");
-            bool watch=interactive && w>770 && !station.Scheduled && Key(554,112,"Watch");
+            bool check=!live && Key(158,94,"Check"),save=!live && Key(260,82,"Save"),run=!live && Key(350,76,"Run");
+            bool repeat=!live && interactive && w>650 && Key(434,112,station.Scheduled?"Stop":"5s loop");
+            bool watch=!live && interactive && w>770 && !station.Scheduled && Key(554,112,"Watch");
             if(draft!=(text,language,argument))frames=[];
-            bool advance=interactive && w>=846 && Key(674,68,frames.Length>0?"Next":"Dbg");
+            bool advance=!live && interactive && w>=846 && Key(674,68,frames.Length>0?"Next":"Dbg");
             if(advance && preview==null && frames.Length==0)
             {
                 draft=(text,language,argument);
@@ -71,6 +94,7 @@ public sealed partial class HudWindow
             if(pending is {IsCompleted:true} done)
             {
                 pending=null;
+                Interlocked.Exchange(ref runStop,null)?.Dispose();
                 if(done.IsCompletedSuccessfully)
                 {
                     var result=done.Result;
@@ -100,7 +124,14 @@ public sealed partial class HudWindow
                             station.ListenMany(sources);tracking=true;status=$"Watching {sources.Length} sources.";
                         }
                         else if(repeat){station.Schedule(TimeSpan.FromSeconds(5),argument);tracking=true;status="Running every 5 seconds.";}
-                        else if(run){pending=station.RunAsync(argument);status="Running...";}
+                        else if(run)
+                        {
+                            frames=[];variable=0;
+                            runStop=new();
+                            debug=breaks.Count==0?null:station.Debug(breaks,argument,runStop.Token);
+                            pending=debug?.Completion??station.RunAsync(argument,runStop.Token);
+                            status="Running...";
+                        }
                     }
                 }
                 catch(Exception e)
@@ -114,30 +145,33 @@ public sealed partial class HudWindow
                 }
             }
             HudRect arg=new(x+16,bottom-146,w-32,32);
-            if(Click(arg))input=true;
-            if(f.Pressed(9))input=!input;
-            string typed=new((entered??"").Where(c=>!char.IsControl(c)).ToArray());
-            if(input)
+            if(!live)
             {
-                if(f.Pressed(8) && argument.Length>0)argument=argument[..^1];
-                if(argument.Length+typed.Length<=BlockScript.MaxText)argument+=typed;
-                if(f.Pressed(13))input=false;
-            }
-            else
-            {
-                if(f.Pressed(37) && caret>0)caret--;
-                if(f.Pressed(39) && caret<text.Length)caret++;
-                int start=text[..caret].LastIndexOf('\n')+1,end=text.IndexOf('\n',caret);
-                if(end<0)end=text.Length;
-                if(f.Pressed(36))caret=start;
-                else if(f.Pressed(35))caret=end;
-                else if(f.Pressed(38) && start>0)caret=Math.Min(start-1,text[..(start-1)].LastIndexOf('\n')+1+caret-start);
-                else if(f.Pressed(40) && end<text.Length)caret=end+1+Math.Min(caret-start,text[(end+1)..].Split('\n')[0].Length);
-                if(f.Pressed(8) && caret>0)text=text.Remove(--caret,1);
-                if(f.Pressed(46) && caret<text.Length)text=text.Remove(caret,1);
-                if(f.Pressed(13))typed+="\n";
-                if(text.Length+typed.Length<=BlockScript.MaxSource){text=text.Insert(caret,typed);caret+=typed.Length;}
-                else {failed=true;status="Source exceeds 4096 characters.";}
+                if(Click(arg))input=true;
+                if(f.Pressed(9))input=!input;
+                string typed=new((entered??"").Where(c=>!char.IsControl(c)).ToArray());
+                if(input)
+                {
+                    if(f.Pressed(8) && argument.Length>0)argument=argument[..^1];
+                    if(argument.Length+typed.Length<=BlockScript.MaxText)argument+=typed;
+                    if(f.Pressed(13))input=false;
+                }
+                else
+                {
+                    if(f.Pressed(37) && caret>0)caret--;
+                    if(f.Pressed(39) && caret<text.Length)caret++;
+                    int start=text[..caret].LastIndexOf('\n')+1,end=text.IndexOf('\n',caret);
+                    if(end<0)end=text.Length;
+                    if(f.Pressed(36))caret=start;
+                    else if(f.Pressed(35))caret=end;
+                    else if(f.Pressed(38) && start>0)caret=Math.Min(start-1,text[..(start-1)].LastIndexOf('\n')+1+caret-start);
+                    else if(f.Pressed(40) && end<text.Length)caret=end+1+Math.Min(caret-start,text[(end+1)..].Split('\n')[0].Length);
+                    if(f.Pressed(8) && caret>0)text=text.Remove(--caret,1);
+                    if(f.Pressed(46) && caret<text.Length)text=text.Remove(caret,1);
+                    if(f.Pressed(13))typed+="\n";
+                    if(text.Length+typed.Length<=BlockScript.MaxSource){text=text.Insert(caret,typed);caret+=typed.Length;}
+                    else {failed=true;status="Source exceeds 4096 characters.";}
+                }
             }
             string[] lines=text.Split('\n');
             int line=text[..caret].Count(c=>c=='\n'),column=caret-text[..caret].LastIndexOf('\n')-1;
@@ -154,9 +188,10 @@ public sealed partial class HudWindow
                     left=Math.Max(0,column-cols+2);
                     value=value.Insert(column,"|");
                 }
-                ui.Label(new(x+22,top+2),(i+1).ToString(),Aqua,.57f);
+                ui.Label(new(x+22,top+2),(breaks.Contains(i+1)?"*":"")+(i+1).ToString(),Aqua,.57f);
                 ui.Label(new(x+72,top+2),Short(value[left..],cols),HudColor.White,.61f);
-                if(Click(row))
+                if(!live && Click(row) && f.Mouse.X<x+70){if(!breaks.Remove(i+1) && breaks.Count<64)breaks.Add(i+1);}
+                else if(!live && Click(row))
                 {
                     input=false;
                     caret=lines.Take(i).Sum(s=>s.Length+1)+lines[i].Length;

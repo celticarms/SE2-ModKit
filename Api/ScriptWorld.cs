@@ -101,7 +101,11 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 return name switch {"DockRange"=>guide.Range,"DockRight"=>guide.LocalOffset.X,"DockUp"=>guide.LocalOffset.Y,
                     "DockBack"=>guide.LocalOffset.Z,_=>guide.ClosingSpeed};
             case "Navigate":
-                return Defer(ct=>Navigate(id,new(N(1),N(2),N(3)),N(4),ct));
+                return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct));
+            case "Speed":return api.GetGrid(grid)?.Physics?.Speed??throw new InvalidOperationException("Physics unavailable.");
+            case "Brake":return Defer(ct=>Flight(id,default,1,ct,brake:true));
+            case "AutoDock":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2)));
+            case "Gyro":return Defer(ct=>Flight(id,default,1,ct,turn:new(N(1),N(2),N(3))));
             case "Name":return device?.Name??block.Name;
             case "Sensor":return device?.Sensor?.Active??throw new InvalidOperationException("Expected a sensor.");
             case "Brightness":return (double)(device?.Light?.Brightness??throw new InvalidOperationException("Expected a lamp."));

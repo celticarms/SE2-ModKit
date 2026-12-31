@@ -14,6 +14,8 @@ internal static class FactoryAccess
     internal static Func<ItemPull,long,CancellationToken,Task<ItemPullResult>>? Pull;
     internal static Func<InventoryKey,InventoryKey,Guid,long,CancellationToken,Task<ConveyorDiagnostic>>? Diagnose;
     internal static Func<long,long,CockpitOptions,CockpitOptions,CancellationToken,Task<bool>>? Cockpit;
+    internal static Func<long,long,long,CancellationToken,Task<bool>>? Latch;
+    internal static Func<long,long,WorldPoint,WorldPoint,CancellationToken,Task<bool>>? Pilot;
     internal static Func<long,long,float,float,CancellationToken,Task<bool>>? Thrust;
 }
 

@@ -111,7 +111,7 @@ public sealed partial class ScriptStation : IDisposable
         return frames.ToArray();
     });
 
-    private async Task<ScriptResult> RunCore(string argument,long? expected,CancellationToken token,string? trigger=null,long sourceId=0)
+    internal async Task<ScriptResult> RunCore(string argument,long? expected,CancellationToken token,string? trigger=null,long sourceId=0,ScriptDebugSession? debug=null)
     {
         ScriptDocument saved;
         BlockScript code;
@@ -132,7 +132,7 @@ public sealed partial class ScriptStation : IDisposable
             var block=api.GetBlock(Program.BlockId)??throw new InvalidOperationException("Block removed.");
             var world=new ScriptWorld(api,Program,block.GridId,true,this);
             var input=new ScriptInput(argument,saved.Storage,api.GetResourceSupply(block.GridId)?.Consumed??0,
-                block.GridName??"",trigger??(expected.HasValue?"Scheduled":"Terminal")){World=world,SourceId=sourceId};
+                block.GridName??"",trigger??(expected.HasValue?"Scheduled":"Terminal")){World=world,SourceId=sourceId,Debug=debug};
             var result=await Task.Run(()=>code.Run(input,token:stop.Token),stop.Token).ConfigureAwait(false);
             await world.ApplyAsync(stop.Token).ConfigureAwait(false);
             lock(gate)

@@ -2,6 +2,12 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.4
+
+The flight controller submits bounded ControlData and AngularControlData requests on the simulation thread. Native thrust demand and grid consumption respond to movement input. The scripting path no longer writes velocity or applies impulses. Dampeners and reverse thrust handle stopping.
+
+Grid storage boundaries include unused capacity. Refine broad-phase overlap using occupied block extrema. Connector readiness alone can precede a successful latch by metres. Confirm the actual peer after the connection request.
+
 ## Follow-up in 0.35.3
 
 Cockpits expose the native grid AirData.Density used for thrust efficiency. Keep missing samples distinct from vacuum. On Verdure the planet catalogue's atmosphere radius was smaller than the mean radius despite positive surface air density. Use the catalogue for mean altitude only. No cabin pressure inference.

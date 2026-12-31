@@ -109,6 +109,7 @@ public sealed partial class HudWindow : IDisposable
     }
     public void Close()
     {
+        ScriptEditor?.CancelRun();
         Flush();
         Interlocked.Exchange(ref reset,1);
         Interlocked.CompareExchange(ref HudCursor.Owner,null,this);

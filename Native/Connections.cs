@@ -213,6 +213,25 @@ public sealed partial class BlockObserver
         catch(Exception ex) { Report(ex); }
     }
 
+    private async Task<bool> Latch(long port,long peer,long viewer,CancellationToken token)
+    {
+        if(closed)return false;
+        var scene=Session.Scene;
+        await scene.MoveToDCS();
+        token.ThrowIfCancellationRequested();
+        if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS())return false;
+        if(!CanWrite(port,viewer) || !CanWrite(peer,viewer))throw new InvalidOperationException("Both ports must be editable.");
+        if(!connections.TryGetValue(port,out var own) || !connections.TryGetValue(peer,out var target) ||
+           own.Block.Grid==target.Block.Grid || own.Link is not ConnectorComponent a || target.Link is not ConnectorComponent b)
+            throw new InvalidOperationException("Connector pair unavailable.");
+        if(own.Block is not PowerableBlockComponent {Working:true} || target.Block is not PowerableBlockComponent {Working:true})
+            throw new InvalidOperationException("Both connectors must have power.");
+        if(ReadConnection(port,own).ReadyBlockId!=peer || ReadConnection(peer,target).Attached)
+            throw new InvalidOperationException("Docking peer changed.");
+        if(!a.TryConnect(b))throw new InvalidOperationException("Native latch rejected the connector pair.");
+        return true;
+    }
+
     private async Task<bool> RequestLink(long id,long identity,ConnectionCommand command,long? target,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

@@ -1,4 +1,4 @@
-# SE2ML 0.35.3 scripting guide
+# SE2ML 0.35.4 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.3.0 with 0.35.3 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.4.0 with 0.35.4 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.3.0 and API 0.35.3 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.4.0 and API 0.35.4 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2121,13 +2121,35 @@ Dbg captures a dry run on a worker. Next replays up to 128 records with line num
 | WorldX(id), WorldY(id), WorldZ(id) | Block centre in world metres. |
 | Peer(id) | Attached or ready peer ID, zero when absent. |
 | DockRange(a,b), DockRight(a,b), DockUp(a,b), DockBack(a,b), Closing(a,b) | From your connector a to a known connector b on another grid. Centre distance and signed local offsets in metres. Positive closing speed means approach in m/s. SDK method DockGuidance. Centre distance stays nonzero when latched. Check Ready before connecting. |
-| Navigate(c,x,y,z,speed) | One automatic velocity correction toward a fixed world waypoint. Repeat on a schedule for continued flight. Speed limit 5 m/s, distance limit 1 km. |
+| Navigate(c,x,y,z,speed) | One run controls the approach and braking to a fixed world waypoint. Limit 1 km and requested speed up to 5 m/s. |
+| Speed(c), Brake(c) | Read grid speed in m/s or request neutral input until dampeners bring speed down to 0.035 m/s or below. |
+| Gyro(c,pitch,yaw,roll) | Request local angular velocity in radians per second for 350 ms then target zero. Maximum magnitude 0.5 rad/s. Requires a working gyro. |
+| AutoDock(c,port,peer) | Approach a known stationary peer along the ship's forward axis and verify the native connection. Requires prealignment and a clear corridor. |
 
-For experimental navigation use an unparked, undocked dynamic ship in vacuum with working dampeners, low rotation, speed below 6 m/s and planetary gravity at most 0.05 m/s². The controller also checks body gravity when available. Keep away from artificial gravity fields. Fit opposing thrusters on all axes. The controller selects the largest local velocity error with an available idle thruster, reducing target speed near the goal and targeting rest within 0.5 m. It applies a centre-of-mass physics impulse capped at the equivalent of 15% of that thruster’s effective force for 200 ms and 0.25 m/s per correction. Wait at least 250 ms between corrections on each station. This experimental assist bypasses normal propellant and power costs. It leaves thrust overrides unchanged. Keep the path clear. There is no collision avoidance, attitude alignment or automatic latching. Stop the schedule and use manual braking if the ship drifts. Timings depend on game performance.
+### Powered flight
+
+Use an empty working cockpit on an undocked ship in vacuum with dampeners and opposing powered thrusters. Start at rest. Use a single Run. Navigate now holds the command until arrival (within 18 cm and at most 0.035 m/s), failure or cancellation. It uses short native pilot inputs and leaves the thrust override alone. The speed setting is a target and short pulses can overshoot. Keep the controller in low planetary gravity (up to 0.05 m/s²) away from artificial fields. Each flight command times out after 60 seconds. Five seconds without approach progress stops navigation.
+
+The controller screens the straight route using swept grid bounds and a centre ray against native colliders. It refuses a blocked route and releases input for dampening. It cannot steer around obstacles or guarantee clearance around terrain, irregular geometry and moving objects. AutoDock requires a known target ID within 25 m and lateral error within 18 cm. Use standard facing ports. Verify there is room for the entire hull at the destination. It does not rotate the ship into alignment.
+
+### Live breakpoints
+
+Click line numbers to mark up to 64 stops. Run saves the program and starts live execution. A pause occurs before a marked statement. Inspect cycles through variables. Step continues to the next statement, Resume runs to the next marked line, and Abort cancels the run. Each pause times out after 90 seconds. The world keeps running. Commands already applied cannot be undone. Commands queued during evaluation only execute once evaluation succeeds. Scheduled scripts run independently of editor breakpoints.
+
+```csharp
+var session = station.Debug(new[] { 2, 5 }, "trial", ct);
+// Poll from the mod update or HUD without blocking the game.
+if (session.Paused is {} stop)
+{
+    api.Log($"Stopped at {stop.Line} with {stop.Variables.Count} variables");
+    session.Resume(singleStep: true);
+}
+// Observe session.Completion asynchronously. Use session.Abort() to cancel.
+```
 
 ### Check a waypoint before starting the loop
 
-Use a fixed point in world metres. Print WorldX, WorldY and WorldZ for your own cockpit and choose a nearby, clear destination. Replace all three example coordinates before **Run** or **5s loop**. A goal recomputed relative to the cockpit each tick moves with the ship.
+Use a fixed point in world metres. Print WorldX, WorldY and WorldZ for your own cockpit and choose a nearby, clear destination. Replace all three example coordinates before **Run**. A goal recomputed relative to the cockpit each tick moves with the ship.
 
 ```csharp
 var seat = Find("Cockpit",0);
@@ -2149,3 +2171,17 @@ if (target > 0) {
     Echo("Closing " + Format(Closing(port,target),2));
 }
 ```
+
+### Approach a known port
+
+Read the connector IDs before the approach. Use an empty ship with its connector facing along negative local Z, and put the receiving connector directly ahead facing the ship. Ensure both are powered and editable. Replace 456 with the actual receiving connector ID in this session.
+
+```csharp
+var seat = Find("Cockpit",0);
+var port = Find("Connector",0);
+var peer = 456;
+Echo("Range " + Format(DockRange(port,peer),2));
+AutoDock(seat,port,peer);
+```
+
+Check Docked and Peer on a **separate run** for post-flight status. Reads in the same run describe the situation before queued commands execute. Keep the target stationary throughout the approach. If the target moves faster than 0.08 m/s, the position check fails. The controller uses a 1.095 m centre-distance gate for the tested connector pair and requires a matching native detector reading.

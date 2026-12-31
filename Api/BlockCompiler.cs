@@ -9,6 +9,7 @@ public sealed record ScriptInput(string Argument="",string Storage="",double Pow
 {
     public long SourceId { get; init; }
     internal Action<int,string>? Trace {get;init;}
+    internal ScriptDebugSession? Debug {get;init;}
     internal ScriptWorld? World { get; init; }
 }
 public sealed record ScriptResult(string Storage,string Output,int Steps);
@@ -49,6 +50,7 @@ public sealed class BlockScript
     private sealed class State(ScriptInput input,int budget,CancellationToken token)
     {
         internal int Steps;
+        internal void Before(Token start)=>input.Debug?.Before(start.Line,Values,token);
         internal void Record(Token at,string label,object? value=null)
         {
             input.Trace?.Invoke(at.Line,value==null?label:label+" = "+Show(value));
@@ -99,7 +101,7 @@ public sealed class BlockScript
             ["Count"]=(Kind.Number,"s"),["Find"]=(Kind.Number,"sn"),["Name"]=(Kind.Text,"n"),
             ["Sensor"]=(Kind.Bool,"n"),["Brightness"]=(Kind.Number,"n"),["Position"]=(Kind.Number,"n"),
             ["Amount"]=(Kind.Number,"nns"),["Queued"]=(Kind.Number,"ns"),["Light"]=(null,"nn"),
-            ["Send"]=(null,"ns"),["Navigate"]=(null,"nnnnn"),["InAtmosphere"]=(Kind.Bool,"n"),
+            ["Send"]=(null,"ns"),["Navigate"]=(null,"nnnnn"),["Brake"]=(null,"n"),["AutoDock"]=(null,"nnn"),["Gyro"]=(null,"nnnn"),["Speed"]=(Kind.Number,"n"),["InAtmosphere"]=(Kind.Bool,"n"),
             ["AirDensity"]=(Kind.Number,"n"),["HasAirSample"]=(Kind.Bool,"n"),["Altitude"]=(Kind.Number,"n"),["Planet"]=(Kind.Text,"n"),
             ["WorldX"]=(Kind.Number,"n"),["WorldY"]=(Kind.Number,"n"),["WorldZ"]=(Kind.Number,"n"),
             ["DockRange"]=(Kind.Number,"nn"),["DockRight"]=(Kind.Number,"nn"),["DockUp"]=(Kind.Number,"nn"),
@@ -213,6 +215,7 @@ public sealed class BlockScript
             {
                 if(Take("\n"))continue;
                 var start=Current;
+                if(start.Text!="while")code.Add(s=>s.Before(start));
                 if(Take("if") || Take("while"))
                 {
                     Need("(");
@@ -221,7 +224,7 @@ public sealed class BlockScript
                     Need(")");Need("{");
                     var yes=Body(depth+1);
                     if(start.Text=="while")
-                        code.Add(s=>{while((bool)test.Eval(s)){s.Tick(start);s.Record(start,"while");yes(s);}});
+                        code.Add(s=>{while(true){s.Before(start);if(!(bool)test.Eval(s))break;s.Tick(start);s.Record(start,"while");yes(s);}});
                     else
                     {
                         Action<State>? no=null;

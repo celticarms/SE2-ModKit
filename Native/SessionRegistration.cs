@@ -163,6 +163,8 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref FactoryAccess.Pull,Pull);
         Volatile.Write(ref FactoryAccess.Diagnose,Diagnose);
         Volatile.Write(ref FactoryAccess.Cockpit,SetCockpitOptions);
+        Volatile.Write(ref FactoryAccess.Latch,Latch);
+        Volatile.Write(ref FactoryAccess.Pilot,PilotPulse);
         Volatile.Write(ref FactoryAccess.Thrust,SetThrust);
         Volatile.Write(ref UpgradeAccess.Change,ChangeUpgrade);
         Volatile.Write(ref PowerAccess.Dispatch,Dispatch);
@@ -313,6 +315,8 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref FactoryAccess.Pull,null);
         Volatile.Write(ref FactoryAccess.Diagnose,null);
         Volatile.Write(ref FactoryAccess.Cockpit,null);
+        Volatile.Write(ref FactoryAccess.Latch,null);
+        Volatile.Write(ref FactoryAccess.Pilot,null);
         Volatile.Write(ref FactoryAccess.Thrust,null);
         foreach(var key in pulls.Keys.ToArray())ReleasePull(key);
         RefreshUpgrades(true);
