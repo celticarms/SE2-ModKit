@@ -1,4 +1,20 @@
-# SE2ML 0.33.7 scripting guide
+# SE2ML 0.33.8 scripting guide
+
+## Live docking and recovery
+
+```csharp
+var monitor = api.WatchDocks(factoryGridId, TimeSpan.FromMilliseconds(500),
+    change => api.Log($"Supplier {change.Pair.LocalGrid} connected={change.Connected}"));
+var checks = await api.ValidateProductionPathsAsync(plan, ct);
+foreach (var leg in checks.Where(p => !p.Connected))
+    api.Log($"Missing {leg.Leg} at {leg.BlockId} on grid {leg.GridId}");
+```
+
+Keep the monitor alive for the session. Dispose it when no longer needed. The first snapshot is the baseline. Sampling can miss a complete cycle between ticks. A disappearing grid also removes its dock from the snapshot. Read GetInboundDocks for current pairs.
+
+RequestDockAsync(connector, peer, connect, ct) requests a real latch or release from the local single-player server. Pass the observed ReadyBlockId to connect or OtherBlockId to release. A true result means the request was issued. Confirm with GetConnectorPair or WatchDocks. This does not pilot a ship. Secure both grids before releasing.
+
+FindDockPathAsync(pair, source, destination, ct) restricts the native graph search to one directed bridge. ValidateProductionPathsAsync checks the configured stages even when the order is satisfied. Filters, access, stock and capacity still apply at transfer time. With RequirePhysicalPath enabled, NoInputPath and NoOutputPath hold the stage before it requests more ingredients. NoDockPath means a physical route is missing. DockChanged means no eligible supplier was found. SupplierOffline reports an unresolved saved supplier or a changed automatic grid.
 
 ## Multiple suppliers
 
@@ -6,6 +22,7 @@ Call `api.GetInboundDocks(factoryGridId)` to list reciprocal connections directe
 
 ```csharp
 var line = plan with {
+    RequirePhysicalPath = true,
     Supplier = null,
     Suppliers = [
         new ProductionSupplier(pairA, cargoA, [steel], [stageA], 1) { AutoDetect = true },
@@ -40,7 +57,7 @@ api.PauseSchedule("line", false);
 
 Declare the steel plate stage on the supplier only. The home stages consume that import. The scheduler sends available stock first and makes missing stock on the supplier if configured. An empty supplier stage list allows stock transfers alone. Only listed imports can cross the chosen physical path. A changed dock holds imports. Each tick can act on one grid or transfer one item type across grids. Other orders can proceed while a machine waits. The dashboard power reading is for the home grid.
 
-On future StorageReady events call LoadSchedule and start one ResumeSchedule worker for each saved plan. Dispose the worker before replacing its plan. RemoveSchedule forgets the order. Pausing previews future actions and leaves in-flight transfers and existing queues alone. Stable addresses require a unique grid name, cell and block definition combination. Missing or ambiguous addresses show Unbound at startup. A changed binding or grid revision after binding stops the job with TopologyChanged. Inspect and rebind it explicitly.
+On future StorageReady events call LoadSchedule and start one ResumeSchedule worker for each saved plan. Dispose the worker before replacing its plan. RemoveSchedule forgets the order. Pausing previews future actions and leaves in-flight transfers and existing queues alone. Stable addresses require a unique grid name, cell and block definition combination. Missing or ambiguous factory and pinned addresses show Unbound at startup. A changed factory or pinned binding stops the job with TopologyChanged. Automatic suppliers are resolved independently. A missing one can join later. A replacement with different runtime IDs or a changed grid revision is excluded for the rest of that worker's lifetime. After a world reload, the worker rebinds saved addresses to new handles and recalculates deficits from live inventories and queues. Inspect and rebind it explicitly.
 
 In WorldLoaded use `api.AddProductionDashboard(() => latest, () => paused, Pause)`. The callback receives the desired pause state. Write it with PauseSchedule and update the local flag. The read-only single-argument overload remains available.
 

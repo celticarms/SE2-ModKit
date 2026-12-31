@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.33.8-alpha](releases/0.33.8-alpha.md) | Live docking, supplier failover, conveyor validation and save recovery | [v0.33.8-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.8-alpha) |
 | [0.33.7-alpha](releases/0.33.7-alpha.md) | Grounded Survival rig, native dashboard cursor and balanced supplier grids | [v0.33.7-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.7-alpha) |
 | [0.33.6-alpha](releases/0.33.6-alpha.md) | Cross-grid scheduling, automatic resupply and interactive saved orders | [v0.33.6-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.6-alpha) |
 | [0.33.5-alpha](releases/0.33.5-alpha.md) | Connector routes, production priorities and dashboard | [v0.33.5-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.5-alpha) |

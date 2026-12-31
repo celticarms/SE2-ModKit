@@ -74,14 +74,31 @@ public sealed class Entry : SE2Mod
                     return paused?"Paused":"Running";
                 }
             }
+            if(args.Length==1 && args[0]=="status")
+            {
+                var report=Volatile.Read(ref latest);
+                return report==null ? "No production report." :
+                    (paused?"Paused ":"")+string.Join(", ",report.Orders.Select(o=>$"{o.Name} {o.Stored}/{o.Target} {o.Status}"));
+            }
+            if(args.Length==2 && args[0]=="peer" && long.TryParse(args[1],out var port))
+            {
+                var link=api.GetConnection(port);
+                if(link?.Kind!=ConnectionKind.Connector) return "Connector unavailable.";
+                return link.Attached ? $"Connected to {link.OtherBlockId}" :
+                    link.ReadyBlockId is long id ? $"Ready for {id}" : "No peer in range.";
+            }
             if(args.Length==2 && args[0]=="docks" && long.TryParse(args[1],out var grid))
                 return string.Join(", ",api.GetInboundDocks(grid).Select(p=>$"grid {p.LocalGrid}: {p.LocalBlock} -> {p.RemoteBlock}"));
-            bool auto=args.Length>=6 && args[0] is "check" or "network";
+            if(args.Length==3 && args[0] is "dock" or "undock" &&
+                long.TryParse(args[1],out var connector) && long.TryParse(args[2],out var peer))
+                return await api.RequestDockAsync(connector,peer,args[0]=="dock",ct) ?
+                    "Request issued. Verify with docks." : "Connector refused or peer changed.";
+            bool auto=args.Length>=6 && args[0] is "check" or "network" or "paths";
             int offset=auto?1:4;
             if((auto ? args.Length>20 || args.Length%2!=0 : args.Length!=7 || args[0] is not ("preview" or "start")) ||
                 args.Skip(1).Any(a=>!long.TryParse(a,out _)) ||
                 !int.TryParse(args[offset+2],out int target) || target<1)
-                return $"{command} network|check homeCargo assembler target supplyCargo smelter [more pairs] OR docks gridId OR controls|dwell|pause|resume|stop";
+                return $"{command} network|check|paths homeCargo assembler target supplyCargo smelter [more pairs] OR docks gridId OR peer connector OR dock|undock connector peer OR status|controls|dwell|pause|resume|stop";
             long home=long.Parse(args[offset]),assembler=long.Parse(args[offset+1]);
             var factory=api.GetBlock(home)?.GridId ?? throw new ArgumentException("Factory cargo unavailable.");
             ProductionStage Bind(long id,string prefix)
@@ -105,9 +122,14 @@ public sealed class Entry : SE2Mod
             ProductionSchedule plan=new(factory,new(home,0),new(home,0),[plate],
                 [new("Heavy plate",plate.Product,target,80)],1)
                 { Suppliers=System.Collections.Immutable.ImmutableArray.CreateRange(sources),RequirePhysicalPath=true };
+            if(args[0]=="paths")
+            {
+                var checks=await api.ValidateProductionPathsAsync(plan,ct);
+                return string.Join(", ",checks.Select(p=>$"{p.BlockId} {p.Leg} {p.Path?.Hops.Length.ToString()??"NO PATH"}"));
+            }
             var preview=await api.RunScheduleAsync(plan,true,ct);
             var status=preview.Orders[0].Status;
-            if(args[0] is "preview" or "check" || status is "TopologyChanged" or "Unavailable" or "DockChanged") return status;
+            if(args[0] is "preview" or "check" || status is "TopologyChanged" or "Unavailable" or "DockChanged" or "NoInputPath" or "NoOutputPath" or "NoDockPath") return status;
             lock(gate)
             {
                 world.ThrowIfCancellationRequested();

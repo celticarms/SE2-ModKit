@@ -118,10 +118,19 @@ public sealed partial class BlockObserver
                 if(owner!=null && grids.TryGetValue(owner,out var key) && entityGrids.ContainsKey(key.Id)) gridId=key.Id;
             }
         }
+        var mate=!attached && link is ConnectorComponent ? endpoint.Detector?.TryGetCounterpart() as ConnectorComponent : null;
         var ready=!attached && (gear?.ReadyToLockEntity!=null ||
             link is ConnectorComponent && endpoint.Block is PowerableBlockComponent { Functional:true,Enabled:true } &&
-            endpoint.Detector?.TryGetCounterpart() is ConnectorComponent);
-        long? candidate=null;
+            mate!=null);
+        long? candidate=null,readyBlock=null;
+        if(ready && mate!=null)
+            foreach(var component in mate.Entity.Components)
+                if(component is CubeBlockComponent other && ids.TryGetValue(other,out var otherId) &&
+                   grids.TryGetValue(other.Grid,out var otherGrid)){
+                    readyBlock=otherId;
+                    candidate=otherGrid.Id;
+                    break;
+                }
         if(ready && gear?.ReadyToLockEntity is {} detected)
             foreach(var component in detected.Components){
                 var owner=component is CubeBlockComponent cube ? cube.Grid : component as CubeGridComponent;
@@ -138,7 +147,7 @@ public sealed partial class BlockObserver
         return new(id,grid,endpoint.Kind,attached,blockId,gridId)
         {
             ConveyorConnected=endpoint.Block.Entity.TryGet<MechanicalConveyorComponent>()?.IsConnected,
-            VoxelMapId=voxel,Ready=ready,ReadyGridId=candidate,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
+            VoxelMapId=voxel,Ready=ready,ReadyGridId=candidate,ReadyBlockId=readyBlock,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
             Hinge=reading,MinDistance=piston?.DistanceMin,MaxDistance=piston?.DistanceMax
         };
     }
@@ -215,7 +224,13 @@ public sealed partial class BlockObserver
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
             session.LocalPlayerId!=identity || !connections.TryGetValue(id,out var endpoint)) return false;
         var live=ReadConnection(id,endpoint);
-        if(!live.Accepts(command) || target.HasValue && (command==ConnectionCommand.Lock?live.ReadyGridId:live.OtherGridId)!=target)return false;
+        if(!live.Accepts(command) || target.HasValue && (command switch
+        {
+            ConnectionCommand.Connect=>live.ReadyBlockId,
+            ConnectionCommand.Disconnect=>live.OtherBlockId,
+            ConnectionCommand.Lock=>live.ReadyGridId,
+            _=>live.OtherGridId
+        })!=target)return false;
         if(!MayUseUnrestricted(id,identity) && !(endpoint.Magnet!=null && OwnsBareMagnet(endpoint.Block,identity)))return false;
         switch(command)
         {

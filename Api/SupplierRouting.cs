@@ -39,10 +39,12 @@ public sealed partial class ModContext
         var links=plan.Sources.Where(s=>s.Imports.Contains(item)).ToArray();
         var docks=links.Any(s=>s.AutoDetect)?GetInboundDocks(plan.GridId):[];
         var candidates=new List<Candidate>();
+        bool broken=false;
         foreach(var configured in links)
         {
-            var pair=SelectDock(configured,GetConnectorPair(configured.Dock.LocalBlock),docks);
+            var (pair,path)=await SelectDockPathAsync(configured,plan.Buffer,docks,ct).ConfigureAwait(false);
             if(pair==null) continue;
+            if(path==null){broken=true;continue;}
             var source=configured with {Dock=pair};
             var stock=await ReadGridLogisticsAsync(pair.LocalGrid,ct).ConfigureAwait(false);
             if(!stock.IsCurrentGrid || !stock.Bins.TryGetValue(source.Buffer,out var bin)) continue;
@@ -55,6 +57,14 @@ public sealed partial class ModContext
                 RecipeCatalog.Recipes.TryGetValue(stage.Recipe,out var recipe) &&
                 Block(stage.MachineId) is {} machine && await machine.ReadQueueAsync(ct).ConfigureAwait(false) is {} queue)
             {
+                if(available<=0 && plan.RequirePhysicalPath &&
+                   (await FindConveyorPathAsync(pair.LocalGrid,new(stage.MachineId,output),source.Buffer,ct).ConfigureAwait(false)==null ||
+                    produced.Items.GetValueOrDefault(item)==0 &&
+                    await FindConveyorPathAsync(pair.LocalGrid,source.Buffer,new(stage.MachineId,input),ct).ConfigureAwait(false)==null))
+                {
+                    broken=true;
+                    continue;
+                }
                 yield=recipe.Outputs.Where(o=>o.Item==item).Sum(o=>o.Amount);
                 ready=produced.Items.GetValueOrDefault(item);
                 pending=queue.CountBatches(stage.Recipe)*yield;
@@ -64,7 +74,7 @@ public sealed partial class ModContext
             candidates.Add(new(source,stock,available,ready,pending,staged,busy,yield));
         }
         OrderReport Hold(string reason)=>new(order.Name,order.Priority,0,order.Target,reason,null,item,missing);
-        if(candidates.Count==0) return Hold("DockChanged");
+        if(candidates.Count==0) return Hold(broken?"NoDockPath":"DockChanged");
         var key=(plan.GridId,item);
         var last=lastDispatch.GetValueOrDefault(key);
         var pendingTotal=candidates.Sum(c=>c.Pending);
@@ -89,7 +99,7 @@ public sealed partial class ModContext
                 }
                 return step;
             }
-            blocked??=step;
+            blocked??=c.Source.AutoDetect && step.Status=="TopologyChanged" ? Hold("SupplierOffline") : step;
         }
         return blocked??Hold("MissingSupply");
     }

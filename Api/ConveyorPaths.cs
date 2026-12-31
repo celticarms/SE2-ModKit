@@ -16,7 +16,7 @@ public sealed record LogisticsChange(long OriginalGridId,long ResultGridId,GridM
 
 internal static class ConveyorSearch
 {
-    internal static Func<long,InventoryKey,InventoryKey,CancellationToken,Task<ConveyorPath?>>? Find;
+    internal static Func<long,InventoryKey,InventoryKey,ConnectorPair?,CancellationToken,Task<ConveyorPath?>>? Find;
 
     internal static T[] Shortest<T>(T start,T end,Func<T,IEnumerable<T>> neighbors,CancellationToken token) where T:notnull
     {
@@ -65,6 +65,6 @@ public sealed partial class ModContext
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,token);
         linked.Token.ThrowIfCancellationRequested();
         if(Volatile.Read(ref ConveyorSearch.Find) is not {} find) return null;
-        return await find(gridId,source,destination,linked.Token).ConfigureAwait(false);
+        return await find(gridId,source,destination,null,linked.Token).ConfigureAwait(false);
     }
 }

@@ -58,6 +58,25 @@ using SE2ML;
     var savedMulti=savedPlan with { Suppliers=[new(secondAddr,Addr(2),new(secondAddr,0),[ore],[],0){AutoDetect=true}] };
     var rebound=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedMulti))!.Resolve(moreSites);
     Check(rebound?.Sources.Count()==2 && rebound.Suppliers.Single().AutoDetect && rebound.Suppliers[0].Dock.LocalGrid==3);
+    Check(savedMulti.Resolve(sites)?.Sources.Single().Dock.LocalGrid==2);
+    Check(savedMulti.Resolve(moreSites,(_,s)=>s.Dock.LocalGrid!=3)?.Sources.Count()==1);
+    Check(savedMulti.Resolve(moreSites,(_,s)=>s.Dock.LocalGrid!=2)==null);
+    Check(savedMulti.Resolve([..moreSites,moreSites[^1] with {Id=77}])?.Sources.Count()==1);
+    var autoOnly=savedMulti with {Supplier=null,RequirePhysicalPath=true};
+    Check(autoOnly.Paused && autoOnly.Resolve(sites) is {RequirePhysicalPath:true,Suppliers.Length:0});
+    Check(autoOnly.Resolve(moreSites.Select(b=>b with {Id=b.Id+200,GridId=b.GridId+30}).ToArray())
+        ?.Sources.Single().Dock==new ConnectorPair(206,203,33,31));
+    Check(autoOnly.Resolve(moreSites.Where(b=>b.Id!=1).ToArray())==null);
+    Check(!ModContext.DockChanges([rerouted],[rerouted]).Any());
+    Check(ModContext.DockChanges([rerouted],[extraSource.Dock]).SequenceEqual(
+        new[]{new DockChange(rerouted,false),new DockChange(extraSource.Dock,true)}));
+    Check(ModContext.DockChanges([rerouted,extraSource.Dock],[extraSource.Dock,rerouted]).Count()==0);
+    var offline=ModContext.MarkOffline(new ProductionReport(1,1,0,[
+        new("A",1,2,4,"MissingInput",Product:ore),new("B",1,1,5,"MissingInput",Product:bar),
+        new("C",1,3,3,"Satisfied",Product:ore)]),[ore]);
+    Check(offline.Orders[0].Status=="SupplierOffline" && offline.Orders[0].Stored==2 &&
+        offline.Orders[1].Status=="MissingInput" && offline.Orders[2].Status=="Satisfied");
+    Console.WriteLine("Dock transitions, missing supplier isolation, saved pause and remapped machine IDs passed.");
     var restoredPlan=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedPlan))!;
     Check(restoredPlan.Paused && restoredPlan.Resolve(sites.Select(b=>b with {Id=b.Id+100}).ToArray())?.Supplier?.Dock==new ConnectorPair(104,103,2,1));
     Check(restoredPlan.Resolve([..sites,sites[1] with {Id=22}])==null && restoredPlan.Resolve(sites[..4])==null);

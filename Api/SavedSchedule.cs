@@ -14,7 +14,7 @@ public sealed record SavedSchedule(SavedBin Buffer,SavedBin Destination,Immutabl
 {
     public ImmutableArray<SavedSupplier> Suppliers { get; init; }=[];
 
-    internal ProductionSchedule? Resolve(BlockInfo[] blocks)
+    internal ProductionSchedule? Resolve(BlockInfo[] blocks,Func<SavedSupplier,ProductionSupplier,bool>? accept=null)
     {
         var names=Suppliers.Select(s=>s.Buffer.Block.Grid).Append(Buffer.Block.Grid).ToHashSet();
         if(Supplier!=null) names.Add(Supplier.Buffer.Block.Grid);
@@ -40,13 +40,17 @@ public sealed record SavedSchedule(SavedBin Buffer,SavedBin Destination,Immutabl
                a.GridId!=bin.GridId || b.GridId!=home.GridId || a.GridId==home.GridId) return null;
             var stages=Bind(link.Stages,a.GridId);
             if(stages.Any(s=>s.MachineId<=0)) return null;
-            return new(new(a.Id,b.Id,a.GridId,b.GridId),new(bin.Id,link.Buffer.Index),link.Imports,stages,link.ReserveMW)
+            ProductionSupplier candidate=new(new(a.Id,b.Id,a.GridId,b.GridId),new(bin.Id,link.Buffer.Index),link.Imports,stages,link.ReserveMW)
                 {AutoDetect=link.AutoDetect};
+            return accept==null || accept(link,candidate) ? candidate : null;
         }
         var remote=Supplier==null?null:BindSupplier(Supplier);
-        if(Supplier!=null && remote==null) return null;
-        var remotes=Suppliers.Select(BindSupplier).OfType<ProductionSupplier>().ToImmutableArray();
-        if(remotes.Length!=Suppliers.Length) return null;
+        if(Supplier is {AutoDetect:false} && remote==null) return null;
+        var resolved=Suppliers.Select(BindSupplier).ToArray();
+        for(int i=0;i<resolved.Length;i++)
+            if(resolved[i]==null && !Suppliers[i].AutoDetect) return null;
+        var remotes=resolved.OfType<ProductionSupplier>().ToImmutableArray();
+        if(remotes.Select(s=>s.Dock.LocalGrid).Append(remote?.Dock.LocalGrid??0).Distinct().Count()!=remotes.Length+1) return null;
         return new(home.GridId,new(home.Id,Buffer.Index),new(output.Id,Destination.Index),local,Orders,ReserveMW)
             { Supplier=remote,Suppliers=remotes,RequirePhysicalPath=RequirePhysicalPath };
     }
@@ -63,7 +67,7 @@ public sealed partial class ModContext
     public void SaveSchedule(string name,ProductionSchedule schedule,bool paused=false)
     {
         schedule.Ranked();
-        var blocks=GetBlocks().ToArray();
+        var blocks=GetBlocks();
         ProductionAddress Address(long id,long grid)
         {
             var block=blocks.Single(b=>b.Id==id && b.GridId==grid);
@@ -103,14 +107,21 @@ public sealed partial class ModContext
         _=LoadSchedule(name) ?? throw new InvalidOperationException("Schedule not found.");
         ProductionSchedule? bound=null;
         long revision=0;
-        Dictionary<long,long> revisions=new();
+        Dictionary<ProductionAddress,(ProductionSupplier Source,long Revision)> bindings=new();
+        bool Accept(SavedSupplier address,ProductionSupplier source)
+        {
+            long revisionNow=Revision(source.Dock.LocalGrid);
+            if(bindings.TryAdd(address.Buffer.Block,(source,revisionNow))) return true;
+            var original=bindings[address.Buffer.Block];
+            return original.Revision==revisionNow && !Changed(original.Source,source);
+        }
         bool Changed(ProductionSupplier a,ProductionSupplier b)=>a.Dock!=b.Dock || a.Buffer!=b.Buffer ||
-            !a.Stages.SequenceEqual(b.Stages) || revisions[a.Dock.LocalGrid]!=Revision(a.Dock.LocalGrid);
+            !a.Stages.SequenceEqual(b.Stages);
         IDisposable? job=null;
         job=Every(interval,async ct=>{
             var saved=LoadSchedule(name);
             if(saved==null){job?.Dispose();return;}
-            var plan=saved.Resolve(GetBlocks().ToArray());
+            var plan=saved.Resolve(GetBlocks(),Accept);
             void Hold(string status)=>report(new(plan?.GridId??0,null,saved.ReserveMW,
                 saved.Orders.OrderByDescending(o=>o.Priority).Select(o=>new OrderReport(o.Name,o.Priority,0,o.Target,status)).ToImmutableArray()));
             if(bound==null && plan==null){Hold("Unbound");return;}
@@ -118,17 +129,19 @@ public sealed partial class ModContext
             {
                 bound=plan!;
                 revision=Revision(bound.GridId);
-                revisions=bound.Sources.ToDictionary(s=>s.Dock.LocalGrid,s=>Revision(s.Dock.LocalGrid));
+
             }
             if(plan==null || plan.GridId!=bound.GridId || plan.Buffer!=bound.Buffer || plan.Destination!=bound.Destination ||
-               !plan.Stages.SequenceEqual(bound.Stages) || plan.Sources.Count()!=bound.Sources.Count() ||
-               bound.Sources.Zip(plan.Sources,Changed).Any(changed=>changed) || revision!=Revision(bound.GridId))
+               !plan.Stages.SequenceEqual(bound.Stages) ||
+               revision!=Revision(bound.GridId))
             {
                 job?.Dispose();
                 Hold("TopologyChanged");
                 return;
             }
             var result=await RunScheduleAsync(plan,saved.Paused,ct).ConfigureAwait(false);
+            if(plan.Sources.Count()<saved.Suppliers.Length+(saved.Supplier==null?0:1))
+                result=MarkOffline(result,saved.Suppliers.SelectMany(s=>s.Imports).Concat(saved.Supplier?.Imports??[]));
             if(result.Orders.Any(o=>o.Status=="TopologyChanged")) job?.Dispose();
             report(result);
         });

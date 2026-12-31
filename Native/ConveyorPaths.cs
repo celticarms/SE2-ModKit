@@ -6,10 +6,10 @@ namespace SE2ML.Native;
 
 public sealed partial class BlockObserver
 {
-    private Task<ConveyorPath?> FindPath(long gridId,InventoryKey source,InventoryKey destination,CancellationToken token)
+    private Task<ConveyorPath?> FindPath(long gridId,InventoryKey source,InventoryKey destination,ConnectorPair? dock,CancellationToken token)
         => WithInventories<ConveyorPath?>(map=>
             map.TryGetValue(source,out var a) && map.TryGetValue(destination,out var b)
-                ? PhysicalPath(gridId,source,destination,a,b,token) : null,gridId==0?null:gridId,token);
+                ? PhysicalPath(gridId,source,destination,a,b,token,dock) : null,gridId==0?null:gridId,token);
 
     private bool DockMatches(ConnectorPair dock,long player) =>
         connections.TryGetValue(dock.LocalBlock,out var local) &&

@@ -1,6 +1,24 @@
-# SE2SDK 0.33.7-alpha
+# SE2SDK 0.33.8-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Live docking and recovery in 0.33.8
+
+Start with two powered supplier grids physically supported when disconnected. Use a test save. The commands below use runtime block IDs. Replace the argument names with numbers.
+
+```text
+SupplyDesk paths homeCargo assembler target cargoA smelterA cargoB smelterB
+SupplyDesk network homeCargo assembler target cargoA smelterA cargoB smelterB
+SupplyDesk docks factoryGridId
+SupplyDesk undock supplierConnector factoryConnector
+SupplyDesk status
+SupplyDesk peer supplierConnector
+SupplyDesk dock supplierConnector factoryConnector
+```
+
+Paths reports native node counts for each input, output and connector crossing. Both suppliers must be docked to configure the line. A valid physical route can still reject an item or lack space. Undock releases a real connector. An unsupported grid can fall in gravity. Dock requires both ends in range. Check the peer ID and confirm the result with docks.
+
+The remaining supplier can take over automatically. When the original returns, it can contribute on the next pass. Save the world with an order in progress, exit and reopen it with SupplyDesk enabled. Check status before entering a new order. The mod restores the plan from local world settings and reads existing stock and queues. Moving the world to a different computer does not copy these settings. Use unique grid names. Recheck IDs after loading.
 
 ## Multiple suppliers in 0.33.7
 
@@ -15,7 +33,7 @@ SupplyDesk controls
 
 Align the yellow ports face to face. SupplyDesk network requires a physical conveyor route for local transfers as well as dock transfers. For your own schedules set `RequirePhysicalPath = true` to enforce this on the same grid. The API default remains false for compatibility.
 
-Check previews one step. Network saves the line and starts production. Supply one to eight cargo and smelter pairs. SupplyDesk discovers the links between those grids and prefers the original dock. It skips disconnected suppliers when their blocks are still loaded. Only steel plates may cross. The legacy start command pins one specific pair.
+Check previews one step. Network saves the line and starts production. Supply one to eight cargo and smelter pairs. SupplyDesk discovers the links between those grids and prefers the original dock. It skips disconnected or unresolved automatic suppliers. Only steel plates may cross. The legacy start command pins one specific pair.
 
 Use controls or Ctrl+Shift+M for the native pointer and Escape to release it. Use `SupplyDesk dwell` from the closed state for one-second hover activation. Pause and resume affect new work. Page cycles through groups of five when a mod supplies multiple orders. See [supplier selection](../SCRIPTING.md#multiple-suppliers).
 
@@ -149,7 +167,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.7-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.8-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -178,7 +196,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.33.7-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.33.8-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

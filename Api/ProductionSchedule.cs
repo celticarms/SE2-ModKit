@@ -94,6 +94,13 @@ public sealed partial class ModContext
                 if(yield<=0) return Result("WrongRecipe",stage);
                 var goal=new StockTarget(stage.Recipe,product,target,stage.BatchLimit);
                 bool deliver=Count(new(id,output),product)>0;
+                if(schedule.RequirePhysicalPath)
+                {
+                    if(await FindConveyorPathAsync(schedule.GridId,new(id,output),destination,ct).ConfigureAwait(false)==null)
+                        return Result("NoOutputPath",stage);
+                    if(!deliver && await FindConveyorPathAsync(schedule.GridId,schedule.Buffer,new(id,input),ct).ConfigureAwait(false)==null)
+                        return Result("NoInputPath",stage);
+                }
                 if(!deliver)
                 {
                     var queue=await block.ReadQueueAsync(ct).ConfigureAwait(false);
@@ -123,6 +130,13 @@ public sealed partial class ModContext
         return new(schedule.GridId,power,schedule.ReserveMW,reports.ToImmutable());
     }
 
+    internal static ProductionReport MarkOffline(ProductionReport report,IEnumerable<Guid> imports)
+    {
+        var expected=imports.ToHashSet();
+        return report with { Orders=report.Orders.Select(o=>o.Status=="MissingInput" &&
+            o.Product is Guid item && expected.Contains(item) ? o with {Status="SupplierOffline"} : o).ToImmutableArray() };
+    }
+
     public IDisposable ScheduleProduction(ProductionSchedule schedule,TimeSpan interval,Action<ProductionReport> report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -132,10 +146,18 @@ public sealed partial class ModContext
         var remotes=schedule.Sources.ToDictionary(s=>s.Dock.LocalGrid,s=>Revision(s.Dock.LocalGrid));
         IDisposable? job=null;
         job=Every(interval,async ct=>{
-            var update=Revision(schedule.GridId)!=revision || remotes.Any(r=>Revision(r.Key)!=r.Value) ?
+            bool Current(ProductionSupplier s)=>remotes[s.Dock.LocalGrid]==Revision(s.Dock.LocalGrid);
+            var active=schedule with
+            {
+                Supplier=schedule.Supplier is {} single && Current(single)?single:null,
+                Suppliers=schedule.Suppliers.Where(Current).ToImmutableArray()
+            };
+            var update=Revision(schedule.GridId)!=revision || schedule.Sources.Any(s=>!s.AutoDetect && !Current(s)) ?
                 new ProductionReport(schedule.GridId,null,schedule.ReserveMW,
                     orders.Select(o=>new OrderReport(o.Name,o.Priority,0,o.Target,"TopologyChanged")).ToImmutableArray()) :
-                await RunScheduleAsync(schedule,false,ct).ConfigureAwait(false);
+                await RunScheduleAsync(active,false,ct).ConfigureAwait(false);
+            if(active.Sources.Count()!=remotes.Count)
+                update=MarkOffline(update,schedule.Sources.SelectMany(s=>s.Imports));
             if(update.Orders.Any(o=>o.Status=="TopologyChanged")) job?.Dispose();
             report(update);
         });
