@@ -8,8 +8,8 @@ internal static class SdkProbe
     {
         ModelMarker portMarker=new("LargeConveyor_Front_02",null,new CameraMatrix() with {M41=.125,M42=1.375,M43=-1.875});
         BlockModelInfo sampleModel=new(Guid.NewGuid(),"press",default,default,default,1,false,
-            [portMarker,new("Terminal_Front_01",null,default)],[]);
-        if(sampleModel.ConveyorPorts.Length!=1 || sampleModel.FindAttachment("largeconveyor_front_02")?.LocalPosition!=new WorldPoint(.125,1.375,-1.875))
+            [portMarker,new("ConveyorLarge_Left01",null,default),new("ConveyorTop",null,default),new("Terminal_Front_01",null,default)],[]);
+        if(sampleModel.ConveyorPorts.Length!=3 || sampleModel.FindAttachment("largeconveyor_front_02")?.LocalPosition!=new WorldPoint(.125,1.375,-1.875))
             throw new Exception("Native attachment lookup failed");
         var timeline=AnimationTimeline.Parse("0,0,0;1,2,1;3,0,0");
         if(timeline.Sample(2).Travel!=1 || timeline.Sample(3,false).Light!=0 ||
@@ -215,7 +215,23 @@ internal static class SdkProbe
                 Draw();
                 if(!hud.Any(t=>t.Text.StartsWith("Last ")) || !hud.Any(t=>t.Text=="Page 2/2")) throw new Exception("Paging failed");
             }
-            Console.WriteLine("Production pause, held mouse, focus, resume and page controls passed.");
+            testReport=testReport with {Orders=[testReport.Orders[0]]};
+            using(var controls=observer.CreateProductionControls(()=>testReport,()=>heldOrder,value=>heldOrder=value))
+            {
+                if(!controls.TryOpen()) throw new Exception("Production cursor rejected");
+                HudCursor.Captured=HudCursor.Owner;
+                Draw();
+                Draw(buttons:MouseButtons.Left);
+                Draw(buttons:MouseButtons.Left);
+                if(!heldOrder || !controls.HasCursor) throw new Exception("Captured pause failed");
+                Draw();
+                Draw(buttons:MouseButtons.Left);
+                if(heldOrder) throw new Exception("Captured resume failed");
+                Draw(default(KeyboardState).With(27));
+                if(controls.IsOpen) throw new Exception("Cursor still open after Escape");
+                HudCursor.Captured=null;
+            }
+            Console.WriteLine("Production pause, cursor capture and release, held mouse, focus, resume and page controls passed.");
             await console.Execute("SdkProbe panel on");
             Draw();
             if(!hud.Any(t=>t.Text.StartsWith("REFINERIES")) || !shapes.Any(s=>s.Kind==DrawKind.ScreenQuad))

@@ -16,6 +16,33 @@ public sealed partial class BlockObserver
 {
     // Consume the launch request once, even if loading fails. Never carry it into a later save.
     private static int studioConsumed;
+
+    // Probe in local gravity coordinates. A static prefab above terrain can become dynamic in Survival.
+    private bool TryFoundation(Vector3D camera,Vector3 forward,Vector3 across,Vector3D radial,
+        long planetId,double span,out Vector3D surface)
+    {
+        surface=default;
+        var physics=Session.SessionComponents.Components.OfType<Keen.VRage.Physics.IPhysics>().First();
+        for(int sample=0;sample<32;sample++)
+        {
+            var spot=sample<5?camera+forward*(16+sample*3)-across*2.5f:
+                camera+forward*(float)(32*Math.Cos(sample*Math.PI/16))+across*(float)(32*Math.Sin(sample*Math.PI/16));
+            double Height(double offset)
+            {
+                var from=spot+radial*30+across*(float)offset;
+                var hit=QueryPhysics(physics,Point(from),Point(from-radial*350)).FirstOrDefault();
+                return hit!=null && hit.EntityId==planetId ? 30-hit.Distance : double.NaN;
+            }
+            double a=Height(0),b=Height(span);
+            if(!double.IsFinite(a+b) || Math.Abs(a-b)>1.3) continue;
+            var mid=Height(span/2);
+            if(!double.IsFinite(mid) || mid>Math.Max(a,b)+2) continue;
+            surface=spot+radial*Math.Min(a,b);
+            LoaderRuntime.Log($"Terrain supports {sample} heights {a:F3} {mid:F3} {b:F3}");
+            return true;
+        }
+        return false;
+    }
     private async Task PlaceStudioBlock(string worldName)
     {
         const string prefix="-se2studio:";
@@ -132,28 +159,9 @@ public sealed partial class BlockObserver
                     var horizontal=sight-up*Vector3.Dot(sight,up);
                     if(horizontal.LengthSquared()>.01f)forward=Vector3.Normalize(horizontal);
                     var across=Vector3.Normalize(Vector3.Cross(forward,up));
-                    var physics=Session.SessionComponents.Components.OfType<Keen.VRage.Physics.IPhysics>().First();
-                    bool suitable=false;
-                    for(int sample=0;sample<32;sample++){
-                        var spot=sample<5?aim.origin+forward*(16+sample*3)-across*2.5f:
-                            aim.origin+forward*(float)(32*Math.Cos(sample*Math.PI/16))+across*(float)(32*Math.Sin(sample*Math.PI/16));
-                        double Height(double offset){
-                            var from=spot+radial*30+across*(float)offset;
-                            var hits=QueryPhysics(physics,Point(from),Point(from-radial*350));
-                            var hit=hits.FirstOrDefault();
-                            return hit!=null && hit.EntityId==planet.EntityId
-                                ? 30-hit.Distance : double.NaN;
-                        }
-                        double a=Height(0),b=Height(7.5);
-                        if(!double.IsFinite(a+b) || Math.Abs(a-b)>1.3)continue;
-                        var mid=Height(3.75);
-                        if(!double.IsFinite(mid) || mid>Math.Max(a,b)+2)continue;
-                        origin=spot+radial*(Math.Min(a,b)+int.Parse(jointArg![10..])*.25+.65);
-                        LoaderRuntime.Log($"Lift terrain sample {sample} heights {a:F3} {mid:F3} {b:F3}");
-                        suitable=true;
-                        break;
-                    }
-                    if(!suitable)throw new InvalidOperationException("No level terrain for both supports.");
+                    if(!TryFoundation(aim.origin,forward,across,radial,planet.EntityId,7.5,out var surface))
+                        throw new InvalidOperationException("No level terrain for both supports.");
+                    origin=surface+radial*(int.Parse(jointArg![10..])*.25+.65);
                 }
                 if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,origin,
                     Quaternion.CreateFromForwardUp(forward,up),jointArg!=null || args.Contains("-se2building")?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,reader))

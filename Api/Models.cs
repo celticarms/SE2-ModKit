@@ -14,7 +14,10 @@ public sealed record ModelMarker(string Name,string? Type,CameraMatrix Matrix)
     /// <summary>Conveyor marker by native naming convention. Does not imply a connected inventory.</summary>
     public bool IsConveyorPort => Name.StartsWith("LargeConveyor_",StringComparison.OrdinalIgnoreCase) ||
         Name.StartsWith("SmallConveyor_",StringComparison.OrdinalIgnoreCase) ||
-        Name.StartsWith("Conveyor_",StringComparison.OrdinalIgnoreCase);
+        Name.StartsWith("Conveyor_",StringComparison.OrdinalIgnoreCase) ||
+        Name.StartsWith("ConveyorLarge_",StringComparison.OrdinalIgnoreCase) ||
+        Name.StartsWith("ConveyorSmall_",StringComparison.OrdinalIgnoreCase) ||
+        Name is "ConveyorLeft" or "ConveyorRight" or "ConveyorTop" or "ConveyorBottom" or "ConveyorFront" or "ConveyorBack";
 }
 public sealed record ConstructionStage(float LowerBound,string? AssetName);
 public sealed record BlockModelInfo(Guid DefinitionId,string AssetName,WorldPoint Min,WorldPoint Max,

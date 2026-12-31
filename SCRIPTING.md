@@ -1,4 +1,23 @@
-# SE2ML 0.33.6 scripting guide
+# SE2ML 0.33.7 scripting guide
+
+## Multiple suppliers
+
+Call `api.GetInboundDocks(factoryGridId)` to list reciprocal connections directed into the factory. Choose one pair for each permitted source. The grid IDs must be distinct.
+
+```csharp
+var line = plan with {
+    Supplier = null,
+    Suppliers = [
+        new ProductionSupplier(pairA, cargoA, [steel], [stageA], 1) { AutoDetect = true },
+        new ProductionSupplier(pairB, cargoB, [steel], [stageB], 1) { AutoDetect = true }
+    ]
+};
+var preview = await api.RunScheduleAsync(line, token: ct);
+```
+
+The legacy Supplier and Suppliers share a limit of eight grids. AutoDetect permits a replacement dock between the same two grids. It never attaches hardware. A disconnected, loaded supplier can rejoin on the next pass. A missing saved block, grid split or merge still requires inspection. Balance favors available material, ready output and staged inputs. It subtracts pending production and shares remaining batches among idle producers. The starting grid rotates after queue or resupply. Each tick issues at most one action. Batch counts and material quantities can differ.
+
+CreateProductionControls returns a disposable panel controller. Call TryOpen on request, check HasCursor and call Close to release input. DwellEnabled is optional. Use a single panel per active HUD.
 
 ## Cross-grid production
 

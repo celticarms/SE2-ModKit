@@ -6,6 +6,9 @@ namespace SE2ML;
 public sealed record ProductionSupplier(ConnectorPair Dock,InventoryKey Buffer,ImmutableArray<Guid> Imports,
     ImmutableArray<ProductionStage> Stages,float ReserveMW=0)
 {
+    /// <summary>Allow another reciprocal connector pair between these same two grids.</summary>
+    public bool AutoDetect { get; init; }
+
     internal void Validate(ProductionSchedule plan)
     {
         if(Dock.RemoteGrid!=plan.GridId || Dock.LocalGrid<=0 || Dock.LocalGrid==plan.GridId ||
@@ -23,13 +26,13 @@ public sealed partial class ModContext
     private static bool IsAction(string status)=>status is "Deliver" or "Feed" or "Queued" or
         "PreviewDeliver" or "PreviewFeed" or "PreviewQueue" or "Resupply" or "PreviewResupply";
 
-    private async Task<OrderReport> SupplyAsync(ProductionSchedule plan,ProductionSupplier supplier,GridStock home,
+    private async Task<OrderReport> SupplyAsync(ProductionSchedule plan,ProductionSupplier supplier,GridStock home,GridStock source,
         ProductionOrder order,Guid item,decimal missing,bool preview,CancellationToken ct)
     {
         var pair=supplier.Dock;
         OrderReport State(string status)=>new(order.Name,order.Priority,0,order.Target,status,pair.LocalBlock,item,missing);
         if(GetConnectorPair(pair.LocalBlock)!=pair) return State("DockChanged");
-        var source=await ReadGridLogisticsAsync(pair.LocalGrid,ct).ConfigureAwait(false);
+
         if(!source.IsCurrentGrid || !home.IsCurrentGrid || !source.Bins.TryGetValue(supplier.Buffer,out var bin))
             return State("TopologyChanged");
         var available=bin.Items.GetValueOrDefault(item);

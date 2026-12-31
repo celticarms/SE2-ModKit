@@ -1,5 +1,7 @@
 namespace SE2ML;
 
+internal sealed class WorldClosingException() : OperationCanceledException("World is unloading.");
+
 public sealed record InventoryChange(InventoryKey Inventory, Guid Item, string Name, decimal Delta);
 /// <summary>Inferred from a unique recipe matching consumption and output in one inventory signal.</summary>
 public sealed record ProductionCompletion(long BlockId, Guid Recipe);
@@ -98,6 +100,7 @@ public sealed partial class ModContext
                     await work(token).ConfigureAwait(false);
                 } while (repeat);
             }
+            catch (WorldClosingException) { }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { log($"Scheduled job stopped: {ex}"); }
             finally { stop.Dispose(); }

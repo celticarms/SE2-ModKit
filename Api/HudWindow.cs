@@ -157,8 +157,10 @@ public sealed partial class HudWindow : IDisposable
         return s[..(char.IsHighSurrogate(s[63]) ? 63 : 64)];
     }
 
+    internal bool CursorOnly { get; init; }
     private void Draw(ClientFrame frame)
     {
+        if(CursorOnly) return;
         if(Interlocked.Exchange(ref reset,0)!=0 || !HasCursor || !frame.Gui.Focused || !frame.Gui.HudVisible())
         {
             dragging=closing=resizing=false;

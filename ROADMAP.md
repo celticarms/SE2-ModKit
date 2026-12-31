@@ -102,6 +102,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.34 · Production and logistics
 
+[0.33.7](releases/0.33.7-alpha.md) adds multiple supplier grids, automatic dock selection, production load balancing and a dashboard with native cursor capture.
+
 [0.33.6](releases/0.33.6-alpha.md) links a supplier and a factory through one connector pair. Saved orders support pause, resume and a paged HUD. SupplyDesk demonstrates the workflow.
 
 [0.33.5](releases/0.33.5-alpha.md) adds connector-specific routing, automatic intermediate production, priority and power checks, and the ProductionDesk HUD.

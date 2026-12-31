@@ -7,10 +7,11 @@ public sealed partial class BlockObserver
 {
     private async Task<T> WithInventories<T>(Func<Dictionary<InventoryKey,InventoryComponent>,T> action,long? gridId=null,CancellationToken token=default)
     {
-        if (closed) throw new InvalidOperationException("Session closed");
+        if (closed) throw new WorldClosingException();
         var scene = Session.Scene;
         await scene.MoveToDCS();
-        if (closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading)
+        if (closed || Session.IsUnloading) throw new WorldClosingException();
+        if (!scene.IsCurrentThreadDCS())
             throw new InvalidOperationException("Server simulation unavailable");
         var map = new Dictionary<InventoryKey,InventoryComponent>();
         foreach (var (block,id) in ids)

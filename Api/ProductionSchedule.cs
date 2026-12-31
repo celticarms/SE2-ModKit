@@ -9,6 +9,8 @@ public sealed record ProductionSchedule(long GridId,InventoryKey Buffer,Inventor
     ImmutableArray<ProductionStage> Stages,ImmutableArray<ProductionOrder> Orders,float ReserveMW=0)
 {
     public ProductionSupplier? Supplier { get; init; }
+    public ImmutableArray<ProductionSupplier> Suppliers { get; init; }=[];
+    internal IEnumerable<ProductionSupplier> Sources=>Supplier==null?Suppliers:Suppliers.Prepend(Supplier);
     public bool RequirePhysicalPath { get; init; }
 
     internal ProductionOrder[] Ranked()
@@ -19,7 +21,9 @@ public sealed record ProductionSchedule(long GridId,InventoryKey Buffer,Inventor
             Orders.Any(o=>o.Target<=0 || string.IsNullOrWhiteSpace(o.Name) || !Stages.Any(s=>s.Product==o.Product)) ||
             Orders.Select(o=>o.Product).Distinct().Count()!=Orders.Length)
             throw new ArgumentException("Use a nonnegative power reserve, external bins and one producer and order per product.");
-        Supplier?.Validate(this);
+        if(Suppliers.IsDefault || Sources.Count()>8 || Sources.Select(s=>s.Dock.LocalGrid).Distinct().Count()!=Sources.Count())
+            throw new ArgumentException("Configure up to eight distinct supplier grids.");
+        foreach(var source in Sources) source.Validate(this);
         return Orders.OrderByDescending(o=>o.Priority).ToArray();
     }
 }
@@ -74,9 +78,9 @@ public sealed partial class ModContext
                 if(!stages.TryGetValue(product,out var stage))
                 {
                     var missing=target-Count(destination,product);
-                    if(schedule.Supplier is not {} supplier || !supplier.Imports.Contains(product))
+                    if(!schedule.Sources.Any(s=>s.Imports.Contains(product)))
                         return Result("MissingInput",item:product,missing:missing);
-                    var next=await SupplyAsync(schedule,supplier,stock,order,product,missing,preview,ct).ConfigureAwait(false);
+                    var next=await BalanceSupplyAsync(schedule,stock,order,product,missing,preview,ct).ConfigureAwait(false);
                     issued=IsAction(next.Status);
                     return next with { Stored=stored,Target=order.Target };
                 }
@@ -125,11 +129,10 @@ public sealed partial class ModContext
         if(interval<TimeSpan.FromSeconds(1)) throw new ArgumentOutOfRangeException(nameof(interval));
         var orders=schedule.Ranked();
         var revision=Revision(schedule.GridId);
-        var remote=schedule.Supplier?.Dock.LocalGrid ?? schedule.GridId;
-        var remoteRevision=Revision(remote);
+        var remotes=schedule.Sources.ToDictionary(s=>s.Dock.LocalGrid,s=>Revision(s.Dock.LocalGrid));
         IDisposable? job=null;
         job=Every(interval,async ct=>{
-            var update=Revision(schedule.GridId)!=revision || Revision(remote)!=remoteRevision ?
+            var update=Revision(schedule.GridId)!=revision || remotes.Any(r=>Revision(r.Key)!=r.Value) ?
                 new ProductionReport(schedule.GridId,null,schedule.ReserveMW,
                     orders.Select(o=>new OrderReport(o.Name,o.Priority,0,o.Target,"TopologyChanged")).ToImmutableArray()) :
                 await RunScheduleAsync(schedule,false,ct).ConfigureAwait(false);

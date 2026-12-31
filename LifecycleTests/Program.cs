@@ -33,12 +33,31 @@ using SE2ML;
     try { (testPlan with {Supplier=supplier with {Dock=new(8,9,1,2)}}).Ranked(); }
     catch(ArgumentException){wrongDirection=true;}
     Check(wrongDirection);
+    Check(ModContext.SupplierShare(16,0,1,2)==8);
+    Check(ModContext.SupplierShare(16,10,2,2)==4);
+    Check(ModContext.SupplierShare(1,2,1,2)==0);
+    var extraSource=supplier with {Dock=new(12,13,3,1),Buffer=new(14,0),AutoDetect=true};
+    ConnectorPair rerouted=new(30,31,3,1);
+    Check(ModContext.SelectDock(extraSource,null,[new(30,31,8,1),rerouted])==rerouted);
+    Check(ModContext.SelectDock(extraSource,null,[new(30,31,3,4)])==null);
+    Check(ModContext.SelectDock(extraSource with {AutoDetect=false},null,[rerouted])==null);
+    Check(ModContext.SelectDock(extraSource,extraSource.Dock,[rerouted])==extraSource.Dock);
+    var multi=testPlan with {Supplier=supplier,Suppliers=[extraSource]};
+    Check(multi.Ranked().Length==2 && multi.Sources.Count()==2);
+    bool duplicateSource=false;
+    try{(multi with {Suppliers=[supplier]}).Ranked();}catch(ArgumentException){duplicateSource=true;}
+    Check(duplicateSource);
     BlockInfo Site(int number,long grid)=>new(number,grid,part,"test")
         {GridName=grid==1?"Home":"Supplier",Properties=new("Test",new(number,0,0),default,1,1,1)};
     BlockInfo[] sites=[Site(1,1),Site(2,1),Site(3,1),Site(4,2),Site(5,2)];
     ProductionAddress Addr(int index)=>ProductionAddress.Capture(sites[index]);
     SavedSchedule savedPlan=new(new(Addr(0),0),new(Addr(0),0),[new(Addr(1),bar,part,1)],
         [new("Part",part,2)],1,false,new(Addr(3),Addr(2),new(Addr(4),0),[ore],[],1),true);
+    var moreSites=sites.Append(Site(6,3) with {GridName="Other"}).ToArray();
+    var secondAddr=ProductionAddress.Capture(moreSites[^1]);
+    var savedMulti=savedPlan with { Suppliers=[new(secondAddr,Addr(2),new(secondAddr,0),[ore],[],0){AutoDetect=true}] };
+    var rebound=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedMulti))!.Resolve(moreSites);
+    Check(rebound?.Sources.Count()==2 && rebound.Suppliers.Single().AutoDetect && rebound.Suppliers[0].Dock.LocalGrid==3);
     var restoredPlan=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedPlan))!;
     Check(restoredPlan.Paused && restoredPlan.Resolve(sites.Select(b=>b with {Id=b.Id+100}).ToArray())?.Supplier?.Dock==new ConnectorPair(104,103,2,1));
     Check(restoredPlan.Resolve([..sites,sites[1] with {Id=22}])==null && restoredPlan.Resolve(sites[..4])==null);
