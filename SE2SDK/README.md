@@ -1,6 +1,10 @@
-# SE2SDK 0.33.1-alpha
+# SE2SDK 0.33.2-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Grid logistics in 0.33.2
+
+Build Examples/GridLogistics or use the GridLogistics Visual Studio starter. Run `GridLogistics <grid ID>` in the developer console. It shows inventory count, reciprocal pairs, the twelve largest stock totals, machine batches and resource rates. Use the runtime grid ID from the block inspector. The command is read-only.
 
 ## Native terminal groups in 0.33
 
@@ -90,7 +94,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.1-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.2-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -119,7 +123,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.33.1-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.33.2-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

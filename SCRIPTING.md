@@ -1,4 +1,28 @@
-# SE2ML 0.33.1 scripting guide
+# SE2ML 0.33.2 scripting guide
+
+## Grid logistics
+
+Use a current grid ID from `Api.GetBlocks()`. Read a fresh snapshot before each decision. This example assumes the player has chosen different source and target blocks, an item GUID and a positive amount.
+
+```csharp
+var stock = await Api.ReadGridLogisticsAsync(gridId, token);
+if (stock.Bins.TryGetValue(source, out var bin) && bin.Peers.Contains(target)
+    && bin.Items.GetValueOrDefault(item) >= amount)
+{
+    var plan = await stock.TransferAsync(source, target, item, amount, token: token);
+    if (confirmed && plan.Steps[0].MassLimitedAmount >= amount)
+    {
+        var result = await stock.TransferAsync(source, target, item, amount, false, token);
+        Api.Log($"{result.Steps[0].Status}, moved {result.Moved}");
+    }
+}
+```
+
+Totals cover all scanned inventories on that grid, including isolated slots. Peers indicate mutual native reachability within the grid. Filters, access and capacity still apply. Use RouteAsync for cross-grid routes. Preview reserves nothing. The checked write compares both counts of the chosen item on the simulation thread. Stale means neither inventory was changed by this request. Rescan after a move or refusal. A route may move less than requested. Missing sources or lost access can throw. Cancel work on unload.
+
+For an assembler, call `await block.EnsureQueuedAsync(recipeId, 3, token: token)` to plan a minimum of three batches. Pass `preview: false` to read again and append the deficit using an optimistic queue edit. Active and repeated waiting entries count toward the minimum (1-100). Ready means no addition was needed. Refused requires review. This targets pending work, so repeating after completion can create more products.
+
+Poll `Api.GetGridResources(gridId)` with the scheduler. Electricity is in MW and fluid rates are in L/s. Headroom is available minus consumed. Shortfall is tracked demand above consumption, which can include battery charging. UnderfedBlocks lists local unsupplied consumers. Electricity can cover a connected group. Missing samples are unknown. Resource and queue reads are independent of the inventory tick.
 
 ## Native terminal groups
 

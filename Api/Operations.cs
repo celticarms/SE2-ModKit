@@ -4,6 +4,10 @@ namespace SE2ML;
 
 public sealed record QueueSnapshot(long BlockId,MachineQueueEntry? Active,ImmutableArray<MachineQueueEntry> Waiting)
 {
+    public long CountBatches(Guid recipe) =>
+        Waiting.Where(e=>e.Recipe==recipe).Sum(e=>(long)e.Batches) +
+        (Active is {} a && a.Recipe==recipe ? a.Batches : 0);
+
     internal bool Matches(QueueSnapshot live) => BlockId==live.BlockId && Active==live.Active &&
         !Waiting.IsDefault && Waiting.SequenceEqual(live.Waiting);
 }
@@ -80,12 +84,18 @@ public sealed record RouteResult(decimal Requested,bool Preview,ImmutableArray<R
 }
 
 internal sealed record RouteRequest(InventoryKey Source,ImmutableArray<InventoryKey> Targets,
-    Guid Item,decimal Amount,bool Preview,long Player);
+    Guid Item,decimal Amount,bool Preview,long Player,InventoryCounts? Expected=null,long? GridId=null);
 
 public sealed partial class ModContext
 {
-    public async Task<RouteResult> RouteAsync(InventoryKey source,IEnumerable<InventoryKey> destinations,
+    public Task<RouteResult> RouteAsync(InventoryKey source,IEnumerable<InventoryKey> destinations,
         Guid item,decimal amount,bool preview=true,CancellationToken token=default)
+    {
+        return RouteCoreAsync(source,destinations,item,amount,preview,token,null);
+    }
+
+    internal async Task<RouteResult> RouteCoreAsync(InventoryKey source,IEnumerable<InventoryKey> destinations,
+        Guid item,decimal amount,bool preview,CancellationToken token,InventoryCounts? expected,long? gridId=null)
     {
         ArgumentNullException.ThrowIfNull(destinations);
         var targets=destinations.Take(65).ToImmutableArray();
@@ -97,6 +107,6 @@ public sealed partial class ModContext
         if(Session is not { HasServerAuthority:true,LocalOnly:true,LocalPlayerId:long player } ||
             Block(source.BlockId)?.CanEditProperties!=true || Volatile.Read(ref Operations.Route) is not {} route)
             throw new InvalidOperationException("Routing requires an editable local source.");
-        return await route(new(source,targets,item,amount,preview,player),linked.Token).ConfigureAwait(false);
+        return await route(new(source,targets,item,amount,preview,player,expected,gridId),linked.Token).ConfigureAwait(false);
     }
 }

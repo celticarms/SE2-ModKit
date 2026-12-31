@@ -25,6 +25,7 @@ public static partial class InventoryAccess
             (source,destination,definition,amount));
 
     internal static Func<Task<InventoryInfo[]>>? Scan;
+    internal static Func<long?,CancellationToken,Task<InventoryInfo[]>>? ScanGrid;
     internal static Func<InventoryKey,InventoryKey,Guid,Task<InventoryTrial?>>? Trial;
     public static Task<InventoryInfo[]> ReadInventoriesAsync(this ModContext context) =>
         (Volatile.Read(ref Scan) ?? throw new InvalidOperationException("No native session"))();

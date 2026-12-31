@@ -5,7 +5,7 @@ namespace SE2ML.Native;
 
 public sealed partial class BlockObserver
 {
-    private async Task<T> WithInventories<T>(Func<Dictionary<InventoryKey,InventoryComponent>,T> action)
+    private async Task<T> WithInventories<T>(Func<Dictionary<InventoryKey,InventoryComponent>,T> action,long? gridId=null,CancellationToken token=default)
     {
         if (closed) throw new InvalidOperationException("Session closed");
         var scene = Session.Scene;
@@ -15,17 +15,21 @@ public sealed partial class BlockObserver
         var map = new Dictionary<InventoryKey,InventoryComponent>();
         foreach (var (block,id) in ids)
         {
-            if (block.IsDestroyed) continue;
+            token.ThrowIfCancellationRequested();
+            if (block.IsDestroyed || (gridId.HasValue && (!grids.TryGetValue(block.Grid,out var grid) || grid.Id!=gridId))) continue;
             foreach (var component in block.Entity.Components)
                 if (component is InventoryComponent inv) map.Add(new(id,inv.InventoryIndex),inv);
         }
         return action(map);
     }
 
-    private Task<InventoryInfo[]> ScanInventories() => WithInventories(map =>
+    private Task<InventoryInfo[]> ScanInventories() => ScanGrid(null,default);
+
+    private Task<InventoryInfo[]> ScanGrid(long? gridId,CancellationToken token) => WithInventories(map =>
     {
         var keys = map.ToDictionary(p => p.Value,p => p.Key);
-        var owners = ids.ToDictionary(p => p.Value,p => p.Key);
+        var selected = map.Keys.Select(k=>k.BlockId).ToHashSet();
+        var owners = ids.Where(p=>selected.Contains(p.Value)).ToDictionary(p => p.Value,p => p.Key);
         return map.Select(pair =>
         {
             var (key,inv) = pair;
@@ -38,7 +42,7 @@ public sealed partial class BlockObserver
             return new InventoryInfo(key,info.GridId,block.Grid.DisplayName.ToString(),
                 info.Properties!.Name,stacks,connected) { Mass = (decimal)inv.Mass.Current, MassLimit = (decimal)inv.Mass.Max };
         }).ToArray();
-    });
+    },gridId,token);
 
     private Task<decimal> Transfer(InventoryKey source, InventoryKey destination, Guid definition, decimal amount)
         => WithInventories(map =>

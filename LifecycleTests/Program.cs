@@ -2,6 +2,23 @@ using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
 {
+    var plate=Guid.NewGuid();
+    var other=Guid.NewGuid();
+    var queue=new QueueSnapshot(1,new(plate,3),[new(plate,2),new(other,8),new(plate,1)]);
+    Check(queue.CountBatches(plate)==6 && queue.CountBatches(other)==8 && queue.CountBatches(Guid.NewGuid())==0);
+    InventoryKey a=new(1,0), b=new(2,0), c=new(3,0);
+    using var stop=new CancellationTokenSource();
+    var scan=new GridStock(new ModContext("test",_=>{}),1,stop.Token,[
+        new(a,1,"test","A",[new(plate,"plate",3),new(plate,"plate",2)],[a,b,b,c]),
+        new(b,1,"test","B",[new(plate,"plate",1)],[a]),
+        new(c,1,"test","C",[],[])]);
+    Check(scan.Totals[plate]==6 && scan.Bins[a].Items[plate]==5);
+    Check(scan.Bins[a].Peers.SequenceEqual([b]) && scan.Bins[c].Peers.IsEmpty);
+    stop.Cancel();
+    Check(scan.TransferAsync(a,b,plate,1,false).IsCanceled);
+    var resource=new GridResource("Electricity",new(10,7,12),[2]);
+    Check(resource.Headroom==3 && resource.Shortfall==5);
+    Console.WriteLine("Grid stock, links, cancellation, queues and supply passed");
     var guard = new ModManager.DetachGuard();
     Check(!guard.Hold(false, 0));
     Check(guard.Hold(true, 100));

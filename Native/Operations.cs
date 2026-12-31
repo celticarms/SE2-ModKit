@@ -61,16 +61,14 @@ public sealed partial class BlockObserver
             if(recipe.Guid!=addition.Recipe) continue;
             if(!machine.TryEnqueueRecipe(recipe,addition.Batches)) return null;
             var after=ReadQueue();
-            long Count(QueueSnapshot snapshot)=>snapshot.Waiting.Where(e=>e.Recipe==addition.Recipe).Sum(e=>(long)e.Batches)
-                +(snapshot.Active is {} a && a.Recipe==addition.Recipe ? a.Batches : 0);
-            if(Count(after)-Count(before)!=addition.Batches)
+            if(after.CountBatches(addition.Recipe)-before.CountBatches(addition.Recipe)!=addition.Batches)
                 throw new InvalidOperationException("Unexpected batch count. Read the queue before retrying.");
             return after;
         }
         return null;
     }
 
-    private Task<RouteResult> Route(RouteRequest request,CancellationToken token) => WithInventories(map=>RouteCore(request,token,map));
+    private Task<RouteResult> Route(RouteRequest request,CancellationToken token) => WithInventories(map=>RouteCore(request,token,map),request.GridId,token);
 
     private RouteResult RouteCore(RouteRequest request,CancellationToken token,Dictionary<InventoryKey,InventoryComponent> map)
     {
@@ -80,6 +78,15 @@ public sealed partial class BlockObserver
         ItemDefinition? item=null;
         foreach(var stack in source.Items)
             if(stack.Definition.Guid==request.Item) { item=stack.Definition; break; }
+        if(request.Expected is {} expected)
+        {
+            var key=request.Targets.Single();
+            if(!CanWrite(key.BlockId,request.Player) || !map.TryGetValue(key,out var destination))
+                return new(request.Amount,request.Preview,[new(key,0,"Unavailable")]);
+            if(item==null || expected.Source!=(decimal)source.CountItem(item) ||
+                expected.Destination!=(decimal)destination.CountItem(item))
+                return new(request.Amount,request.Preview,[new(key,0,"Stale")]);
+        }
         if(item==null || request.Amount>(decimal)source.CountItem(item) ||
             (decimal)(Keen.VRage.Library.Mathematics.FixedPoint)request.Amount!=request.Amount ||
             ClientAccess.Current?.Session.RecipeCatalog.Items.TryGetValue(request.Item,out var spec)!=true ||

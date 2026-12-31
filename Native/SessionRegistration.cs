@@ -157,6 +157,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref Operations.RecipeTrial,(id,recipe,viewer,t)=>CraftCore(id,recipe,1,true,viewer,t));
         Volatile.Write(ref StationAccess.Panel,Panel);
         Volatile.Write(ref InventoryAccess.Scan,ScanInventories);
+        Volatile.Write(ref InventoryAccess.ScanGrid,ScanGrid);
         Volatile.Write(ref InventoryAccess.Trial,TrialTransfer);
         Volatile.Write(ref InventoryAccess.Move,Transfer);
         Volatile.Write(ref InventoryAccess.Edit,EditInventory);
@@ -343,6 +344,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref StationAccess.Panel,null);
         screens.Clear();
         Volatile.Write(ref InventoryAccess.Scan,null);
+        Volatile.Write(ref InventoryAccess.ScanGrid,null);
         Volatile.Write(ref InventoryAccess.Trial,null);
         Volatile.Write(ref InventoryAccess.Move,null);
         Volatile.Write(ref InventoryAccess.Edit,null);
