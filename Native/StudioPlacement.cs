@@ -2,6 +2,7 @@ using Keen.Game2.Simulation.WorldObjects.CubeGrids.Damage;
 using Keen.VRage.Core.Game.Components;
 using Keen.Game2.Client.GameSystems.Blueprints;
 using Keen.Game2.Simulation.Utils;
+using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.VRage.Core.Game.Systems;
 using Keen.VRage.DCS.Components;
@@ -22,15 +23,20 @@ public sealed partial class BlockObserver
         var request=args.FirstOrDefault(a=>a.StartsWith(prefix,StringComparison.Ordinal));
         if(request==null || Interlocked.Exchange(ref studioConsumed,1)!=0)return;
         LoaderRuntime.Log($"Studio world '{worldName}', grids {nextGrid}, role {ServerRole()}");
-        if(!args.Contains("-startContent:EmptyWorld") || !Guid.TryParseExact(request[prefix.Length..],"D",out var prefab)
-            || nextGrid!=0 || ServerRole()!=NetworkRole.SinglePlayer ||
-            worldName.Length!=0 && !worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase)){
-            LoaderRuntime.Log("Studio placement skipped outside the empty test session.");
+        const string liftPrefix="-se2lift:";
+        var deckArg=args.FirstOrDefault(a=>a.StartsWith(liftPrefix,StringComparison.Ordinal));
+        var lift=deckArg!=null && args.Contains("-se2pair") && args.Contains("-startContent:SurvivalNOFTUE") &&
+            args.Any(a=>a.StartsWith("-se2joint:"));
+        if((!lift && !args.Contains("-startContent:EmptyWorld")) || !Guid.TryParseExact(request[prefix.Length..],"D",out var prefab)
+            || (!lift && nextGrid!=0) || ServerRole()!=NetworkRole.SinglePlayer ||
+            worldName.Length!=0 && !worldName.StartsWith(lift?"Quick Start Survival":"Empty World",StringComparison.OrdinalIgnoreCase)){
+            LoaderRuntime.Log("Studio placement skipped outside the requested test session.");
             return;
         }
         try
         {
             var scene=Session.Scene;
+            if(lift)await Task.Delay(21000).ConfigureAwait(false);
             for(int attempt=0;attempt<60 && !closed;attempt++){
                 await Task.Delay(500).ConfigureAwait(false);
                 if(closed)return;
@@ -39,13 +45,13 @@ public sealed partial class BlockObserver
                 var aim=await camera.Aim().ConfigureAwait(false);
                 if(aim.direction.LengthSquared()<.9)continue;
                 await scene.MoveToDCS();
-                if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading || nextGrid!=0 ||
+                if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading || (!lift && nextGrid!=0) ||
                     ServerRole()!=NetworkRole.SinglePlayer)return;
                 // The server can start before the new world's display name has been assigned.
                 if(worldName.Length==0){
                     worldName=FindWorld?.Invoke(Session)?.DisplayName ?? "";
                     if(worldName.Length==0)continue;
-                    if(!worldName.StartsWith("Empty World",StringComparison.OrdinalIgnoreCase))return;
+                    if(!worldName.StartsWith(lift?"Quick Start Survival":"Empty World",StringComparison.OrdinalIgnoreCase))return;
                     LoaderRuntime.Log($"Studio confirmed delayed world name '{worldName}'.");
                 }
                 var builder=new GridBuilder(Session);
@@ -55,7 +61,7 @@ public sealed partial class BlockObserver
                     if(!int.TryParse(jointArg[10..],out int offset) || offset is <6 or >25)
                         throw new ArgumentException("Invalid joint rig height.");
                     blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|0|{-offset}|0|0|0|0.5|0|4|1|\n";
-                    if(args.Contains("-se2pair")){
+                    if(!lift && args.Contains("-se2pair")){
                         for(int dx=10;dx<=30;dx+=10)
                             blueprint+=$"b22450b6-ad1d-4902-a768-f54adb49516f|{dx}|{-offset}|0|0|0|0.5|0|4|1|\n";
                         blueprint+=$"{prefab:D}|30|0|0|0|0|0.5|0|4|1|\n";
@@ -94,15 +100,91 @@ public sealed partial class BlockObserver
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
                 var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
-                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,aim.origin+aim.direction*((args.Contains("-se2glow") || args.Contains("-se2signals")) && rig==null ? 8 : 16),
+                var origin=aim.origin+aim.direction*((args.Contains("-se2glow") || args.Contains("-se2signals")) && rig==null ? 8 : 16);
+                if(lift){
+                    if(ClientAccess.Current?.Session is not {Creative:false} session || session.Planets.Length==0)continue;
+                    var planet=session.Planets.OrderBy(p=>Vector3D.Distance(origin,new Vector3D(p.Center.X,p.Center.Y,p.Center.Z))-p.MaximumRadius).First();
+                    var center=new Vector3D(planet.Center.X,planet.Center.Y,planet.Center.Z);
+                    var radial=Vector3D.Normalize(origin-center);
+                    LoaderRuntime.Log($"Lift planet {planet.Name} radius {planet.MaximumRadius} camera distance {Vector3D.Distance(center,origin)}");
+                    up=(Vector3)radial;
+                    forward=Vector3.Normalize(Vector3.Cross(up,Math.Abs(up.Y)<.95?Vector3.UnitY:Vector3.UnitX));
+                    var across=Vector3.Normalize(Vector3.Cross(forward,up));
+                    var physics=Session.SessionComponents.Components.OfType<Keen.VRage.Physics.IPhysics>().First();
+                    bool suitable=false;
+                    for(int sample=0;sample<32;sample++){
+                        var spot=aim.origin+forward*(float)(32*Math.Cos(sample*Math.PI/16))+across*(float)(32*Math.Sin(sample*Math.PI/16));
+                        double Height(double offset){
+                            var from=spot+radial*30+across*(float)offset;
+                            var hits=QueryPhysics(physics,Point(from),Point(from-radial*350));
+                            var hit=hits.FirstOrDefault();
+                            return hit!=null && hit.EntityId==planet.EntityId
+                                ? 30-hit.Distance : double.NaN;
+                        }
+                        double a=Height(0),b=Height(7.5);
+                        if(!double.IsFinite(a+b) || Math.Abs(a-b)>1.3)continue;
+                        var mid=Height(3.75);
+                        if(!double.IsFinite(mid) || mid>Math.Max(a,b)+2)continue;
+                        origin=spot+radial*(Math.Min(a,b)+int.Parse(jointArg![10..])*.25+.65);
+                        LoaderRuntime.Log($"Lift terrain sample {sample} heights {a:F3} {mid:F3} {b:F3}");
+                        suitable=true;
+                        break;
+                    }
+                    if(!suitable)throw new InvalidOperationException("No level terrain for both supports.");
+                }
+                if(!LegacyBlueprintImporterComponent.ImportGridFromFile(builder,origin,
                     Quaternion.CreateFromForwardUp(forward,up),jointArg!=null || args.Contains("-se2building")?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,reader))
                     throw new InvalidOperationException("Studio prefab rejected.");
                 var owner=LocalIdentity();
                 if(owner.IsValid())builder.SetOwner(owner);
                 builder.SetName("Block Studio");
                 builder.SetDampeners(true);
+                if(lift){
+                    int count=0;
+                    foreach(var block in builder.IterateBlocks())
+                        foreach(var joint in block.ObjectBuilders.OfType<ToppedMechanicalBlockObjectBuilder>()){
+                            joint.AttachSpawnTopOnSpawn=false;
+                            count++;
+                        }
+                    if(count!=1)throw new InvalidOperationException("Expected one piston on the first support.");
+                }
                 var grid=builder.BuildOne();
                 LoaderRuntime.Log($"Studio placed {prefab} on {grid.DebugName}");
+                if(lift){
+                    // Independent static supports avoid a second constraint between the same two bodies.
+                    var second=new GridBuilder(Session);
+                    using var support=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
+                    var side=Vector3.Normalize(Vector3.Cross(forward,up));
+                    if(!LegacyBlueprintImporterComponent.ImportGridFromFile(second,origin+side*7.5f,Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Static,support))
+                        throw new InvalidOperationException("Second lift support rejected");
+                    second.SetName("Studio support");
+                    if(owner.IsValid())second.SetOwner(owner);
+                    second.IterateBlocks().SelectMany(b=>b.ObjectBuilders.OfType<ToppedMechanicalBlockObjectBuilder>())
+                        .Single().AttachSpawnTopOnSpawn=false;
+                    var other=second.BuildOne();
+                    var cap=Guid.Parse(deckArg![liftPrefix.Length..]);
+                    var deck=new GridBuilder(Session);
+                    string blocks=$"{cap:D}|0|0|0|0|0|0.5|0|4|1|\n{cap:D}|30|0|0|0|0|0.5|0|4|1|\n";
+                    for(int dx=0;dx<=30;dx+=10)
+                        blocks+=$"51e6d0e7-6f67-4d22-8204-7b45453dbd1b|{dx}|6|0|0|0|0.5|0|4|1|\n";
+                    if(args.Contains("-se2turntable"))
+                        blocks+="0eb843c0-f6f5-4d9e-8710-b550614a7760|10|16|0|0|0|0.5|0|4|1|\n";
+                    using var input=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blocks)));
+                    if(!LegacyBlueprintImporterComponent.ImportGridFromFile(deck,origin+up*1.25f,Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Dynamic,input))
+                        throw new InvalidOperationException("Lift deck rejected");
+                    deck.SetName("Studio platform");
+                    if(owner.IsValid())deck.SetOwner(owner);
+                    var moving=deck.BuildOne();
+                    var motors=connections.Values.Where(e=>e.Block.Grid.Entity==grid || e.Block.Grid.Entity==other).OrderBy(e=>e.Block.Grid.Entity==grid?0:1).Select(e=>e.Link).OfType<PistonComponent>().ToArray();
+                    var caps=connections.Values.Where(e=>e.Block.Grid.Entity==moving).OrderBy(e=>e.Block.GetFirstOccupiedCell().X).Select(e=>e.Link).OfType<MechanicalTopComponent>().ToArray();
+                    LoaderRuntime.Log($"Lift axes {motors.Length} caps {caps.Length} deck blocks {ids.Keys.Count(x=>x.Grid.Entity==moving)}");
+                    if(motors.Length!=2 || caps.Length!=2)throw new InvalidOperationException("Lift needs two bases and two heads.");
+                    for(int i=0;i<2;i++)
+                        if(motors[i].IsConnected || !motors[i].TryConnect(caps[i]))
+                            throw new InvalidOperationException($"Platform coupling {i} rejected.");
+                    LoaderRuntime.Log("Lift both supports coupled.");
+                    return;
+                }
                 if(jointArg!=null || args.Contains("-se2machinery") && args.Contains("-se2building")){
                     await Task.Delay(2000).ConfigureAwait(false);
                     if(closed)return;

@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.32.0-alpha](releases/0.32.0-alpha.md) | Shared platforms, multi-axis controls, hydraulic networks and loaded Survival trials | [v0.32.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.0-alpha) |
 | [0.31.1-alpha](releases/0.31.1-alpha.md) | Guarded debug reload, VS Code tasks, repeated breakpoint and Player checks | [v0.31.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.31.1-alpha) |
 | [0.31.0-alpha](releases/0.31.0-alpha.md) | Visual Studio templates, interactive API reference, live debugging, hot reload and packaging | [v0.31.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.31.0-alpha) |
 | [0.30.0-alpha](releases/0.30.0-alpha.md) | Mod manager, GitHub distribution, SDK packager and SE2IM lifecycle | [v0.30.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.30.0-alpha) |

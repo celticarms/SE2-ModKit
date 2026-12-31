@@ -26,7 +26,7 @@ public sealed class StudioTest : SE2Mod
             try{
                 bool found=false;
                 for(int i=0;i<20;i++){
-                    await System.Threading.Tasks.Task.Delay(i==0?7000:1500,token);
+                    await System.Threading.Tasks.Task.Delay(i==0?(System.Environment.GetCommandLineArgs().Contains("-startContent:SurvivalNOFTUE")?28000:7000):1500,token);
                     var b=Api.Blocks().FirstOrDefault(x=>x.Info.DefinitionId==$($Name)Machine.BlockId);
                     if(b==null){
                         if(i==19)Api.Log("Studio target missing from live block catalog");
@@ -71,5 +71,5 @@ public sealed class StudioTest : SE2Mod
 & dotnet build "$source/StudioTest.csproj" -c Release -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false *> "$run/companion.log"
 if($LASTEXITCODE){throw "Companion build failed. See $run/companion.log"}
 Copy-Item "$source/bin/Release/net9.0/StudioTest.mod.dll" $mods
-Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.31.0';maxApiExclusive='1.0.0';requires=@{}}
+Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.32.0';maxApiExclusive='1.0.0';requires=@{}}
 & "$run/Start-SE2.ps1" -GameDir $GameDir -ContentProject $projectPath -StudioWorld -PoweredRig:$PoweredRig -ExerciseBlock:$ExerciseBlock -ConveyorTest:$ConveyorTest -BatteryLoad:$BatteryLoad -ToolTest:$ToolTest -TimerTest:$TimerTest -GlowTest:$GlowTest -MachineryTest:$MachineryTest -BuildingTest:$BuildingTest -ImpactTest:$ImpactTest -SignalTest:$SignalTest -ModuleTest:$ModuleTest

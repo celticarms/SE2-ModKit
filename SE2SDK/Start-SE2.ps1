@@ -108,19 +108,30 @@ if($PoweredRig){
 if($StudioWorld){
     if(!$ContentProject){throw 'StudioWorld needs a generated content project.'}
     $manifest=Get-Content -LiteralPath "$($project.DirectoryName)/ContentIds.json" -Raw|ConvertFrom-Json
+    $scenario='EmptyWorld'
     if($manifest.HeadBlock){
         if($PoweredRig -or $ExerciseBlock -or $GlowTest -or $ImpactTest -or $SignalTest){throw 'Use Standalone for the joint rig.'}
         $layout=Get-Content "$($project.DirectoryName)/Layout.json" -Raw|ConvertFrom-Json
         if($layout.Mounts -ne 'All' -and 'Down' -notin ($layout.Mounts -split ', ')){throw 'Joint rig needs a bottom mount.'}
         $motionPath="$($project.DirectoryName)/Motion.json"
-        if((Test-Path $motionPath) -and (Get-Content $motionPath -Raw|ConvertFrom-Json).Assembly -eq 'Pair'){
+        $motion=if(Test-Path $motionPath){Get-Content $motionPath -Raw|ConvertFrom-Json}
+        if($motion.Assembly -in 'Lift','LiftRotor'){
+            if($motion.Assembly -eq 'LiftRotor'){$start.ArgumentList.Add('-se2turntable')}
+            $head=Get-Content "$($project.DirectoryName)/HeadLayout.json" -Raw|ConvertFrom-Json
+            if($motion.Kind -ne 'Piston' -or $motion.HeadShiftX -or $motion.HeadShiftZ -or $head.Height -ne .5 -or $head.Width -gt 2.5 -or $head.Depth -gt 2.5 -or $head.Mounts -notin 'All','Up'){
+                throw 'Select a centered piston head with top mounts, 0.5 m tall and up to 2.5 m wide and deep.'
+            }
+            $scenario='SurvivalNOFTUE'
+            $start.ArgumentList.Add("-se2lift:$([guid]$manifest.HeadServer)")
+        }
+        if($motion.Assembly -in 'Pair','Lift','LiftRotor'){
             $start.ArgumentList.Add('-se2pair')
         }
         $start.ArgumentList.Add("-se2joint:$([int](2*$layout.Height+5))")
     }
     $prefab=[guid]$manifest.Server
     if($prefab -eq [guid]::Empty){throw 'Missing studio prefab.'}
-    $start.ArgumentList.Add('-startContent:EmptyWorld')
+    $start.ArgumentList.Add("-startContent:$scenario")
     $start.ArgumentList.Add("-se2studio:$prefab")
 }
 if ($Check) {

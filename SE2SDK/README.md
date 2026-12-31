@@ -1,6 +1,23 @@
-# SE2SDK 0.31.1-alpha
+# SE2SDK 0.32.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Survival cargo lift in 0.32
+
+1. Extract the SDK. Set the SE2 Game2, Mod SDK, Blender and destination paths in Block Studio. Start from a fresh project.
+2. On **Actuator**, choose **Apply 4 m Survival lift preset**. This changes the project fields, dimensions, ports, pressure, payload and cycle count. Choose a unique project ID on Machine. Leave the test setup on Standalone.
+3. Keep **Lift** for a shared deck or select **LiftRotor** to add a rotary axis to the deck. Use **Test in SE2** with Steam running and the game closed. These opt-in tests launch Quick Start Survival and create a completed test mechanism and payload. The game may autosave. Use disposable worlds.
+4. Open the project's Playtest/SE2ML.log. Look for two coupled supports, a shared dynamic deck, positive gravity and a loaded mass increase. Each direction logs measured travel relative to the support, speed at rest, separation, and the simulated pump pressure, flow and tank level. A completed run ends with **Lift PASS** and returned cargo. A failed run needs inspection and a fresh launch.
+
+The default test builds a 10 m deck on two independent terrain-anchored bases spaced 7.5 m apart. A single pump feeds both cylinders. Set 1–20 cycles. Use 0 plates for an unloaded control. The test creates plates at the lead base and transfers them through its conveyor into the attached head inventory. They stay aboard for every stroke. After the last return they move back to the base.
+
+For command-line generation use a custom Piston with centered pivots, large conveyor ports and top mounts on a 0.5 m high head. Set both footprints between 1.5 and 2.5 m across. The preset uses 1.5 × 2 × 1.5 m for the base and 1.5 × 0.5 × 1.5 m for the head. The following arguments extend New-SE2Content.ps1 with your normal paths, layout files and project name.
+
+```powershell
+-BlockType Piston -CustomBody -JointRange 4 -ShaftWidth 0.75 -JointPorts Large -Assembly Lift -PressureMPa 20 -BoreMm 100 -RodMm 40 -FlowLpm 1200 -PumpKW 250 -ReservoirL 100 -LoadPlates 300 -LiftCycles 10 -TestInGame
+```
+
+The pump and reservoir are simulation objects. SE2 supplies joint drives, moving grid physics, gravity and inventories. The test does not create physical fluid pipe blocks, debit electrical power for the simulated pump or calculate structural ratings.
 
 ## Live development in 0.31
 
@@ -49,7 +66,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.31.1-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

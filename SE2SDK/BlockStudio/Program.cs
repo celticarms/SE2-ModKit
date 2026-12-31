@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.31";
+        Text="SE2SDK  •  Block Studio 0.32";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -235,9 +235,9 @@ internal sealed partial class Studio : Form
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
-                if(id is "HeadShiftX" or "HeadShiftZ" or "Assembly" or "LoadPlates" or "PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm"){
+                if(id is "HeadShiftX" or "HeadShiftZ" or "Assembly" or "LoadPlates" or "PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles"){
                     if(Value("BlockType") is not ("Hinge" or "Piston" or "Rotor"))continue;
-                    if(Value("BlockType")!="Piston" && id is ("PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm"))continue;
+                    if(Value("BlockType")!="Piston" && id is ("PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles"))continue;
                     start.ArgumentList.Add("-"+id);
                     start.ArgumentList.Add(Value(id));
                     continue;
@@ -351,6 +351,10 @@ internal sealed partial class Studio : Form
         if(shift.Z!=.125f)throw new Exception("Head offset mismatch");
         if(view.Span!=1.5f || view.PortWidth!=.5f || view.ShaftWidth!=.3f)throw new Exception("Compact joint control mismatch");
         view.Phase=1;view.DrawToBitmap(bitmap,view.ClientRectangle);
+        ApplyLiftPreset();
+        var presetSize=view.HeadSize;
+        if(view.Joint!="Piston" || view.Span!=4 || presetSize.Y!=.5f || inputs["Assembly"].Text!="Lift" ||
+           inputs["LiftCycles"].Text!="10")throw new Exception("Lift preset mismatch");
         inputs["BlockType"].Text="Production";
         for(int i=0;i<5;i++){view.Stage=i;view.DrawToBitmap(bitmap,view.ClientRectangle);}
     }

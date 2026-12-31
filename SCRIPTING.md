@@ -1,4 +1,32 @@
-# SE2ML 0.31 scripting guide
+# SE2ML 0.32 scripting guide
+
+## 0.32 shared platforms and hydraulic networks
+
+Use AxisAssembly for connected pistons, hinges and rotors across grids. SharedPlatform checks for separate heads on the same moving grid. Construct the assembly after the heads are indexed. Intact detects changed peers, detachments and grid changes. A lift with a rotor uses one assembly for the supporting pair and a second including the rotor to coordinate the complete mechanism.
+
+```csharp
+var supports = new AxisAssembly(left, right);
+if (!supports.SharedPlatform) return;
+var pump = new HydraulicPump(20, 1200, 250);
+var network = new HydraulicNetwork(pump);
+var tank = new HydraulicReservoir(100, 100);
+var cylinder = new HydraulicCylinder(100, 40, 20, 1200);
+var leg = new HydraulicBranch(cylinder, 4, loadedMassKg * gravity / 2);
+var stroke = network.Plan(tank, leg, leg);
+var axes = new[] { left, right };
+if (stroke.Seconds > 28) return;
+for (int i = 0; i < axes.Length; ++i)
+    if (!await axes[i].SetPistonForceAsync((float)stroke.Outputs[i].ForceLimit, token)) return;
+var moves = axes.Select((axis,i) => new AxisDrive(axis, (float)stroke.Outputs[i].Velocity));
+bool completed = await supports.DriveAsync(moves,
+    TimeSpan.FromSeconds(stroke.Seconds + 1), () => supports.SharedPlatform, token);
+```
+
+This example assumes idle pistons with travel limits already set to 0–4 m. Pass measured mass in kg and gravity in m/s². Verify positions and measured travel before carrying stroke.TankAfter into the next plan. A drive returning true means the timed commands completed. A blocked piston can still fall short. Force limits persist. Stop and remeasure after any partial move.
+
+Plan accepts up to 16 pumps and 16 cylinder branches. Use positive travel in metres to extend and negative to retract. Supply positive resisting loads in newtons. Parallel pumps share a pressure manifold and a return tank. The highest load divided by its effective piston area determines demand. The lowest relief or cylinder rating limits pressure. Each pump is limited by rated L/min and available kW. Proportional flow allocation synchronizes branches. Rod displacement changes tank volume. The ideal model omits line losses, inertia, leakage, heat, cavitation and fluid compressibility.
+
+DriveAsync uses m/s for pistons and rad/s for rotary axes. Commands must target unique members. A false interlock, lost joint, cancellation or rejected drive cancels peer leases. Use a short, nonblocking interlock reading snapshots. The SDK's StudioDiagnostics.cs.txt includes the full Survival test and command checks.
 
 ## 0.31 live diagnostics
 

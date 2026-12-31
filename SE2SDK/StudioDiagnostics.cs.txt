@@ -7,11 +7,116 @@ using SE2ML;
 
 internal static class StudioDiagnostics
 {
+    private static async Task Lift(ModContext api,Block lead,Block head,Block[] axes,
+        System.Text.Json.JsonElement cfg,CancellationToken ct)
+    {
+        var assembly=new AxisAssembly(axes);
+        long deck=head.Info.GridId;
+        GridInfo Platform()=>api.GetGrid(deck)??throw new InvalidOperationException("Missing platform");
+        float Position(Block axis)=>api.GetDevice(axis.Id)?.Piston?.Position??float.NaN;
+        double Gravity(){
+            var grid=Platform();
+            double Down(WorldPoint g)=>-(grid.Up.X*g.X+grid.Up.Y*g.Y+grid.Up.Z*g.Z);
+            if(grid.Physics is not {Motion:RigidBodyMotion.Dynamic,Gravity:WorldPoint actual} ||
+                api.GetGravityAt(grid.Origin)?.Natural is not WorldPoint field || !(Down(actual)>.1 && Down(field)>.1))
+                throw new InvalidOperationException("Expected planetary gravity on the dynamic platform.");
+            return Down(actual);
+        }
+        bool rotary=Environment.GetCommandLineArgs().Contains("-se2turntable");
+        Block? rotor=null;
+        if(rotary){
+            rotor=api.Blocks().Single(x=>x.Info.GridId==deck && api.GetConnection(x.Id)?.Kind==ConnectionKind.Hinge);
+        }
+        var mechanism=rotor==null?assembly:new AxisAssembly(axes.Append(rotor).ToArray());
+        if(axes.Length!=2 || !assembly.SharedPlatform || Platform().BlockCount!=(rotary?7:6) ||
+            Platform().Name!="Studio platform" || api.Session?.Creative!=false)
+            throw new InvalidOperationException("Expected two pistons supporting the same six-block deck in Survival.");
+        float Read(string key)=>cfg.GetProperty(key).GetSingle();
+        float range=Read("Range");
+        int plates=cfg.GetProperty("LoadPlates").GetInt32(), cycles=cfg.GetProperty("LiftCycles").GetInt32();
+        if(cycles is <1 or >20 || plates is <0 or >1900)throw new InvalidOperationException("Invalid lift test bounds.");
+        var cylinder=new HydraulicCylinder(Read("BoreMm"),Read("RodMm"),Read("PressureMPa"),Read("FlowLpm"));
+        var circuit=new HydraulicNetwork(new HydraulicPump(cylinder.PressureMPa,cylinder.FlowLpm,Read("PumpKW")));
+        var tank=new HydraulicReservoir(Read("ReservoirL"),Read("ReservoirL"));
+        var plate=new Guid("292eba9e-e5f8-4951-8038-e476a677b584");
+        InventoryKey from=new(lead.Id,0), to=new(head.Id,0);
+        decimal Stock(InventoryKey key)=>api.GetInventory(key)?.Items.Where(i=>i.Definition==plate).Sum(i=>i.Amount)??-1;
+        double Mass()=>Platform().Physics?.Mass??throw new InvalidOperationException("No mass reading");
+        double empty=Mass(),g=Gravity(), loaded=empty+plates*(double)api.RecipeCatalog.Items[plate].MassPerUnit;
+        api.Log($"Lift Survival deck {deck} shared {assembly.SharedPlatform} empty {empty:F3} kg gravity {g:F4} m/s2");
+        foreach(var a in axes)if(!await a.SetJointLimitsAsync(0,range,ct))throw new InvalidOperationException("Lift limits refused");
+        if(Stock(from)!=0 || Stock(to)!=0)throw new InvalidOperationException("Expected fresh cargo buffers.");
+        if(plates>0){
+            if(await api.AddItemsAsync(from,plate,plates,ct)!=plates)throw new InvalidOperationException("Payload creation refused.");
+            await Task.Delay(800,ct);
+            if((await api.RouteAsync(from,[to],plate,plates,false,ct)).Moved!=plates)throw new InvalidOperationException("Payload transfer failed.");
+            await Task.Delay(1000,ct);
+        }
+        if(Math.Abs(Mass()-loaded)>1 || Stock(to)!=plates || Stock(from)!=0)throw new InvalidOperationException($"Load mismatch {Mass()} vs {loaded}");
+        api.Log($"Lift loaded {plates} plates mass {Mass():F3} kg");
+        double peak=0;
+        for(int cycle=1;cycle<=cycles;cycle++){
+            foreach(int sign in new[]{1,-1}){
+                var plan=circuit.Plan(tank,axes.Select(_=>new HydraulicBranch(cylinder,sign*range,Mass()*Gravity()/axes.Length)).ToArray());
+                if(plan.Seconds>27)throw new InvalidOperationException("Insufficient pump power for timed test.");
+                for(int i=0;i<axes.Length;i++)
+                    if(!await axes[i].SetPistonForceAsync((float)plan.Outputs[i].ForceLimit,ct))throw new InvalidOperationException("Force limit rejected.");
+                bool Safe(){
+                    peak=Math.Max(peak,Math.Abs(Position(axes[0])-Position(axes[1])));
+                    return peak<=.05 && axes.All(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic==true &&
+                        api.GetConnection(a.Id)?.ConveyorConnected==true) &&
+                        Stock(to)==plates && Stock(from)==0;
+                }
+                var before=Platform();
+                GridInfo Base()=>api.GetGrid(lead.Info.GridId)??throw new InvalidOperationException("Missing lift support");
+                var anchor=Base().Origin;
+                var cmd=axes.Select((a,i)=>new AxisDrive(a,(float)plan.Outputs[i].Velocity));
+                float Angle()=>rotor==null?0:api.GetConnection(rotor.Id)?.Hinge?.Angle??float.NaN;
+                float initial=Angle();
+                if(rotor!=null)cmd=cmd.Append(new AxisDrive(rotor,sign*.25f));
+                var started=Environment.TickCount64;
+                if(!await mechanism.DriveAsync(cmd,TimeSpan.FromSeconds(plan.Seconds+1),Safe,ct))
+                    throw new InvalidOperationException($"Lift stopped on joint, load or drive fault. Separation {peak:F4}.");
+                await Task.Delay(400,ct);
+                if(rotor!=null){
+                    double delta=Math.IEEERemainder(Angle()-initial,2*Math.PI);
+                    api.Log($"Lift turntable delta {delta:F4} rad");
+                    if(!(Math.Abs(delta)>.1))throw new InvalidOperationException("Turntable did not move");
+                }
+                var end=Platform().Origin;
+                var start=before.Origin;
+                double rise=(end.X-start.X)*before.Up.X+(end.Y-start.Y)*before.Up.Y+(end.Z-start.Z)*before.Up.Z;
+                var support=Base();
+                double shift=(support.Origin.X-anchor.X)*before.Up.X+(support.Origin.Y-anchor.Y)*before.Up.Y+(support.Origin.Z-anchor.Z)*before.Up.Z;
+                api.Log($"Lift support {support.Physics?.Motion} shift {shift:F4} m speed {support.Physics?.Speed:F4} m/s platform speed {Platform().Physics?.Speed:F4}");
+                rise-=shift;
+                api.Log($"Lift {cycle}/{cycles} axis {Position(axes[0]):F4}/{Position(axes[1]):F4} rise {rise:F4} m peak {peak:F6} m gravity {Gravity():F4} mass {Mass():F3} kg elapsed {Environment.TickCount64-started} ms pump {plan.PressureMPa:F3} MPa flow {plan.Outputs.Sum(o=>o.FlowLpm):F1} L/min tank {plan.TankAfter.Litres:F3} L");
+                if(!Safe() || axes.Any(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic!=true) || Math.Abs(rise-sign*range)>.05 || Math.Abs(Mass()-loaded)>1 ||
+                    axes.Any(a=>!(Math.Abs(Position(a)-(sign>0?range:0))<=.025)))
+                    throw new InvalidOperationException("Lift failed endpoint, cargo or displacement check.");
+                tank=plan.TankAfter;
+            }
+        }
+        if(plates>0 && (await api.RouteAsync(to,[from],plate,plates,false,ct)).Moved!=plates)
+            throw new InvalidOperationException("Unload failed.");
+        await Task.Delay(1000,ct);
+        if(Stock(from)!=plates || Stock(to)!=0 || Math.Abs(Mass()-empty)>1 || Math.Abs(tank.Litres-tank.Capacity)>.0001)
+            throw new InvalidOperationException("Final cargo, mass or fluid mismatch.");
+        api.Log($"Lift PASS {cycles} cycles, peak {peak:F6} m, returned {Stock(from)} plates, mass {Mass():F3} kg");
+    }
+
     internal static async Task Run(ModContext api,Block b,CancellationToken ct)
     {
         var args=Environment.GetCommandLineArgs();
+        bool lift=args.Any(a=>a.StartsWith("-se2lift:",StringComparison.Ordinal)) && args.Contains("-startContent:SurvivalNOFTUE") && api.Session?.Creative==false;
         if(b.Info.GridName!="Block Studio" || api.Session is not {LocalOnly:true,IsServer:true} ||
-            !args.Contains("-startContent:EmptyWorld"))return;
+            !lift && !args.Contains("-startContent:EmptyWorld"))return;
+        if(lift){
+            await Task.Delay(2000,ct);
+            api.Log($"Lift creative={api.Session?.Creative} deck blocks {api.Blocks().Count(x=>x.Info.GridName=="Studio platform")}");
+            foreach(var axis in api.Blocks().Where(x=>x.Info.DefinitionId==b.Info.DefinitionId))
+                api.Log($"Lift link {api.GetConnection(axis.Id)} pos {api.GetDevice(axis.Id)?.Piston?.Position}");
+        }
         var grid=api.Blocks().Where(x=>x.Info.GridId==b.Info.GridId).ToArray();
         if(args.Any(a=>a.StartsWith("-se2joint:",StringComparison.Ordinal))){
             var project=args.Single(x=>x.StartsWith("-projectPaths:",StringComparison.Ordinal))[14..];
@@ -50,7 +155,12 @@ internal static class StudioDiagnostics
                     api.GetModelForDefinition(b.Info.DefinitionId)?.ConveyorPorts.Length==1 &&
                     api.GetModelForDefinition(expected)?.ConveyorPorts.Length==1);
                 if(cfg.GetProperty("Sweep").GetBoolean()){
-                    var axes=grid.Where(x=>x.Info.DefinitionId==b.Info.DefinitionId).ToArray();
+                    var axes=(lift?api.Blocks().ToArray():grid).Where(x=>x.Info.DefinitionId==b.Info.DefinitionId &&
+                        (!lift || api.GetConnection(x.Id)?.OtherGridId==head.Info.GridId)).ToArray();
+                    if(lift){
+                        await Lift(api,b,head,axes,cfg,ct);
+                        return;
+                    }
                     var followers=axes.Where(x=>x.Id!=b.Id).ToArray();
                     int count=cfg.TryGetProperty("LoadPlates",out var load)?load.GetInt32():0;
                     float pressure=cfg.TryGetProperty("PressureMPa",out var bar)?bar.GetSingle():0;

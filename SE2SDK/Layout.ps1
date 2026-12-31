@@ -10,6 +10,9 @@ if($LayoutFile){
 }
 $minSize=if($joint){.5}else{2.5}
 if($joint){
+    if($Assembly -in 'Lift','LiftRotor' -and ($layout.Width -gt 2.5 -or $layout.Depth -gt 2.5 -or ($assetPrefix -and $layout.Height -ne .5))){
+        throw 'Use a lift base and head up to 2.5 m across and a 0.5 m high head.'
+    }
     if($Assembly -eq 'Pair' -and ($layout.Width -gt 6 -or
        ($assetPrefix -and $BlockType -ne 'Piston' -and
         ($layout.Width+$layout.Depth+2*[Math]::Abs($HeadShiftZ)+2*[Math]::Abs($HeadShiftX)) -gt 7))){
@@ -30,7 +33,9 @@ if($joint){
         if($PressureMPa){
             $fast=$JointRange*$annulus*60/($FlowLpm*1000)
             $slow=$JointRange*$area*60/($FlowLpm*1000)
-            if($fast -lt 4 -or $slow -gt 28){throw 'Adjust flow so both strokes take 4 to 28 seconds for sampling.'}
+            if($Assembly -in 'Lift','LiftRotor'){
+                if($fast*2 -lt 2 -or $slow*2 -gt 27){throw 'Shared pump requires 2 to 27 seconds per stroke.'}
+            }elseif($fast -lt 4 -or $slow -gt 28){throw 'Adjust flow so both strokes take 4 to 28 seconds for sampling.'}
         }
         if($JointRange -gt 3.6*$layout.Height){throw 'Each of the four shaft sections needs at least 10% overlap. Shorten the stroke or increase base height.'}
     }

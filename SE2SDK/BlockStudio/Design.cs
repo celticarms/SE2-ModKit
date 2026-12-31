@@ -49,15 +49,21 @@ internal sealed partial class Studio
         Choice("Sweep","Joint test",["Short stroke","Full stroke"]);
         page.Controls.Add(new Label{Bounds=new(16,y,408,202),Text="Use metres for piston travel and degrees for rotation. Zero selects automatic limits and shaft width. Four nested shaft sections need travel ≤ 3.6 × body height. A small port needs 0.5 m and a large port needs 1.5 m across both mounting faces. Full stroke drives out and back in an isolated test world."});
         Tab("Actuator");
+        var preset=new Button{Bounds=new(16,y,408,36),Text="Apply 4 m Survival lift preset (300 plates)"};
+        page.Controls.Add(preset);y+=49;
+        preset.Click+=(_,_)=>TryAction(ApplyLiftPreset);
         Field("HeadShiftX","Head X shift (m)","0");
         Field("HeadShiftZ","Head Z shift (m)","0");
-        Choice("Assembly","Test assembly",["Single","Pair"]);
+        Choice("Assembly","Test assembly",["Single","Pair","Lift","LiftRotor"]);
         Field("LoadPlates","Payload (plates)","0");
         Field("PressureMPa","Pressure (MPa)","0");
         Field("BoreMm","Bore (mm)","100");
         Field("RodMm","Rod (mm)","40");
         Field("FlowLpm","Flow (L/min)","300");
-        page.Controls.Add(new Label{Bounds=new(16,y,408,192),Text="Pressure above zero enables the hydraulic piston test. Pair drives two bases together. Payload adds cargo buffers and moves 1–1900 plates during travel. Choose conveyor ports on Motion first. These tests run a full stroke. Hinges allow Z shift only."});
+        Field("PumpKW","Lift pump (kW)","250");
+        Field("ReservoirL","Lift tank (L)","100");
+        Field("LiftCycles","Lift cycles","1");
+        page.Controls.Add(new Label{Bounds=new(16,y,408,192),Text="Lift launches Quick Start Survival with two piston bases and one cargo deck. Use centered pivots, large ports, positive pressure and a 0.5 m high head. LiftRotor also spins a rotor on the deck. Flow is shared. Pair tests independent heads in Empty World."});
         Tab("Joint");
         Field("HeadName","Head name","Mechanical head");
         Field("HeadWidth","Head width (m)","3");
@@ -116,5 +122,18 @@ internal sealed partial class Studio
         };
         scrub.Scroll+=(_,_)=>{motion.Checked=false;ShowSample((curve?.Duration??0)*scrub.Value/1000,false);};
         play.Click+=(_,_)=>motion.Checked=!motion.Checked;
+    }
+    private void ApplyLiftPreset()
+    {
+            foreach(var (key,value) in new Dictionary<string,string>{
+                ["Name"]="CargoLift",["BlockName"]="Cargo lift",["HeadName"]="Lift head",["Mode"]="Generated",["BlockType"]="Piston",["Rig"]="Standalone",["Assembly"]="Lift",
+                ["Width"]="1.5",["Height"]="2",["Depth"]="1.5",["Mounts"]="All",["Collider"]="Box",
+                ["HeadWidth"]="1.5",["HeadHeight"]="0.5",["HeadDepth"]="1.5",["HeadCollider"]="Box",
+                ["HeadShiftX"]="0",["HeadShiftZ"]="0",["JointPorts"]="Large",["Sweep"]="Full stroke",
+                ["JointRange"]="4",["ShaftWidth"]="0.75",["BoreMm"]="100",["RodMm"]="40",
+                ["PressureMPa"]="20",["FlowLpm"]="1200",["PumpKW"]="250",["ReservoirL"]="100",
+                ["LoadPlates"]="300",["LiftCycles"]="10"
+            })inputs[key].Text=value;
+            status.Text="Lift preset applied. Choose a fresh project name before testing.";
     }
 }

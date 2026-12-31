@@ -11,6 +11,36 @@ Check(typeof(HelloWorld).Assembly.GetReferencedAssemblies().All(a =>
 Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
+{
+    var pump=new HydraulicPump(20,1200,250);
+    var network=new HydraulicNetwork(pump);
+    var tank=new HydraulicReservoir(100,100);
+    var branch=new HydraulicBranch(new(100,40,20,1200),4,66000);
+    var single=network.Plan(tank,branch);
+    var pair=network.Plan(tank,branch,branch);
+    Check(Math.Abs(pair.Seconds-2*single.Seconds)<1e-8);
+    Check(Math.Abs(pair.Outputs.Sum(o=>o.FlowLpm)-1200)<1e-6);
+    Check(Math.Abs(pair.TankAfter.Litres-89.9469035)<.00001);
+    var back=branch with {TravelMetres=-4};
+    var home=network.Plan(pair.TankAfter,back,back);
+    Check(home.Outputs.All(o=>o.Velocity<0) && Math.Abs(home.TankAfter.Litres-100)<1e-8);
+    var twoPumps=new HydraulicNetwork(pump,pump).Plan(tank,branch,branch);
+    Check(Math.Abs(twoPumps.Seconds-single.Seconds)<1e-8);
+    var limited=new HydraulicNetwork(new HydraulicPump(20,1200,25)).Plan(tank,branch,branch);
+    Check(Math.Abs(limited.PressureMPa*limited.Outputs.Sum(o=>o.FlowLpm)/60-25)<1e-8);
+    var mixed=network.Plan(new(100,50),branch,back with {TravelMetres=-2});
+    Check(Math.Abs(mixed.Outputs[0].Velocity+2*mixed.Outputs[1].Velocity)<1e-8);
+    void Reject(HydraulicReservoir reservoir,HydraulicBranch leg){
+        try{network.Plan(reservoir,leg);}
+        catch(InvalidOperationException){return;}
+        throw new Exception("Unsafe circuit accepted");
+    }
+    Reject(new(1,1),branch);
+    Reject(tank,back);
+    Reject(tank,branch with {LoadNewtons=200000});
+    Console.WriteLine("Hydraulic flow sharing, pump power, pressure, volume and return checks passed");
+}
+
 var history = new List<string>();
 var session = new Lifecycle((world,loaded) => history.Add($"{world.Id}/{loaded}"));
 if (args.Length != 0)

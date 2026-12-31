@@ -58,7 +58,7 @@ See the [0.31.1 verification report](releases/0.31.1-alpha.md) for test conditio
 
 ### 0.32 · Advanced machinery
 
-Start with a reproducible cargo lift. Keep the existing independent piston rig as a control. The [0.29 tests](releases/0.29.0-alpha.md) moved 100 and 300 plates in Empty World. Those results establish comparison loads only.
+The [0.32 test report](releases/0.32.0-alpha.md) and [20 stroke measurements](releases/0.32-lift.csv) cover ten complete loaded Survival cycles. The independent piston rig remains available as a control. The [0.29 tests](releases/0.29.0-alpha.md) moved 100 and 300 plates in Empty World. Those results establish comparison loads only.
 
 | Trial | Build and measure | Pass condition |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ Start with a reproducible cargo lift. Keep the existing independent piston rig a
 | D. Second axis | Add a loaded hinge or rotor. Check moving collision geometry, travel limits and transfers throughout the sweep. | Complete a lift, rotate, unload and return sequence. Report hinge and rotor results separately. |
 | E. Hydraulic simulation | Model a pump, reservoir and shared flow budget in the SDK. Compare one actuator with two competing for flow. | Explain measured speed and force changes from the configured limits. Identify simulated values separately from native readings. |
 
-If a shared platform cannot be constrained reliably, publish the failed setup and keep the feature experimental. Treat stress and mechanical failure as opt-in simulations until measurements support a wider claim.
+The working design uses separate static supports embedded in terrain. Earlier runs with airborne supports failed when Survival converted a base to a dynamic body. Power loss, obstruction, deliberate conveyor disconnect, recovery and destructive load testing remain open. The hydraulic model covers ideal flow and tank volume. Structural stress and component failures remain future work.
 
 ### 0.33 · Multiplayer
 

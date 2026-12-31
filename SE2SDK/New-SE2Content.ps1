@@ -17,7 +17,10 @@ param(
     [ValidateRange(-5,5)][double]$HeadShiftX=0,
     [ValidateRange(-5,5)][double]$HeadShiftZ=0,
     [ValidateRange(0,1900)][int]$LoadPlates=0,
-    [ValidateSet('Single','Pair')][string]$Assembly='Single',
+    [ValidateRange(0.01,100000)][double]$ReservoirL=100,
+    [ValidateRange(0.01,100000)][double]$PumpKW=250,
+    [ValidateRange(1,20)][int]$LiftCycles=1,
+    [ValidateSet('Single','Pair','Lift','LiftRotor')][string]$Assembly='Single',
     [ValidateRange(0,100)][double]$PressureMPa=0,
     [ValidateRange(1,1000)][double]$BoreMm=100,
     [ValidateRange(0,999)][double]$RodMm=40,
@@ -46,6 +49,9 @@ if(!$joint -and ($JointRange -or $ShaftWidth -or $JointPorts -ne 'None' -or $Ful
 if($BlockType -ne 'Piston' -and $ShaftWidth){throw 'Shaft width applies to pistons.'}
 if(!$joint -and ($HeadShiftX -or $HeadShiftZ -or $LoadPlates -or $Assembly -eq 'Pair')){throw 'Select a mechanical block.'}
 if($LoadPlates -and $JointPorts -eq 'None'){throw 'Payload transfers require conveyor ports.'}
+if($Assembly -in 'Lift','LiftRotor' -and ($BlockType -ne 'Piston' -or !$PressureMPa -or $JointPorts -ne 'Large' -or $HeadShiftX -or $HeadShiftZ)){
+    throw 'Lift needs a hydraulic piston, large ports and centered head pivots.'
+}
 if($PressureMPa){
     $area=[Math]::PI/4*$BoreMm*$BoreMm
     $annulus=$area-[Math]::PI/4*$RodMm*$RodMm
@@ -269,7 +275,7 @@ Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockCon
     Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
 } Override
 Save-Json "$out/ContentIds.json" $ids
-if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
 $helper=@'
 using System;
 using System.Linq;
@@ -335,6 +341,11 @@ if($joint){
     if($PressureMPa){
         $argsText=(@($BoreMm,$RodMm,$PressureMPa,$FlowLpm)|ForEach-Object {$_.ToString([cultureinfo]::InvariantCulture)+'f'}) -join ','
         $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicCylinder Cylinder=new($argsText);`n    public static IDisposable Install")
+    }
+    if($Assembly -in 'Lift','LiftRotor'){
+        $power=$PumpKW.ToString([cultureinfo]::InvariantCulture)
+        $fill=$ReservoirL.ToString([cultureinfo]::InvariantCulture)
+        $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicNetwork Circuit=new(new HydraulicPump(Cylinder.PressureMPa,Cylinder.FlowLpm,$power));`n    public static readonly HydraulicReservoir Tank=new($fill,$fill);`n    public static IDisposable Install")
     }
     $helper=$helper.Replace('public static IDisposable Install','public static readonly JointDefinition Joint=new(BlockId,new Guid("'+$ids.HeadBlock+'"));'+[Environment]::NewLine+'    public static IDisposable Install')
 }
