@@ -26,6 +26,7 @@ public sealed class AxisAssembly
         if(links.Any(l=>!grids.Contains(l.GridId)))throw new ArgumentException("Axes must form one connected mechanism.");
     }
 
+    internal bool Contains(Block axis)=>axes.Contains(axis);
     public bool Intact=>axes.Select((a,i)=>a.Exists && a.Context.GetConnection(a.Id) is {Attached:true} current &&
         current.GridId==links[i].GridId && current.OtherGridId==links[i].OtherGridId &&
         current.OtherBlockId==links[i].OtherBlockId).All(x=>x);

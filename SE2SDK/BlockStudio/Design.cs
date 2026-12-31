@@ -63,6 +63,9 @@ internal sealed partial class Studio
         Field("PumpKW","Lift pump (kW)","250");
         Field("ReservoirL","Lift tank (L)","100");
         Field("LiftCycles","Lift cycles","1");
+        Field("TargetDegrees","Rotor target (deg)","60");
+        Field("MaximumKg","Deck limit (kg)","20000");
+        Choice("FaultTest","Trip + detach tests",["Off","On"]);
         page.Controls.Add(new Label{Bounds=new(16,y,408,192),Text="Lift launches Quick Start Survival with two piston bases and one cargo deck. Use centered pivots, large ports, positive pressure and a 0.5 m high head. LiftRotor also spins a rotor on the deck. Flow is shared. Pair tests independent heads in Empty World."});
         Tab("Joint");
         Field("HeadName","Head name","Mechanical head");
@@ -132,7 +135,7 @@ internal sealed partial class Studio
                 ["HeadShiftX"]="0",["HeadShiftZ"]="0",["JointPorts"]="Large",["Sweep"]="Full stroke",
                 ["JointRange"]="4",["ShaftWidth"]="0.75",["BoreMm"]="100",["RodMm"]="40",
                 ["PressureMPa"]="20",["FlowLpm"]="1200",["PumpKW"]="250",["ReservoirL"]="100",
-                ["LoadPlates"]="300",["LiftCycles"]="10"
+                ["LoadPlates"]="300",["LiftCycles"]="10",["MaximumKg"]="20000",["TargetDegrees"]="60",["FaultTest"]="Off"
             })inputs[key].Text=value;
             status.Text="Lift preset applied. Choose a fresh project name before testing.";
     }

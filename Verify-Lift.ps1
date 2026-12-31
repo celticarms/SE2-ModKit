@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -12,6 +12,22 @@ $lines=@($lines|Where-Object {$_.Contains(" pid=$GameProcessId ")})
 if(!($lines -match 'Lift creative=False') -or !($lines -match 'Lift Survival deck .* shared True') -or
    !($lines -match "Lift PASS $Cycles cycles, .* returned $Plates plates,") -or
    @($lines -match 'Lift support Static ').Count -ne 2*$Cycles){throw 'Missing Survival, static supports or final cargo check.'}
+if($FaultTest){
+    foreach($check in 'overload','power loss','emergency','mechanical failure'){
+        if(@($lines -match "Lift $check PASS ").Count + @($lines -match "Lift $check PASS$").Count -ne 1){throw "Failed $check check"}
+    }
+}
+if($Turntable){
+    $angles=@($lines -match 'Lift angle target ')
+    if($angles.Count -ne 2*$Cycles){throw 'Missing angle samples.'}
+    foreach($sample in $angles){
+        if($sample -notmatch 'target (\S+) actual (\S+) error (\S+) rad'){throw 'Invalid angle sample.'}
+        $errorRad=[double]$Matches[3]
+        $difference=[Math]::IEEERemainder(([double]$Matches[1]-[double]$Matches[2]),2*[Math]::PI)
+        if(![double]::IsFinite($errorRad) -or ![double]::IsFinite($difference) -or
+            [Math]::Abs($errorRad) -gt .001 -or [Math]::Abs($difference+$errorRad) -gt .000001){throw 'Angle outside tolerance.'}
+    }
+}
 $rows=foreach($line in $lines){
     if($line -notmatch 'Lift (\d+)/(\d+) axis (\S+)/(\S+) rise (\S+) m peak (\S+) m gravity (\S+) mass (\S+) kg elapsed (\d+) ms pump (\S+) MPa flow (\S+) L/min tank (\S+) L'){continue}
     $fields=1..12|ForEach-Object {[double]::Parse($Matches[$_].Replace(',','.'),[cultureinfo]::InvariantCulture)}

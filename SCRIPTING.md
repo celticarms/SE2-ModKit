@@ -1,4 +1,23 @@
-# SE2ML 0.32 scripting guide
+# SE2ML 0.32.1 scripting guide
+
+## Protected machinery
+
+Keep one controller for each mechanism. Use the same instance from your stop button, command handlers and motion code. These are software interlocks for the simulation. Raw joint commands bypass them.
+
+```csharp
+var group = new AxisAssembly(left, right, rotor);
+var station = new HydraulicStation(motor, reservoir, chamber, iceId, 100m);
+var machine = new ProtectedMachine(group, 20_000,
+    () => api.GetGrid(deckId)?.Physics?.Mass ?? double.NaN, station.Inspect);
+bool reached = await machine.PositionAsync(rotor, Math.PI / 3, .00025, token: token);
+if (!reached) api.Log($"Position failed with {machine.Fault}");
+```
+
+Bind motor and two connected cargo vessels on the same grid. Fill the first with 100 units of a divisible commodity and leave the second empty. Check station.Inspect before planning. Call station.CommitAsync(stroke, token) only after measuring a complete stroke. It transfers the net displacement to 0.001 units and waits for inventory confirmation. Stop and reconcile both vessels after an interrupted transfer. Reserve these inventories for one controller.
+
+PositionAsync uses absolute radians and checks two settled samples. Unlimited rotors take the shortest route. Limited joints respect their bounds. Feedback uses bounded pulses and can fail to converge. No position hold is applied after success. Use machine.DriveAsync for timed coordinated motion. The kg limit applies to the measurement you provide, so include every moving payload you want protected.
+
+Call machine.EmergencyStop() to cancel all active leases on that controller. Await the move and check the joint readings before recovery. Motion cancellation takes effect on simulation updates and cannot brake free bodies. The first fault stays latched. After resolving it, call TryReset while idle, remeasure and issue a new command. Rebuild the assembly if the original grid or head identities change. A custom inspection callback can return MechanicalFailure on excessive skew or other detected damage. Keep it fast and synchronous.
 
 ## 0.32 shared platforms and hydraulic networks
 

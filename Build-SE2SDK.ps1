@@ -17,7 +17,7 @@ try {
     Copy-Item Launcher/bin/Release/net9.0-windows/SE2ML.PlayNet10.dll $out
     dotnet build DevConsole -c Release
     if ($LASTEXITCODE) { throw 'Console build failed' }
-    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/JointAssets.ps1,SE2SDK/ShaftAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md -Destination $out
+    Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/JointAssets.ps1,SE2SDK/ShaftAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md,Verify-Lift.ps1 -Destination $out
     Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
     Copy-Item -LiteralPath DevConsole/bin/Release/net9.0-windows/DevConsole.dll -Destination "$mods/DevConsole.mod.dll"
     & "$out/Start-SE2.ps1" -GameDir $game -Check

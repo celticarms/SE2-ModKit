@@ -12,6 +12,12 @@ Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
 {
+    var rotary=new HingeReading(3,0,-3,3,false,1,0,false);
+    Check(Math.Abs(ProtectedMachine.AngularError(rotary,-3)-(Math.Tau-6))<1e-9);
+    Check(ProtectedMachine.AngularError(rotary with {Limited=true},-3)==-6);
+    Check(double.IsNaN(ProtectedMachine.AngularError(rotary with {Limited=true},3.01)));
+    Check(double.IsNaN(ProtectedMachine.AngularError(rotary with {Angle=float.NaN},0)));
+    Console.WriteLine("Angular wrap, hard stops and invalid encoder checks passed");
     var pump=new HydraulicPump(20,1200,250);
     var network=new HydraulicNetwork(pump);
     var tank=new HydraulicReservoir(100,100);

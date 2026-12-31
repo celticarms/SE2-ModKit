@@ -20,6 +20,9 @@ param(
     [ValidateRange(0.01,100000)][double]$ReservoirL=100,
     [ValidateRange(0.01,100000)][double]$PumpKW=250,
     [ValidateRange(1,20)][int]$LiftCycles=1,
+    [ValidateRange(-179,179)][double]$TargetDegrees=60,
+    [ValidateRange(1,10000000)][double]$MaximumKg=20000,
+    [ValidateSet('Off','On')][string]$FaultTest='Off',
     [ValidateSet('Single','Pair','Lift','LiftRotor')][string]$Assembly='Single',
     [ValidateRange(0,100)][double]$PressureMPa=0,
     [ValidateRange(1,1000)][double]$BoreMm=100,
@@ -275,7 +278,7 @@ Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockCon
     Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
 } Override
 Save-Json "$out/ContentIds.json" $ids
-if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
 $helper=@'
 using System;
 using System.Linq;

@@ -20,4 +20,4 @@ public sealed class CargoReport : SE2Mod
 
 Inventory samples may arrive after world load. For ongoing monitoring, listen to Api.InventoryChanged or schedule work with Api.Every. Use the SE2SDK template for a ready-to-build mod with an F8 command and manifest.
 
-For a local package reference to SE2ML.SE2API, use version 0.32.0-alpha and exclude runtime assets. Ship your own mod DLL and manifest. Keep the host DLL out of the Mods directory.
+For a local package reference to SE2ML.SE2API, use version 0.32.1-alpha and exclude runtime assets. Ship your own mod DLL and manifest. Keep the host DLL out of the Mods directory.

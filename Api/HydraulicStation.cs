@@ -1,0 +1,72 @@
+namespace SE2ML;
+
+/// <summary>Bind a powered drive and two dedicated, connected inventories on its grid.
+/// One unit of the selected divisible commodity represents one litre at stroke endpoints.</summary>
+public sealed class HydraulicStation
+{
+    readonly Block motor,reservoir,chamber;
+    readonly Guid fluid;
+    readonly ModContext api;
+    readonly InventoryKey supply,returnLine;
+    readonly decimal total;
+    int transferring;
+
+    public HydraulicStation(Block motor,Block reservoir,Block chamber,Guid fluid,decimal litres)
+    {
+        this.motor=motor;
+        this.reservoir=reservoir;
+        this.chamber=chamber;
+        this.fluid=fluid;
+        api=motor.Context;
+        if(litres<=0 || !api.RecipeCatalog.Items.TryGetValue(fluid,out var item) || !item.Divisible ||
+            new[]{motor,reservoir,chamber}.DistinctBy(b=>b.Id).Count()!=3 ||
+            reservoir.Context!=api || chamber.Context!=api)throw new ArgumentException("Select a motor, two vessels and a divisible fluid.");
+        supply=new(reservoir.Id,0);
+        returnLine=new(chamber.Id,0);
+        total=litres;
+    }
+
+    decimal Read(InventoryKey vessel)=>api.GetInventory(vessel)?.Items.Where(i=>i.Definition==fluid).Sum(i=>i.Amount)??-1;
+    public decimal ReservoirLitres=>Read(supply);
+    public decimal ChamberLitres=>Read(returnLine);
+    public ResourceInput? Electricity=>api.GetResourceInputs(motor.Id).FirstOrDefault(r=>r.Resource=="Electricity");
+
+    public MachineFault Inspect()
+    {
+        if(!motor.Exists || !reservoir.Exists || !chamber.Exists || api.GetBlock(motor.Id)?.GridId is not long grid ||
+            api.GetBlock(reservoir.Id)?.GridId!=grid || api.GetBlock(chamber.Id)?.GridId!=grid || api.GetDevice(motor.Id) is not {Functional:true})
+            return MachineFault.MechanicalFailure;
+        if(api.GetDevice(motor.Id) is not {Enabled:true,Working:true} || Electricity is not {IsPowered:true})
+            return MachineFault.PowerLoss;
+        var a=ReservoirLitres;
+        var b=ChamberLitres;
+        return a>=0 && b>=0 && Math.Abs(a+b-total)<=.001m && api.GetInventory(supply)?.Connected.Contains(returnLine)==true
+            ? MachineFault.None : MachineFault.FluidLoss;
+    }
+
+    /// <summary>Advance the physical inventory balance after a verified stroke. On failure inspect both
+    /// inventories before retrying. Native transfers may have partially completed.</summary>
+    public async Task<bool> CommitAsync(HydraulicStroke stroke,CancellationToken token=default)
+    {
+        if(Interlocked.Exchange(ref transferring,1)!=0)return false;
+        try{
+            var tank=stroke.TankAfter;
+            if(!double.IsFinite(stroke.SupplyLitres) || !double.IsFinite(stroke.ReturnLitres) ||
+               stroke.SupplyLitres<0 || stroke.ReturnLitres<0 || !double.IsFinite(tank.Litres) || tank.Litres<0 || tank.Litres>tank.Capacity ||
+               tank.Capacity!=(double)total || Inspect()!=MachineFault.None)return false;
+            decimal target=Math.Round((decimal)tank.Litres,3);
+            decimal delta=ReservoirLitres-target;
+            if(Math.Abs((double)delta-(stroke.SupplyLitres-stroke.ReturnLitres))>.0011)return false;
+            if(delta!=0){
+                var (from,to)=delta>0?(supply,returnLine):(returnLine,supply);
+                var result=await api.RouteAsync(from,[to],fluid,Math.Abs(delta),false,token).ConfigureAwait(false);
+                if(result.Moved!=Math.Abs(delta))return false;
+            }
+            for(int i=0;i<20;i++){
+                if(ReservoirLitres==target && ChamberLitres==total-target && Inspect()==MachineFault.None)return true;
+                await Task.Delay(100,token).ConfigureAwait(false);
+            }
+            return false;
+        }finally{Volatile.Write(ref transferring,0);}
+    }
+}

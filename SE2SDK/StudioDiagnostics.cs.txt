@@ -54,34 +54,96 @@ internal static class StudioDiagnostics
         }
         if(Math.Abs(Mass()-loaded)>1 || Stock(to)!=plates || Stock(from)!=0)throw new InvalidOperationException($"Load mismatch {Mass()} vs {loaded}");
         api.Log($"Lift loaded {plates} plates mass {Mass():F3} kg");
+        bool faults=cfg.TryGetProperty("FaultTest",out var ft) && ft.GetString()=="On";
+        double maxKg=cfg.TryGetProperty("MaximumKg",out var kg)?kg.GetDouble():20000;
+        double target=(cfg.TryGetProperty("TargetDegrees",out var deg)?deg.GetDouble():60)*Math.PI/180;
+        double home=rotor==null?0:api.GetConnection(rotor.Id)!.Hinge!.Angle;
+        if(!double.IsFinite(target) || Math.Abs(target)>=Math.PI || !double.IsFinite(home))
+            throw new InvalidOperationException("Invalid turntable setpoint.");
+        var parts=api.Blocks().Where(b=>b.Info.GridId==lead.Info.GridId).ToArray();
+        var pump=parts.Single(b=>api.GetDevice(b.Id)?.Kind==DeviceKind.Gyroscope);
+        var vessels=parts.Where(b=>b.Info.DefinitionId==new Guid("9bc551c6-54eb-4064-84b6-62ed87018dec"))
+            .OrderBy(b=>b.Info.Properties!.Min.X).ToArray();
+        var ice=api.RecipeCatalog.Items.Values.Single(i=>i.Subtype=="IceOreItem").Id;
+        decimal fill=(decimal)tank.Capacity;
+        var station=new HydraulicStation(pump,vessels[0],vessels[1],ice,fill);
+        if(station.ReservoirLitres!=0 || station.ChamberLitres!=0 ||
+            await api.AddItemsAsync(new(vessels[0].Id,0),ice,fill,ct)!=fill)throw new InvalidOperationException("Check fresh hydraulic vessels.");
+        foreach(var (block,label) in new[]{(pump,"Pump motor"),(vessels[0],"Reservoir"),(vessels[1],"Cylinder chamber")})
+            await block.RenameAsync((await block.NamesAsync(ct)).Current,label,token:ct);
+        await Task.Delay(800,ct);
+        api.Log($"Lift station {station.Inspect()} reservoir {station.ReservoirLitres} chamber {station.ChamberLitres} motor {station.Electricity?.Current*1000:F2} kW {api.GetDevice(pump.Id)?.Working}");
         double peak=0;
+        MachineFault Inspect(){
+            peak=Math.Max(peak,Math.Abs(Position(axes[0])-Position(axes[1])));
+            if(!(peak<=.05) || axes.Any(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic!=true ||
+                api.GetConnection(a.Id)?.ConveyorConnected!=true))return MachineFault.MechanicalFailure;
+            if(Stock(to)!=plates || Stock(from)!=0)return MachineFault.SensorFailure;
+            var state=station.Inspect();
+            if(state!=MachineFault.None)return state;
+            return Math.Abs((double)station.ReservoirLitres-tank.Litres)>.001?MachineFault.FluidLoss:MachineFault.None;
+        }
+        var controller=new ProtectedMachine(mechanism,maxKg,Mass,Inspect);
+        var jog=axes.Select(a=>new AxisDrive(a,.1f)).ToArray();
+        Task<bool> Jog(ProtectedMachine m)=>m.DriveAsync(jog,TimeSpan.FromMilliseconds(300),ct);
+        if(faults){
+            var overload=new ProtectedMachine(mechanism,Mass()-1,Mass);
+            if(await Jog(overload) || overload.Fault!=MachineFault.Overload || overload.TryReset())
+                throw new InvalidOperationException("Overload bypass.");
+            api.Log($"Lift overload PASS {Mass():F3} kg > {overload.MaximumKg:F3} kg");
+            try{
+                await pump.SetEnabledAsync(false);
+                await Task.Delay(700,ct);
+                if(await Jog(controller) || controller.Fault!=MachineFault.PowerLoss || controller.TryReset())
+                    throw new InvalidOperationException($"Power interlock {controller.Fault}");
+            }finally{await pump.SetEnabledAsync(true);}
+            await Task.Delay(800,ct);
+            if(!controller.TryReset())throw new InvalidOperationException($"Power recovery failed {Inspect()}");
+            api.Log("Lift power loss PASS");
+            var run=controller.DriveAsync(jog,TimeSpan.FromSeconds(3),ct);
+            await Task.Delay(650,ct);
+            bool moving=axes.All(a=>Position(a)>.01);
+            controller.EmergencyStop();
+            bool result=await run;
+            await Task.Delay(500,ct);
+            var stopped=Position(lead);
+            await Task.Delay(350,ct);
+            if(!moving || result || controller.Fault!=MachineFault.EmergencyStop || await Jog(controller) ||
+                axes.Any(a=>api.GetDevice(a.Id)?.Piston?.Velocity!=0 || Math.Abs(Position(a)-stopped)>.005) || !controller.TryReset())
+                throw new InvalidOperationException($"Emergency stop failed {moving} {result} {controller.Fault} {stopped} {Position(lead)}");
+            api.Log($"Lift emergency PASS held {stopped:F5} m restart blocked");
+            if(!await controller.DriveAsync(axes.Select(a=>new AxisDrive(a,-.15f)),TimeSpan.FromSeconds(1.5),ct))
+                throw new InvalidOperationException("Recovery refused");
+            await Task.Delay(400,ct);
+        }
         for(int cycle=1;cycle<=cycles;cycle++){
             foreach(int sign in new[]{1,-1}){
                 var plan=circuit.Plan(tank,axes.Select(_=>new HydraulicBranch(cylinder,sign*range,Mass()*Gravity()/axes.Length)).ToArray());
                 if(plan.Seconds>27)throw new InvalidOperationException("Insufficient pump power for timed test.");
                 for(int i=0;i<axes.Length;i++)
                     if(!await axes[i].SetPistonForceAsync((float)plan.Outputs[i].ForceLimit,ct))throw new InvalidOperationException("Force limit rejected.");
-                bool Safe(){
-                    peak=Math.Max(peak,Math.Abs(Position(axes[0])-Position(axes[1])));
-                    return peak<=.05 && axes.All(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic==true &&
-                        api.GetConnection(a.Id)?.ConveyorConnected==true) &&
-                        Stock(to)==plates && Stock(from)==0;
-                }
+                bool Safe()=>Inspect()==MachineFault.None;
                 var before=Platform();
                 GridInfo Base()=>api.GetGrid(lead.Info.GridId)??throw new InvalidOperationException("Missing lift support");
                 var anchor=Base().Origin;
                 var cmd=axes.Select((a,i)=>new AxisDrive(a,(float)plan.Outputs[i].Velocity));
                 float Angle()=>rotor==null?0:api.GetConnection(rotor.Id)?.Hinge?.Angle??float.NaN;
                 float initial=Angle();
-                if(rotor!=null)cmd=cmd.Append(new AxisDrive(rotor,sign*.25f));
+                if(rotor!=null && target!=0)cmd=cmd.Append(new AxisDrive(rotor,(float)(sign*target/(plan.Seconds+1))));
                 var started=Environment.TickCount64;
-                if(!await mechanism.DriveAsync(cmd,TimeSpan.FromSeconds(plan.Seconds+1),Safe,ct))
-                    throw new InvalidOperationException($"Lift stopped on joint, load or drive fault. Separation {peak:F4}.");
+                if(!await controller.DriveAsync(cmd,TimeSpan.FromSeconds(plan.Seconds+1),ct))
+                    throw new InvalidOperationException($"Lift stopped {controller.Fault}. Separation {peak:F4}.");
                 await Task.Delay(400,ct);
                 if(rotor!=null){
+                    double goal=home+(sign>0?target:0);
+                    if(!await controller.PositionAsync(rotor,goal,.00025,token:ct))
+                        throw new InvalidOperationException($"Angle control failed {controller.Fault} {Angle()} goal {goal}");
+                    double error=Math.IEEERemainder(Angle()-goal,Math.Tau);
+                    api.Log($"Lift angle target {goal:F7} actual {Angle():F7} error {error:F7} rad");
+                    if(!(Math.Abs(error)<=.00025))throw new InvalidOperationException("Unsettled rotor");
                     double delta=Math.IEEERemainder(Angle()-initial,2*Math.PI);
                     api.Log($"Lift turntable delta {delta:F4} rad");
-                    if(!(Math.Abs(delta)>.1))throw new InvalidOperationException("Turntable did not move");
+                    if(Math.Abs(target)>.11 && !(Math.Abs(delta)>.1))throw new InvalidOperationException("Turntable did not move");
                 }
                 var end=Platform().Origin;
                 var start=before.Origin;
@@ -94,6 +156,9 @@ internal static class StudioDiagnostics
                 if(!Safe() || axes.Any(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic!=true) || Math.Abs(rise-sign*range)>.05 || Math.Abs(Mass()-loaded)>1 ||
                     axes.Any(a=>!(Math.Abs(Position(a)-(sign>0?range:0))<=.025)))
                     throw new InvalidOperationException("Lift failed endpoint, cargo or displacement check.");
+                if(!await station.CommitAsync(plan,ct))
+                    throw new InvalidOperationException($"Hydraulic balance failed {station.Inspect()} {station.ReservoirLitres} {station.ChamberLitres}");
+                api.Log($"Lift balance {station.ReservoirLitres:F3} + {station.ChamberLitres:F3} L");
                 tank=plan.TankAfter;
             }
         }
@@ -102,6 +167,15 @@ internal static class StudioDiagnostics
         await Task.Delay(1000,ct);
         if(Stock(from)!=plates || Stock(to)!=0 || Math.Abs(Mass()-empty)>1 || Math.Abs(tank.Litres-tank.Capacity)>.0001)
             throw new InvalidOperationException("Final cargo, mass or fluid mismatch.");
+        if(faults){
+            if(!await api.RequestConnectionAsync(axes.Single(a=>a.Id!=lead.Id).Id,ConnectionCommand.Detach,ct))
+                throw new InvalidOperationException("Detach refused");
+            await Task.Delay(800,ct);
+            if(api.GetConnection(axes.Single(a=>a.Id!=lead.Id).Id)?.Attached!=false || await Jog(controller) ||
+                controller.Fault!=MachineFault.MechanicalFailure || controller.TryReset())
+                throw new InvalidOperationException($"Failure detection {controller.Fault}");
+            api.Log("Lift mechanical failure PASS detached support blocked restart");
+        }
         api.Log($"Lift PASS {cycles} cycles, peak {peak:F6} m, returned {Stock(from)} plates, mass {Mass():F3} kg");
     }
 

@@ -97,6 +97,15 @@ public sealed partial class BlockObserver
                     }
                     LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(load?"gravity generator":route?"cargo":"battery")} 0,{-below},0");
                 }
+                string supportBlueprint=blueprint;
+                if(lift && args.Contains("-se2hydraulics")){
+                    int height=int.Parse(jointArg![10..]);
+                    foreach(int dx in new[]{-10,-20,-30}){
+                        var part=dx==-30?"b22450b6-ad1d-4902-a768-f54adb49516f":"51e6d0e7-6f67-4d22-8204-7b45453dbd1b";
+                        blueprint+=$"{part}|{dx}|{-height}|0|0|0|0.5|0|4|1|\n";
+                    }
+                    blueprint+=$"4465b025-4193-407f-9a2e-b04f0e51271c|-30|{10-height}|0|0|0|0.5|0|4|1|\n";
+                }
                 using var reader=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
                 var forward=Vector3.Normalize((Vector3)aim.direction+Vector3.UnitX*.4f);
                 var up=Math.Abs(forward.Y)>.95f?Vector3.UnitZ:Vector3.UnitY;
@@ -153,7 +162,7 @@ public sealed partial class BlockObserver
                 if(lift){
                     // Independent static supports avoid a second constraint between the same two bodies.
                     var second=new GridBuilder(Session);
-                    using var support=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(blueprint)));
+                    using var support=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(supportBlueprint)));
                     var side=Vector3.Normalize(Vector3.Cross(forward,up));
                     if(!LegacyBlueprintImporterComponent.ImportGridFromFile(second,origin+side*7.5f,Quaternion.CreateFromForwardUp(forward,up),BodyArgs.Motion.Static,support))
                         throw new InvalidOperationException("Second lift support rejected");
