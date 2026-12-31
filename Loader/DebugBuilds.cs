@@ -33,12 +33,26 @@ internal static partial class ModManager
         return space.LoadFromAssemblyPath(dll);
     }
 
+    // Keep symbols mapped during a managed debug session. The game may be paused
+    // at a breakpoint, so observe attachment again after the runtime resumes.
+    const string DebugHold = "Clear breakpoints, continue and detach the debugger before changing this mod.";
+    static long debugResumeAt;
+    static bool DebugBusy(string id)
+    {
+        if (!id.Equals(debugId, StringComparison.OrdinalIgnoreCase)) return false;
+        if (System.Diagnostics.Debugger.IsAttached)
+            Interlocked.Exchange(ref debugResumeAt, Environment.TickCount64 + 3000);
+        return Environment.TickCount64 < Interlocked.Read(ref debugResumeAt);
+    }
+
     static async Task RetireSymbols(CancellationToken stop)
     {
         try{
             await Task.Delay(1000,stop).ConfigureAwait(false);
+            if (debugId is null || DebugBusy(debugId)) return;
             GC.Collect();
             await Task.Delay(1200,stop).ConfigureAwait(false);
+            if (debugId is null || DebugBusy(debugId)) return;
             GC.Collect();
         }catch(OperationCanceledException) when(stop.IsCancellationRequested){}
     }
@@ -50,9 +64,11 @@ internal static partial class ModManager
         var marker=Path.Combine(directory,slot.Id+".ready");
         LoaderRuntime.Log($"Watching Debug builds of {slot.Id} in process {Environment.ProcessId}");
         _=Task.Run(async ()=>{
+            bool pending = false;
             using var timer=new PeriodicTimer(TimeSpan.FromMilliseconds(450));
             try{
                 while(await timer.WaitForNextTickAsync(stop).ConfigureAwait(false)){
+                    var busy = DebugBusy(id);
                     if(!File.Exists(marker))continue;
                     try{
                         var hash=File.ReadAllText(marker).Trim().ToUpperInvariant();
@@ -63,9 +79,16 @@ internal static partial class ModManager
                             if(!File.Exists(Path.ChangeExtension(slot.Path,".pdb")))continue;
                             var image=File.ReadAllBytes(slot.Path);
                             if(Convert.ToHexString(SHA256.HashData(image))!=hash)continue;
+                            if(busy || DebugBusy(id)){
+                                if(!pending)LoaderRuntime.Log($"Holding {id} build until debugger detach and resume.");
+                                pending=true;
+                                continue;
+                            }
+                            pending=false;
                             last=hash;
                             if(slot.Running.Image.AsSpan().SequenceEqual(image))continue;
                             var result=Manage(["reload",slot.Id],stop,image);
+                            if(result==DebugHold){last=Convert.ToHexString(SHA256.HashData(slot.Running.Image));continue;}
                             LoaderRuntime.Log($"Hot reload {hash[..12]}: {result}");
                             // Collect retired debug contexts so a later debugger attach can bind to the new file.
                             // Keep this off the simulation thread and outside the management lock.

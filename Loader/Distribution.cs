@@ -65,6 +65,7 @@ internal static partial class ModManager
     static bool Enabled(Slot s)=>catalogOnly?s.Status=="enabled on launch":s.Running!=null;
     static void CheckEditable(Slot s)
     {
+        if(DebugBusy(s.Id))throw new InvalidOperationException(DebugHold);
         if(s.Pinned || !Path.GetFullPath(s.Path).Equals(Path.Combine(directory,s.Id+".mod.dll"),StringComparison.OrdinalIgnoreCase)
             || File.Exists(Path.Combine(directory,"sources.json")))
             throw new InvalidOperationException("Console and development source overrides cannot be managed as packages.");

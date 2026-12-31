@@ -46,10 +46,15 @@ Version numbers describe the proposed order. Dates depend on testing against the
 
 ### 0.31.1 · Developer tools follow-up
 
+See the [0.31.1 verification report](releases/0.31.1-alpha.md) for test conditions and remaining limits.
+
 - [ ] Investigate the rapid debugger detach crash in a disposable world. Record the SE2 build, debugger version, runtime, sequence and crash evidence. Keep the warning until the cause and fix are verified.
-- [ ] Exercise Visual Studio's project picker, breakpoint binding and Pack menu. Provide VS Code build, attach and package tasks. Verify both workflows on a project with spaces in its path.
-- [ ] Repeat ten edit cycles with a deliberate compile error, a moved breakpoint and a world switch. Verify one active command and one timer per instance, no callbacks after unload and a clean exit.
-- [ ] Install the package in a separate Player folder. Confirm its command works without the author's source tree or debug symbols.
+- [x] Verify VS Code build, attach, breakpoint, resume and package tasks with spaces in the project path.
+- [ ] Exercise Visual Studio's project picker, breakpoint binding and Pack menu.
+- [x] Verify ten consecutive live replacements in the same world, compiler failure recovery, a shifted breakpoint and a clean exit.
+- [ ] Repeat across a live world switch. Confirm command and timer cleanup after each transition.
+- [x] Install the package in a separate Player folder and verify the timer in SE2 without SDK references or debug symbols in that folder.
+- [ ] Exercise the installed command with a console available in the Player session.
 
 ### 0.32 · Advanced machinery
 

@@ -1,4 +1,4 @@
-# SE2SDK 0.31.0-alpha
+# SE2SDK 0.31.1-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -34,7 +34,7 @@ Adjust GameDir to your installation. Omit -EmptyWorld to choose a save manually.
 
 1. In F8 run Pulse. Find the game PID in SE2ML.log. In Visual Studio choose Debug → Attach to Process and attach the managed .NET debugger to that PID. Open the matching Mod.cs and set a breakpoint inside Sample. A break can pause the whole game.
 2. Clear breakpoints, continue and wait for two more samples before detaching. An early test crashed on rapid detach. Use a disposable world. Detach before editing and attach again for the new build.
-3. Change pulse-v1 to pulse-v2 and save. The terminal watches C# files in that project. A successful Debug build deploys a DLL, portable PDB and hash marker. The host checks the marker for the selected mod. A compiler error leaves the last working build active. Fix the error and save again.
+3. While a managed debugger is attached, the watcher holds a changed build and applies the latest successful build after detach and a short delay. The manager rejects manual changes to that watched mod until the debugger clears. Retry those commands after detaching. Change pulse-v1 to pulse-v2 and save. The terminal watches C# files in that project. A successful Debug build deploys a DLL, portable PDB and hash marker. The host checks the marker for the selected mod. A compiler error leaves the last working build active. Fix the error and save again.
 4. Run Pulse again. Expect the same world and process with a new revision and instance ID. Reload replaces the whole mod. Persist important state and release subscriptions and tasks on unload. Restart for manifest or dependency changes. Ctrl+C stops automatic builds.
 
 Debug copies live in Mods/.debug. Debug reload can briefly pause the game while the host collects retired assemblies. Close SE2 before cleaning these copies. Ordinary player launches do not watch source files.
@@ -49,7 +49,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.31.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.31.1-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

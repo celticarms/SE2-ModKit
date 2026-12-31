@@ -177,6 +177,7 @@ internal static partial class ModManager
             if (action != "enable" && Slots.Values.FirstOrDefault(s => s.Running != null &&
                 s.Metadata.Requires.ContainsKey(id)) is { } dependent)
                 return $"Disable {dependent.Id} first. It depends on {id}.";
+            if (DebugBusy(slot.Id)) return DebugHold;
             var running = slot.Running;
             if (action == "disable")
             {
