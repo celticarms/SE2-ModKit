@@ -35,7 +35,9 @@ public sealed partial class ModContext
         if(JobStopping.IsCancellationRequested ||
             Session is not { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer } ||
             viewer==0 || (GetBlockOwnership(id) is not { UnrestrictedUse:true } owner || owner.ViewerId!=viewer) &&
-            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) ||
+            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) &&
+            !(operation is TerminalOperation.ToggleDoor or TerminalOperation.OpenDoor or TerminalOperation.CloseDoor &&
+              OwnershipAccess.OwnsBare(id)) ||
             GetDevice(id) is not { } device || Volatile.Read(ref ActionAccess.Apply)==null) return false;
         return operation switch
         {

@@ -128,7 +128,7 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.35 · Programmable terminals
 
-[0.35.0](releases/0.35.0-alpha.md) introduces ScriptDesk, a multiline editor and bounded language profiles. [0.35.1](releases/0.35.1-alpha.md) adds scheduled scripts, discovery, transfers, queue commands, sensor readings, light controls and timed joint drives. Next, explore command previews and event-driven execution. Player recovery remains planned.
+[0.35.0](releases/0.35.0-alpha.md) introduces ScriptDesk, a multiline editor and bounded language profiles. [0.35.1](releases/0.35.1-alpha.md) adds scheduled scripts, discovery, transfers, queue commands, sensor readings, light controls and timed joint drives. [0.35.2](releases/0.35.2-alpha.md) adds event listeners, timer commands, LCD output, two-door sequencing, battery monitoring, connector commands and ship settings. Next, explore command previews and pressure-aware operation when pressure readings are available. Player recovery remains planned.
 
 ### Planned · Player recovery and saved worlds
 

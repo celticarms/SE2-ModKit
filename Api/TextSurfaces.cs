@@ -81,7 +81,7 @@ public sealed partial class ModContext
         if(token.IsCancellationRequested || !SurfaceAccess.Slots.TryGetValue((blockId,index),out var slot)) return false;
         lock(slot)
         {
-            if(Session?.LocalPlayerId is not long identity || !OwnershipAccess.CanEdit(blockId)) return false;
+            if(Session?.LocalPlayerId is not long identity || !(OwnershipAccess.CanEdit(blockId) || OwnershipAccess.OwnsBare(blockId))) return false;
             if(slot.Owner!=null) return slot.Owns(this);
             if(slot.Reserved || slot.Live.HasImages || !string.IsNullOrEmpty(slot.Live.Settings.Text)) return false;
             slot.Token=token;
@@ -103,7 +103,7 @@ public sealed partial class ModContext
         if(!SurfaceAccess.Slots.TryGetValue((expected.BlockId,expected.Index),out var slot)) return false;
         lock(slot)
         {
-            if(!slot.Owns(this) || !OwnershipAccess.CanEdit(expected.BlockId) || !expected.ClaimedByThisMod ||
+            if(!slot.Owns(this) || !(OwnershipAccess.CanEdit(expected.BlockId) || OwnershipAccess.OwnsBare(expected.BlockId)) || !expected.ClaimedByThisMod ||
                 slot.Lease!=expected.Lease || expected.Settings!=slot.WriterSettings) return false;
             slot.ClearGraphics();
             slot.Draft=settings;

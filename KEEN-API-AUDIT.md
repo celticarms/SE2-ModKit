@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.2
+
+ScriptDesk uses native timer signals, editable text surfaces, battery flow modes, door actions and targeted connector requests. The separate door sequence observes closure and checks the opposite door while opening. It makes no pressure guarantee. Parking and damping state are readable. The installed grid interface exposes toggle network stories, but no checked setter was verified for this release. Cockpit options and thrust override use checked writes.
+
 ## Follow-up in 0.35.0
 
 ScriptDesk uses SE2ML's own bounded compiler, a live ordinary Control Panel, local block settings and the HUD cursor. The host checks unrestricted permission or, for terminals lacking a permission component, local grid ownership plus build rights. No native programmable block definition or general engine script compiler is required. The new syntax profiles do not establish support for full language runtimes.

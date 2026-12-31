@@ -29,6 +29,10 @@ internal static class OwnershipAccess
     internal static readonly ConcurrentDictionary<long,BlockOwnership> Blocks=new();
     internal static readonly ConcurrentDictionary<long,GridOwnership> Grids=new();
     internal static ImmutableArray<FactionInfo> Factions=ImmutableArray<FactionInfo>.Empty;
+    internal static bool OwnsBare(long blockId) =>
+        ClientAccess.Current?.Session is {LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer} &&
+        viewer!=0 && Blocks.TryGetValue(blockId,out var b) && b.BareBlock && b.OwnerId==viewer && b.ViewerId==viewer &&
+        Grids.TryGetValue(b.GridId,out var g) && g.ViewerId==viewer && g.OwnerId==viewer && g.CanBuild==true;
     internal static bool CanEdit(long blockId) =>
         ClientAccess.Current?.Session.LocalPlayerId is long viewer && viewer!=0 &&
         Blocks.TryGetValue(blockId,out var info) && info.ViewerId==viewer && info.UnrestrictedUse==true;

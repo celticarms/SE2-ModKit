@@ -117,6 +117,20 @@ using SE2ML;
     {
         try{BlockScript.Compile(code,language).Run(new());Check(false);}catch(BlockScriptError){}
     }
+    foreach(var (language,code) in new[]{
+        (BlockLanguage.CSharp,"var b=Find(\"Battery\",0); LCD(Find(\"LCD\",0),0,\"Charge \" + Charge(b)); SetMode(b,\"auto\");"),
+        (BlockLanguage.JavaScript,"let t=Find(\"Timer\",0); Delay(t,2); Timer(t,\"start\"); console.log(Remaining(t));"),
+        (BlockLanguage.Python,"if Ready(1):\n    Dock(1, \"connect\")\nelse:\n    Airlock(3,4,\"seal\")"),
+        (BlockLanguage.FSharp,"Cockpit(1,true,false)\nThrust(2,0.1)")})
+        BlockScript.Compile(code,language);
+    foreach(string code in new[]{"Cockpit(1,0,1);","LCD(1,0,10);","Dock(1,true);","Airlock(1,2);","Timer(1);","Thrust(1,\"a\");"})
+    {
+        try{BlockScript.Compile(code);Check(false);}catch(BlockScriptError){}
+    }
+    Check(BlockScript.Compile("Echo(Trigger+\" \"+SourceId+\" \"+Format(30.043,1));")
+        .Run(new(Trigger:"Timer"){SourceId=123}).Output=="Timer 123 30.0");
+    try{BlockScript.Compile("Echo(Format(1,99));").Run(new());Check(false);}catch(BlockScriptError){}
+    Console.WriteLine("Ship and LCD call signatures passed in four script profiles.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

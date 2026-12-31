@@ -46,14 +46,20 @@ public sealed class Entry : SE2Mod
             editor??=Api.CreateScriptEditor(station);
             return editor.TryOpen()?"Editor opened. Close the console.":"Close the other window first.";
         }
+        if(args.Length==3 && args[0]=="on" && station!=null &&
+            Enum.TryParse<ScriptEvent>(args[1],true,out var kind) && long.TryParse(args[2],out var source))
+        {
+            station.Listen(kind,source);
+            return $"Watching {kind} on {source}.";
+        }
         if(args[0]=="stop" && station!=null){station.StopSchedule();return "Schedule stopped.";}
-        if(args[0]=="status" && station!=null)return $"Scheduled={station.Scheduled} {station.LastError??station.LastResult?.Output}";
+        if(args[0]=="status" && station!=null)return $"Scheduled={station.Scheduled} Event={station.Listening} {station.LastError??station.LastResult?.Output}";
         if(args[0]=="every" && args.Length>=2 && station!=null && int.TryParse(args[1],out var seconds) && seconds is >=1 and <=3600)
         {
             station.Schedule(TimeSpan.FromSeconds(seconds),string.Join(" ",args.Skip(2)));
             return $"Running every {seconds}s.";
         }
-        return "ScriptDesk list | edit ID | run [argument] | every 1-3600 [argument] | status | stop | release";
+        return "ScriptDesk list | edit ID | run [argument] | every 1-3600 [argument] | on EVENT ID | status | stop | release";
     }
     private void Release()
     {

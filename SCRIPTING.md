@@ -1,4 +1,4 @@
-# SE2ML 0.35.1 scripting guide
+# SE2ML 0.35.2 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2058,3 +2058,40 @@ while i < n do
 A run accepts 64 device calls with up to 16 distinct discovery queries and eight commands. Expressions read samples before any commands run. A compilation or evaluation failure sends no commands. Commands then execute in order. A later refusal stops the run, leaving previous world changes in place. Storage commits after successful execution. Use a new run to check results.
 
 Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop. Intervals range from 1 to 3600 seconds after the previous run finishes. The first run waits a full interval. Trigger reads Scheduled. StopSchedule cancels pending work. Saving, disposing, losing the host or a failed tick ends the schedule. Inspect Scheduled, LastResult and LastError. A manually started run can prevent a scheduled run from obtaining the station. Commands never run concurrently on a station.
+
+### Event and ship scripts
+
+Use ScriptDesk 1.2.0 with 0.35.2 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+
+```csharp
+station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
+station.Listen(ScriptEvent.Timer, timerId);
+// Later, inspect station.LastResult or station.LastError.
+station.StopSchedule();
+```
+
+Listen replaces any existing listener or interval on that station. Events from one source coalesce until the next 250 ms check. Events during handler execution are ignored. The script receives the event name in Trigger, the numeric source in SourceId and its decimal ID string in Argument. SourceId is zero for manual and scheduled invocations. Stop, save, release, source loss, failed execution and world exit end the listener. A manual run or edit can interrupt scheduled automation.
+
+| Event | Source and meaning |
+| --- | --- |
+| Timer, Button | Native timer activation or panel button signal |
+| Inventory, Production, Power | Existing inventory changes, inferred production completion or power state changes |
+| Sensor, Door, Connector | Sampled change in detection, door motion or connector attachment. Short transitions may be missed. |
+
+All four script profiles use these functions on the owned host grid. Select the exact block first. IDs change after loading a save.
+
+| Script call | Result or effect |
+| --- | --- |
+| LCD(id, surface, text) | Claim an empty, unreserved native display and wait for the simulation to confirm the text. Zero-based surface, up to eight panels per station. Release restores the original if an outside writer has not taken over. Find("LCD", 0) includes cockpit displays. |
+| Format(number, decimals) | Invariant text with zero to six decimal places |
+| Delay(id, seconds), Timer(id, action) | Set the native timer delay within its definition bounds. Actions are "start", "stop" and "trigger". Timer actions can activate existing toolbar assignments. |
+| Running(id), Remaining(id) | Timer state and seconds left |
+| DoorRatio(id), Airlock(inner, outer, side) | Open fraction and two-door sequencing. Use "seal", "inner" or "outer". Both doors must report closed before one opens. This checks door states only, without atmosphere, pressure or continuous protection against manual overrides. |
+| Stored(id), Capacity(id), Charge(id), Flow(id) | Stored MWh, capacity MWh, percentage and signed native MW |
+| BatteryMode(id), SetMode(id, mode) | Read or request "auto", "recharge" or "discharge" |
+| Docked(id), Ready(id), Dock(id, action) | Read attachment or readiness. Use "connect" or "disconnect" on an aligned connector. The command checks the peer and waits for the link change. Navigation remains manual. |
+| Parked(id), Dampeners(id), Mass(id) | Read cockpit parking, damping and total grid mass in kg when available |
+| TargetGyro(id), StallWarning(id), Cockpit(id, gyro, warning) | Read and update both cockpit options using booleans |
+| Override(id), Thrust(id, fraction) | Read and set thrust override from 0 to 1. Test on a secured grid. Ending a script does not reset thrust. |
+
+Use RunAsync for writes. Native commands can complete after a timeout or cancellation. Inspect actual state before retrying. Stop ends scheduling and does not undo game actions. Keep IDs local to the run and recheck names before moving equipment.

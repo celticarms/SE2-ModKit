@@ -37,6 +37,7 @@ public sealed partial class HudWindow
             }
             bool check=Key(158,94,"Check"),save=Key(260,82,"Save"),run=Key(350,76,"Run");
             bool repeat=interactive && w>650 && Key(434,112,station.Scheduled?"Stop":"5s loop");
+            bool watch=interactive && w>770 && !station.Scheduled && Key(554,112,"Watch");
             if(tracking && !station.Scheduled)
             {
                 tracking=false;failed=station.LastError!=null;status=station.LastError??"Schedule stopped.";
@@ -52,7 +53,7 @@ public sealed partial class HudWindow
                 else {failed=true;status=done.Exception?.GetBaseException().Message??"Cancelled.";}
             }
             if(repeat && station.Scheduled){station.StopSchedule();status="Stopped.";tracking=false;}
-            else if((check || save || run || repeat) && pending==null)
+            else if((check || save || run || repeat || watch) && pending==null)
             {
                 try
                 {
@@ -62,7 +63,14 @@ public sealed partial class HudWindow
                     {
                         station.Install(text,language);status="Saved.";
                         tracking=false;
-                        if(repeat){station.Schedule(TimeSpan.FromSeconds(5),argument);tracking=true;status="Running every 5 seconds.";}
+                        if(watch)
+                        {
+                            if(argument.Split(' ',StringSplitOptions.RemoveEmptyEntries) is not [var eventName,var rawId] ||
+                               !Enum.TryParse<ScriptEvent>(eventName,true,out var kind) || !long.TryParse(rawId,out var id))
+                                throw new ArgumentException("Argument needs event and ID, e.g. Timer 123.");
+                            station.Listen(kind,id);tracking=true;status=$"Watching {kind} on {id}.";
+                        }
+                        else if(repeat){station.Schedule(TimeSpan.FromSeconds(5),argument);tracking=true;status="Running every 5 seconds.";}
                         else if(run){pending=station.RunAsync(argument);status="Running...";}
                     }
                 }

@@ -3,7 +3,7 @@ namespace SE2ML;
 public sealed record ScriptDocument(BlockLanguage Language,string Source,string Storage="");
 
 /// <summary>One explicit installation per terminal. Saved code is inert until the player or mod runs it.</summary>
-public sealed class ScriptStation : IDisposable
+public sealed partial class ScriptStation : IDisposable
 {
     private readonly ModContext api;
     private readonly ModSettings settings;
@@ -90,7 +90,7 @@ public sealed class ScriptStation : IDisposable
     public Task<ScriptResult> RunAsync(string argument="",CancellationToken token=default)=>
         RunCore(argument,null,token);
 
-    private async Task<ScriptResult> RunCore(string argument,long? expected,CancellationToken token)
+    private async Task<ScriptResult> RunCore(string argument,long? expected,CancellationToken token,string? trigger=null,long sourceId=0)
     {
         ScriptDocument saved;
         BlockScript code;
@@ -109,9 +109,9 @@ public sealed class ScriptStation : IDisposable
         try
         {
             var block=api.GetBlock(Program.BlockId)??throw new InvalidOperationException("Block removed.");
-            var world=new ScriptWorld(api,Program,block.GridId,true);
+            var world=new ScriptWorld(api,Program,block.GridId,true,this);
             var input=new ScriptInput(argument,saved.Storage,api.GetResourceSupply(block.GridId)?.Consumed??0,
-                block.GridName??"",expected.HasValue?"Scheduled":"Terminal"){World=world};
+                block.GridName??"",trigger??(expected.HasValue?"Scheduled":"Terminal")){World=world,SourceId=sourceId};
             var result=await Task.Run(()=>code.Run(input,token:stop.Token),stop.Token).ConfigureAwait(false);
             await world.ApplyAsync(stop.Token).ConfigureAwait(false);
             lock(gate)
@@ -167,6 +167,8 @@ public sealed class ScriptStation : IDisposable
         lock(gate)
         {
             generation++;
+            unsubscribe?.Invoke();unsubscribe=null;
+            listening=null;
             schedule?.Dispose();
             schedule=null;
         }
@@ -179,6 +181,8 @@ public sealed class ScriptStation : IDisposable
             disposed=true;
             StopSchedule();
             shutdown.Cancel();
+            foreach(var slot in panels)api.ReleaseTextSurface(slot.Block,slot.Index);
+            panels.Clear();
             shutdown.Dispose();
             Program.Dispose();
         }

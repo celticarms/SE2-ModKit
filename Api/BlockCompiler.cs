@@ -7,6 +7,7 @@ namespace SE2ML;
 public enum BlockLanguage { CSharp, JavaScript, Python, FSharp }
 public sealed record ScriptInput(string Argument="",string Storage="",double PowerMW=0,string Grid="",string Trigger="Terminal")
 {
+    public long SourceId { get; init; }
     internal ScriptWorld? World { get; init; }
 }
 public sealed record ScriptResult(string Storage,string Output,int Steps);
@@ -50,6 +51,12 @@ public sealed class BlockScript
         internal object Invoke(Token location,object[] args)
         {
             Tick(location);
+            if(location.Text=="Format")
+            {
+                var decimals=(double)args[1];
+                if(decimals is <0 or >6 || decimals!=Math.Truncate(decimals))throw location.Error("Choose 0 to 6 decimal places.");
+                return ((double)args[0]).ToString("F"+(int)decimals,CultureInfo.InvariantCulture);
+            }
             if(input.World==null)throw location.Error("A live script station is required.");
             try{return input.World.Invoke(location.Text,args,location.Line,location.Column);}
             catch(Exception e) when(e is not OperationCanceledException and not BlockScriptError){throw location.Error(e.Message);}
@@ -58,7 +65,7 @@ public sealed class BlockScript
         internal readonly Dictionary<string,object> Values=new()
         {
             ["Storage"]=input.Storage,["Argument"]=input.Argument,["PowerMW"]=input.PowerMW,
-            ["Grid"]=input.Grid,["Trigger"]=input.Trigger
+            ["Grid"]=input.Grid,["Trigger"]=input.Trigger,["SourceId"]=(double)input.SourceId
         };
         internal void Tick(Token location)
         {
@@ -78,7 +85,7 @@ public sealed class BlockScript
         private readonly BlockLanguage lang;
         private readonly Dictionary<string,Kind> names=new()
         {
-            ["Storage"]=Kind.Text,["Argument"]=Kind.Text,["Grid"]=Kind.Text,["Trigger"]=Kind.Text,["PowerMW"]=Kind.Number
+            ["Storage"]=Kind.Text,["Argument"]=Kind.Text,["Grid"]=Kind.Text,["Trigger"]=Kind.Text,["SourceId"]=Kind.Number,["PowerMW"]=Kind.Number
         };
         private int pos;
         private readonly HashSet<string> mutable=[];
@@ -87,6 +94,15 @@ public sealed class BlockScript
             ["Count"]=(Kind.Number,"s"),["Find"]=(Kind.Number,"sn"),["Name"]=(Kind.Text,"n"),
             ["Sensor"]=(Kind.Bool,"n"),["Brightness"]=(Kind.Number,"n"),["Position"]=(Kind.Number,"n"),
             ["Amount"]=(Kind.Number,"nns"),["Queued"]=(Kind.Number,"ns"),["Light"]=(null,"nn"),
+            ["Format"]=(Kind.Text,"nn"),["LCD"]=(null,"nns"),["Timer"]=(null,"ns"),["Delay"]=(null,"nn"),
+            ["Remaining"]=(Kind.Number,"n"),["Running"]=(Kind.Bool,"n"),
+            ["Airlock"]=(null,"nns"),["DoorRatio"]=(Kind.Number,"n"),
+            ["Charge"]=(Kind.Number,"n"),["Stored"]=(Kind.Number,"n"),["Capacity"]=(Kind.Number,"n"),
+            ["Flow"]=(Kind.Number,"n"),["BatteryMode"]=(Kind.Text,"n"),["SetMode"]=(null,"ns"),
+            ["Docked"]=(Kind.Bool,"n"),["Ready"]=(Kind.Bool,"n"),["Dock"]=(null,"ns"),
+            ["Parked"]=(Kind.Bool,"n"),["Dampeners"]=(Kind.Bool,"n"),["Mass"]=(Kind.Number,"n"),
+            ["Override"]=(Kind.Number,"n"),["Thrust"]=(null,"nn"),["Cockpit"]=(null,"nbb"),
+            ["TargetGyro"]=(Kind.Bool,"n"),["StallWarning"]=(Kind.Bool,"n"),
             ["Drive"]=(null,"nnn"),["Transfer"]=(null,"nnnnsn"),["Queue"]=(null,"nsn")
         };
         private Func<State,object> Call(Token token,string signature,int depth)
@@ -97,7 +113,7 @@ public sealed class BlockScript
             {
                 if(args.Count>0)Need(",");
                 var arg=Expression(1,depth+1);
-                if(arg.Type!=(type=='n'?Kind.Number:Kind.Text))throw token.Error($"Invalid argument {args.Count+1} for {token.Text}.");
+                if(arg.Type!=(type=='n'?Kind.Number:type=='b'?Kind.Bool:Kind.Text))throw token.Error($"Invalid argument {args.Count+1} for {token.Text}.");
                 args.Add(arg);
             }
             Need(")");
@@ -246,9 +262,9 @@ public sealed class BlockScript
                     if(name.Length==0 || !(char.IsAsciiLetter(name[0]) || name[0]=='_') ||
                        name is "true" or "false" or "True" or "False")throw Current.Error("Expected a variable.");
                     pos++;
-                    if(declare && (depth>0 || names.ContainsKey(name) || names.Count>=37))
+                    if(declare && (depth>0 || names.ContainsKey(name) || names.Count>=38))
                         throw start.Error("Declare up to 32 distinct variables at top level.");
-                    if(!declare && (!names.ContainsKey(name) || name is "Grid" or "PowerMW" or "Argument" or "Trigger" ||
+                    if(!declare && (!names.ContainsKey(name) || name is "Grid" or "PowerMW" or "Argument" or "Trigger" or "SourceId" ||
                         (lang==BlockLanguage.FSharp && name!="Storage" && !mutable.Contains(name))))throw start.Error("Unknown or read-only variable.");
                     Need(!declare && lang==BlockLanguage.FSharp?"<-":"=");
                     var value=Expression();

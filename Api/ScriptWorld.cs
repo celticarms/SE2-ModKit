@@ -1,7 +1,7 @@
 namespace SE2ML;
 
 /// <summary>One evaluation on one owned grid. Writes are deferred until evaluation succeeds.</summary>
-internal sealed class ScriptWorld(ModContext api,BlockProgram host,long grid,bool allowWrites)
+internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long grid,bool allowWrites,ScriptStation? station=null)
 {
     private readonly List<(int Line,int Column,Func<CancellationToken,Task> Apply)> actions=[];
     private readonly Dictionary<string,long[]> matches=new(StringComparer.OrdinalIgnoreCase);
@@ -34,7 +34,7 @@ internal sealed class ScriptWorld(ModContext api,BlockProgram host,long grid,boo
         return matches[name]=blocks.Where(b=>{
             var device=api.GetDevice(b.Id);
             return Is("*") || Is(b.Properties!.Name) || Is(device?.Name) || Is(device?.Kind.ToString()) ||
-                (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
+                (Is("LCD") && api.GetTextSurface(b.Id)!=null) || (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
         }).Select(b=>b.Id).ToArray();
     }
     private Guid Definition(string key,bool recipe)
@@ -123,7 +123,7 @@ internal sealed class ScriptWorld(ModContext api,BlockProgram host,long grid,boo
                     var result=await stock.TransferCoreAsync(from,to,type,amount,true,false,ct).ConfigureAwait(false);
                     if(result.Moved!=amount)throw new InvalidOperationException($"Moved {result.Moved}/{amount}. {result.Steps.FirstOrDefault()?.Status}");
                 });
-            default:throw new InvalidOperationException("Unsupported device call.");
+            default:return ShipCall(name,args,id,device,Defer);
         }
     }
     internal async Task ApplyAsync(CancellationToken token)

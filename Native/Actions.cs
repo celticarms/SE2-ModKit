@@ -60,7 +60,9 @@ public sealed partial class BlockObserver
         if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
             session.LocalPlayerId!=viewer || !MayUseUnrestricted(id,viewer) &&
-            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) ||
+            !(operation is TerminalOperation.StartTimer or TerminalOperation.StopTimer or TerminalOperation.TriggerTimer && OwnsTimerGrid(id,viewer)) &&
+            !(operation is TerminalOperation.ToggleDoor or TerminalOperation.OpenDoor or TerminalOperation.CloseDoor &&
+              powered.TryGetValue(id,out var doorBlock) && OwnsBareMagnet(doorBlock,viewer)) ||
             !powered.TryGetValue(id,out var power) || power.IsDestroyed) return false;
 
         switch(operation)

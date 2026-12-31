@@ -92,7 +92,9 @@ public sealed partial class BlockObserver
             if(slot.Owner!=null)
             {
                 bool permitted=ClientAccess.Current?.Session.LocalPlayerId==slot.Identity &&
-                    OwnershipAccess.CanEdit(key.Block) && MayUseUnrestricted(key.Block,slot.Identity);
+                    (OwnershipAccess.CanEdit(key.Block) && MayUseUnrestricted(key.Block,slot.Identity) ||
+                    OwnershipAccess.OwnsBare(key.Block) && renderBlocks.TryGetValue(key.Block,out var block) &&
+                    OwnsBareMagnet(block,slot.Identity));
                 if(closing || slot.Releasing || slot.Token.IsCancellationRequested || !permitted)
                 {
                     if(permitted && display.Original is { } original) panel.SetSurfaceState(index,original);
