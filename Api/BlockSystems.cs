@@ -96,7 +96,12 @@ public sealed class BlockProgram : BlockService
         catch(Exception ex) { Owner.Log($"Block program {BlockId} failed: {ex.Message}"); return false; }
         finally { Volatile.Write(ref running,0); }
     }
-    internal override void Release() => Interlocked.Exchange(ref run,null);
+    internal Action? Released;
+    internal override void Release()
+    {
+        Interlocked.Exchange(ref run,null);
+        Interlocked.Exchange(ref Released,null)?.Invoke();
+    }
 }
 
 /// <summary>Charge is in MWh. The providing mod supplies charge and performs the movement.

@@ -8,6 +8,8 @@ public sealed partial class HudWindow
         private string text=station.Document.Source.ReplaceLineEndings("\n"),argument="",status="Edit with arrows and Enter. Run saves valid code.";
         private BlockLanguage language=station.Document.Language;
         private int caret;
+        private Task<ScriptResult>? pending;
+        private bool tracking;
         private bool input,failed;
         private static readonly string[] Languages=["C#","JavaScript","Python","F#"];
         internal void Paint(HudCanvas ui,HudWindow window,string? entered,bool interactive)
@@ -34,7 +36,23 @@ public sealed partial class HudWindow
                 status="Language changed. Source retained.";failed=false;
             }
             bool check=Key(158,94,"Check"),save=Key(260,82,"Save"),run=Key(350,76,"Run");
-            if(check || save || run)
+            bool repeat=interactive && w>650 && Key(434,112,station.Scheduled?"Stop":"5s loop");
+            if(tracking && !station.Scheduled)
+            {
+                tracking=false;failed=station.LastError!=null;status=station.LastError??"Schedule stopped.";
+            }
+            if(pending is {IsCompleted:true} done)
+            {
+                pending=null;
+                if(done.IsCompletedSuccessfully)
+                {
+                    var result=done.Result;
+                    status=$"{result.Steps} steps | "+result.Output.Replace("\n"," / ");
+                }
+                else {failed=true;status=done.Exception?.GetBaseException().Message??"Cancelled.";}
+            }
+            if(repeat && station.Scheduled){station.StopSchedule();status="Stopped.";tracking=false;}
+            else if((check || save || run || repeat) && pending==null)
             {
                 try
                 {
@@ -43,11 +61,9 @@ public sealed partial class HudWindow
                     else
                     {
                         station.Install(text,language);status="Saved.";
-                        if(run)
-                        {
-                            var result=station.Run(argument);
-                            status=$"{result.Steps} steps | "+result.Output.Replace("\n","  /  ");
-                        }
+                        tracking=false;
+                        if(repeat){station.Schedule(TimeSpan.FromSeconds(5),argument);tracking=true;status="Running every 5 seconds.";}
+                        else if(run){pending=station.RunAsync(argument);status="Running...";}
                     }
                 }
                 catch(Exception e)

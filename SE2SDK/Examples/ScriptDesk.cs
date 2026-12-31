@@ -13,8 +13,16 @@ public sealed class Entry : SE2Mod
             lock(gate)Api.WriteToConsole(Command(["edit",block.Id.ToString()]));
             return Task.CompletedTask;
         },block=>Api.CanProgramBlock(block.Id));
-        Api.RegisterCommand(Api.Id,"List, edit, run or release a script terminal",(args,ct)=>{
-            lock(gate)return Task.FromResult(Command(args));
+        Api.RegisterCommand(Api.Id,"List, edit, run, schedule, stop or release a script terminal",async (args,ct)=>{
+            if(args.Length>0 && args[0]=="run")
+            {
+                ScriptStation? target;
+                lock(gate)target=station;
+                if(target==null)return "Select a terminal first.";
+                var output=await target.RunAsync(string.Join(" ",args.Skip(1)),ct);
+                return $"{output.Steps} steps\n{output.Output}";
+            }
+            lock(gate)return Command(args);
         });
     }
 
@@ -38,12 +46,14 @@ public sealed class Entry : SE2Mod
             editor??=Api.CreateScriptEditor(station);
             return editor.TryOpen()?"Editor opened. Close the console.":"Close the other window first.";
         }
-        if(args[0]=="run" && station!=null)
+        if(args[0]=="stop" && station!=null){station.StopSchedule();return "Schedule stopped.";}
+        if(args[0]=="status" && station!=null)return $"Scheduled={station.Scheduled} {station.LastError??station.LastResult?.Output}";
+        if(args[0]=="every" && args.Length>=2 && station!=null && int.TryParse(args[1],out var seconds) && seconds is >=1 and <=3600)
         {
-            var result=station.Run(string.Join(" ",args.Skip(1)));
-            return $"{result.Steps} steps\n{result.Output}";
+            station.Schedule(TimeSpan.FromSeconds(seconds),string.Join(" ",args.Skip(2)));
+            return $"Running every {seconds}s.";
         }
-        return "ScriptDesk list | edit ID | run [argument] | release";
+        return "ScriptDesk list | edit ID | run [argument] | every 1-3600 [argument] | status | stop | release";
     }
     private void Release()
     {

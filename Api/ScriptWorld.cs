@@ -1,0 +1,140 @@
+namespace SE2ML;
+
+/// <summary>One evaluation on one owned grid. Writes are deferred until evaluation succeeds.</summary>
+internal sealed class ScriptWorld(ModContext api,BlockProgram host,long grid,bool allowWrites)
+{
+    private readonly List<(int Line,int Column,Func<CancellationToken,Task> Apply)> actions=[];
+    private readonly Dictionary<string,long[]> matches=new(StringComparer.OrdinalIgnoreCase);
+    private BlockInfo[]? blocks;
+    private int calls;
+    private readonly long revision=api.Revision(grid);
+
+    private void Check()
+    {
+        if(!host.Operational || api.GetBlock(host.BlockId)?.GridId!=grid || api.Revision(grid)!=revision ||
+           api.Session?.LocalPlayerId is not long viewer || api.GetGridOwnership(grid) is not {CanBuild:true} owner ||
+           owner.ViewerId!=viewer || owner.OwnerId!=viewer)throw new InvalidOperationException("Grid changed or owner access lost.");
+    }
+    private bool Allowed(long id)=>api.GetBlockOwnership(id) is {} access && access.GridId==grid &&
+        access.ViewerId==api.Session?.LocalPlayerId && (access.BareBlock || access.UnrestrictedUse==true);
+    private Block Target(long id)
+    {
+        Check();
+        if(api.GetBlock(id)?.GridId!=grid || !Allowed(id) || api.Block(id) is not {} block)
+            throw new InvalidOperationException("Unavailable block on this grid.");
+        return block;
+    }
+    private long[] Match(string name)
+    {
+        if(matches.TryGetValue(name,out var found))return found;
+        if(matches.Count>=16 || name.Length>128)throw new InvalidOperationException("Discovery limit reached.");
+        blocks??=api.GetBlocks().Where(b=>b.GridId==grid && b.Properties!=null && Allowed(b.Id))
+            .OrderBy(b=>b.Properties!.Min.X).ThenBy(b=>b.Properties!.Min.Y).ThenBy(b=>b.Properties!.Min.Z).ThenBy(b=>b.Id).ToArray();
+        bool Is(string? text)=>string.Equals(text,name,StringComparison.OrdinalIgnoreCase);
+        return matches[name]=blocks.Where(b=>{
+            var device=api.GetDevice(b.Id);
+            return Is("*") || Is(b.Properties!.Name) || Is(device?.Name) || Is(device?.Kind.ToString()) ||
+                (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
+        }).Select(b=>b.Id).ToArray();
+    }
+    private Guid Definition(string key,bool recipe)
+    {
+        if(Guid.TryParse(key,out var id) && id!=Guid.Empty)return id;
+        if(key.Length is 0 or >128)throw new ArgumentException("Invalid definition name.");
+        bool Is(string name)=>string.Equals(key,name,StringComparison.OrdinalIgnoreCase);
+        var ids=recipe?api.RecipeCatalog.Recipes.Values.Where(x=>Is(x.Subtype)||Is(x.DisplayName)).Select(x=>x.Id):
+            api.RecipeCatalog.Items.Values.Where(x=>Is(x.Subtype)||Is(x.DisplayName)).Select(x=>x.Id);
+        var candidates=ids.Take(2).ToArray();
+        return candidates.Length==1?candidates[0]:throw new InvalidOperationException("Use a unique definition name or GUID.");
+    }
+    internal object Invoke(string name,object[] args,int line,int column)
+    {
+        if(++calls>64)throw new InvalidOperationException("64 device calls per run.");
+        Check();
+        double N(int i)=>(double)args[i];
+        string S(int i)=>(string)args[i];
+        long Integer(int i,long min=0,long max=int.MaxValue)=>
+            N(i)>=min && N(i)<=max && N(i)==Math.Truncate(N(i))?(long)N(i):throw new ArgumentException("Expected an integer in range.");
+        long Id(int i)=>Integer(i,1,9007199254740991);
+        int Index(int i)=>(int)Integer(i,0,255);
+        object Defer(Func<CancellationToken,Task> action)
+        {
+            if(!allowWrites)throw new InvalidOperationException("Use RunAsync for device commands.");
+            if(actions.Count>=8)throw new InvalidOperationException("Eight commands per run.");
+            actions.Add((line,column,action));
+            return true;
+        }
+        if(name=="Count")return (double)Match(S(0)).Length;
+        if(name=="Find")
+        {
+            var ids=Match(S(0));int i=(int)Integer(1);
+            return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
+        }
+        long id=Id(0);
+        var block=Target(id);
+        var device=api.GetDevice(id);
+        switch(name)
+        {
+            case "Name":return device?.Name??block.Name;
+            case "Sensor":return device?.Sensor?.Active??throw new InvalidOperationException("Expected a sensor.");
+            case "Brightness":return (double)(device?.Light?.Brightness??throw new InvalidOperationException("Expected a lamp."));
+            case "Position":return (double)(device?.Piston?.Position??api.GetConnection(id)?.Hinge?.Angle??
+                throw new InvalidOperationException("Expected a piston or rotary joint."));
+            case "Amount":
+                var bin=api.GetInventory(new(id,Index(1)))??throw new InvalidOperationException("Inventory unavailable.");
+                var item=Definition(S(2),false);
+                return (double)bin.Items.Where(x=>x.Definition==item).Sum(x=>x.Amount);
+            case "Queued":
+                var recipe=Definition(S(1),true);
+                var state=api.GetMachineRecipes(id)?.State??throw new InvalidOperationException("Queue unavailable.");
+                return (double)state.Queue.Where(x=>x.Recipe==recipe).Sum(x=>(long)x.Batches);
+            case "Light":
+                if(device?.Light is not {} light || N(1)<0 || N(1)>light.Spec.MaximumBrightness)
+                    throw new ArgumentException("Invalid lamp or brightness.");
+                return Defer(async ct=>{
+                    if(!await Target(id).TrySetLightAsync(new(Brightness:(float)N(1)),ct).ConfigureAwait(false))
+                        throw new InvalidOperationException("Lamp refused change.");
+                });
+            case "Drive":
+                var time=TimeSpan.FromMilliseconds(Integer(2,100,2000));
+                if(!float.IsFinite((float)N(1)) || api.GetConnection(id)?.Attached!=true ||
+                    (N(1)!=0 && !block.AllowsSpeed((float)N(1))))throw new ArgumentException("Joint unavailable or speed outside limits.");
+                return Defer(async ct=>{
+                    if(!await Target(id).DriveJointAsync((float)N(1),time,ct).ConfigureAwait(false))
+                        throw new InvalidOperationException("Joint refused motion.");
+                });
+            case "Queue":
+                var key=Definition(S(1),true);int batches=(int)Integer(2,1,100);
+                if(api.GetMachineRecipes(id)?.Recipes.Contains(key)!=true)throw new ArgumentException("Recipe unsupported.");
+                return Defer(async ct=>{
+                    var queue=await Target(id).ReadQueueAsync(ct).ConfigureAwait(false);
+                    if(queue==null || await Target(id).AppendAsync(queue,key,batches,ct).ConfigureAwait(false)==null)
+                        throw new InvalidOperationException("Queue changed or request refused.");
+                });
+            case "Transfer":
+                InventoryKey from=new(id,Index(1)),to=new(Id(2),Index(3));
+                Target(to.BlockId);
+                var type=Definition(S(4),false);
+                if(from==to || N(5)<=0 || N(5)>1000000 || (decimal)N(5)<=0)throw new ArgumentException("Invalid transfer.");
+                decimal amount=(decimal)N(5);
+                return Defer(async ct=>{
+                    var stock=await api.ReadGridLogisticsAsync(grid,ct).ConfigureAwait(false);
+                    Target(id);Target(to.BlockId);
+                    var result=await stock.TransferCoreAsync(from,to,type,amount,true,false,ct).ConfigureAwait(false);
+                    if(result.Moved!=amount)throw new InvalidOperationException($"Moved {result.Moved}/{amount}. {result.Steps.FirstOrDefault()?.Status}");
+                });
+            default:throw new InvalidOperationException("Unsupported device call.");
+        }
+    }
+    internal async Task ApplyAsync(CancellationToken token)
+    {
+        int done=0;
+        foreach(var command in actions)
+        {
+            token.ThrowIfCancellationRequested();
+            try{await command.Apply(token).ConfigureAwait(false);done++;}
+            catch(Exception e) when(e is not OperationCanceledException)
+            {throw new BlockScriptError(command.Line,command.Column,$"{done} prior commands applied. {e.Message}");}
+        }
+    }
+}

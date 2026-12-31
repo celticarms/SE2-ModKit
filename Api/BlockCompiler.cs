@@ -5,7 +5,10 @@ using System.Text.RegularExpressions;
 namespace SE2ML;
 
 public enum BlockLanguage { CSharp, JavaScript, Python, FSharp }
-public sealed record ScriptInput(string Argument="",string Storage="",double PowerMW=0,string Grid="",string Trigger="Terminal");
+public sealed record ScriptInput(string Argument="",string Storage="",double PowerMW=0,string Grid="",string Trigger="Terminal")
+{
+    internal ScriptWorld? World { get; init; }
+}
 public sealed record ScriptResult(string Storage,string Output,int Steps);
 public sealed class BlockScriptError(int line,int column,string message)
     : Exception($"Line {line}, column {column}: {message}")
@@ -44,6 +47,13 @@ public sealed class BlockScript
     private sealed class State(ScriptInput input,int budget,CancellationToken token)
     {
         internal int Steps;
+        internal object Invoke(Token location,object[] args)
+        {
+            Tick(location);
+            if(input.World==null)throw location.Error("A live script station is required.");
+            try{return input.World.Invoke(location.Text,args,location.Line,location.Column);}
+            catch(Exception e) when(e is not OperationCanceledException and not BlockScriptError){throw location.Error(e.Message);}
+        }
         internal readonly StringBuilder Output=new();
         internal readonly Dictionary<string,object> Values=new()
         {
@@ -71,6 +81,28 @@ public sealed class BlockScript
             ["Storage"]=Kind.Text,["Argument"]=Kind.Text,["Grid"]=Kind.Text,["Trigger"]=Kind.Text,["PowerMW"]=Kind.Number
         };
         private int pos;
+        private readonly HashSet<string> mutable=[];
+        private static readonly Dictionary<string,(Kind? Result,string Parameters)> Calls=new()
+        {
+            ["Count"]=(Kind.Number,"s"),["Find"]=(Kind.Number,"sn"),["Name"]=(Kind.Text,"n"),
+            ["Sensor"]=(Kind.Bool,"n"),["Brightness"]=(Kind.Number,"n"),["Position"]=(Kind.Number,"n"),
+            ["Amount"]=(Kind.Number,"nns"),["Queued"]=(Kind.Number,"ns"),["Light"]=(null,"nn"),
+            ["Drive"]=(null,"nnn"),["Transfer"]=(null,"nnnnsn"),["Queue"]=(null,"nsn")
+        };
+        private Func<State,object> Call(Token token,string signature,int depth)
+        {
+            Need("(");
+            var args=new List<Expr>();
+            foreach(char type in signature)
+            {
+                if(args.Count>0)Need(",");
+                var arg=Expression(1,depth+1);
+                if(arg.Type!=(type=='n'?Kind.Number:Kind.Text))throw token.Error($"Invalid argument {args.Count+1} for {token.Text}.");
+                args.Add(arg);
+            }
+            Need(")");
+            return state=>state.Invoke(token,args.Select(a=>a.Eval(state)).ToArray());
+        }
         private Token Current=>tokens[pos];
         private bool Take(string s)
         {
@@ -99,7 +131,52 @@ public sealed class BlockScript
                     tokens.Add(new(word,line,column));
                 column+=word.Length;
             }
+            if(Lines)Indent(line,column);
             tokens.Add(new("",line,column));
+        }
+        // Convert indented statement groups to the same bounded control flow as braces.
+        private void Indent(int line,int column)
+        {
+            var source=tokens.ToArray();
+            tokens.Clear();
+            Stack<int> margins=new();
+            margins.Push(1);
+            bool pending=false;
+            foreach(var group in source.Where(t=>t.Text!="\n").GroupBy(t=>t.Line))
+            {
+                var row=group.ToArray();
+                var head=row[0];
+                if(row.Any(t=>t.Text is "{" or "}"))throw head.Error("Indent the body using spaces.");
+                if(pending)
+                {
+                    if(head.Column<=margins.Peek())throw head.Error("Expected an indented body.");
+                    margins.Push(head.Column);
+                }
+                while(head.Column<margins.Peek()){margins.Pop();tokens.Add(head with {Text="}"});}
+                if(head.Column!=margins.Peek())throw head.Error("Unexpected indentation.");
+                pending=head.Text is "while" or "if" or "else";
+                if(pending)
+                {
+                    string end=lang==BlockLanguage.Python?":":head.Text switch {"if"=>"then","while"=>"do",_=>"else"};
+                    if(row[^1].Text!=end || head.Text=="else" && row.Length!=(lang==BlockLanguage.Python?2:1))
+                        throw head.Error($"Expected {end}.");
+                    tokens.Add(head);
+                    if(head.Text!="else")
+                    {
+                        tokens.Add(head with {Text="("});
+                        tokens.AddRange(row[1..^1]);
+                        tokens.Add(row[^1] with {Text=")"});
+                    }
+                    tokens.Add(row[^1] with {Text="{"});
+                }
+                else
+                {
+                    tokens.AddRange(row);
+                    tokens.Add(new("\n",head.Line,row[^1].Column+row[^1].Text.Length));
+                }
+            }
+            if(pending)throw new BlockScriptError(line,column,"Expected an indented body.");
+            while(margins.Count>1){margins.Pop();tokens.Add(new("}",line,column));}
         }
         internal Action<State> Body(int depth)
         {
@@ -110,7 +187,7 @@ public sealed class BlockScript
             {
                 if(Take("\n"))continue;
                 var start=Current;
-                if(!Lines && (Take("if") || Take("while")))
+                if(Take("if") || Take("while"))
                 {
                     Need("(");
                     var test=Expression();
@@ -134,7 +211,13 @@ public sealed class BlockScript
                     BlockLanguage.FSharp=>Take("printfn"),
                     _=>Take("Echo")
                 };
-                if(print)
+                if(!print && Calls.TryGetValue(start.Text,out var cmd) && cmd.Result==null)
+                {
+                    pos++;terms=0;
+                    var apply=Call(start,cmd.Parameters,0);
+                    code.Add(s=>apply(s));
+                }
+                else if(print)
                 {
                     if(lang!=BlockLanguage.FSharp)Need("(");
                     else Need("\"%s\"");
@@ -156,14 +239,17 @@ public sealed class BlockScript
                         BlockLanguage.JavaScript or BlockLanguage.FSharp=>Take("let"),
                         _=>!names.ContainsKey(start.Text)
                     };
+                    bool writable=declare && lang==BlockLanguage.FSharp && Take("mutable");
                     string name=Current.Text;
+                    if(writable)mutable.Add(name);
+                    if(Calls.ContainsKey(name))throw Current.Error("Reserved function name.");
                     if(name.Length==0 || !(char.IsAsciiLetter(name[0]) || name[0]=='_') ||
                        name is "true" or "false" or "True" or "False")throw Current.Error("Expected a variable.");
                     pos++;
                     if(declare && (depth>0 || names.ContainsKey(name) || names.Count>=37))
                         throw start.Error("Declare up to 32 distinct variables at top level.");
                     if(!declare && (!names.ContainsKey(name) || name is "Grid" or "PowerMW" or "Argument" or "Trigger" ||
-                        (lang==BlockLanguage.FSharp && name!="Storage")))throw start.Error("Unknown or read-only variable.");
+                        (lang==BlockLanguage.FSharp && name!="Storage" && !mutable.Contains(name))))throw start.Error("Unknown or read-only variable.");
                     Need(!declare && lang==BlockLanguage.FSharp?"<-":"=");
                     var value=Expression();
                     if(!declare && names[name]!=value.Type || lang==BlockLanguage.CSharp &&
@@ -188,7 +274,17 @@ public sealed class BlockScript
             if(depth==0)terms=0;
             if(++terms>64)throw t.Error("Expression too long.");
             Expr left;
-            if(Take("(")){left=Expression(1,depth+1);Need(")");}
+            if(Calls.TryGetValue(t.Text,out var fn) && fn.Result is {} kind)
+            {
+                pos++;left=new(kind,Call(t,fn.Parameters,depth));
+            }
+            else if(Take("-"))
+            {
+                var operand=Expression(5,depth+1);
+                if(operand.Type!=Kind.Number)throw t.Error("Expected a number.");
+                left=new(Kind.Number,s=>{s.Tick(t);return -(double)operand.Eval(s);});
+            }
+            else if(Take("(")){left=Expression(1,depth+1);Need(")");}
             else
             {
                 if(t.Text=="")throw t.Error("Missing expression.");
@@ -211,6 +307,7 @@ public sealed class BlockScript
             while(true)
             {
                 var op=Current;
+                if(lang==BlockLanguage.FSharp && op.Text=="=")op=op with {Text="=="};
                 int priority=op.Text switch {"==" or "!="=>1,">" or "<" or ">=" or "<="=>2,"+" or "-"=>3,"*" or "/"=>4,_=>0};
                 if(priority<min)return left;
                 pos++;

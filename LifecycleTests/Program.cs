@@ -107,6 +107,16 @@ using SE2ML;
     catch(BlockScriptError error){Check(error.Line==2 && error.Column==6);}
     try {counter.Run(new(),1);Check(false);}catch(BlockScriptError){}
     try {counter.Run(new(),token:new CancellationToken(true));Check(false);}catch(OperationCanceledException){}
+    Check(BlockScript.Compile("n = 0\nwhile n < 3:\n    n = n + 1\nif n == 3:\n    print(n)\nelse:\n    print(0)",BlockLanguage.Python).Run(new()).Output=="3");
+    Check(BlockScript.Compile("let mutable n = -1\nwhile n < 2 do\n    n <- n + 1\nif n = 2 then\n    printfn \"%s\" Grid\nelse\n    printfn \"%s\" Argument",BlockLanguage.FSharp).Run(new(Grid:"rig")).Output=="rig");
+    BlockScript.Compile("if Sensor(Find(\"Sensor\",0)):\n    Light(Find(\"Light\",0),1)",BlockLanguage.Python);
+    BlockScript.Compile("Drive(Find(\"Piston\",0),-0.5,500); Queue(1,\"recipe\",2); Transfer(1,0,2,0,\"item\",1);");
+    foreach(var (code,language) in new[]{("if True:\nprint(0)",BlockLanguage.Python),("let a = 1\na <- 2",BlockLanguage.FSharp),
+        ("while True:\n    print(0)",BlockLanguage.Python),("Echo(Find(1,0));",BlockLanguage.CSharp),
+        ("Drive(1,1);",BlockLanguage.CSharp),("Echo(Sensor(0));",BlockLanguage.CSharp)})
+    {
+        try{BlockScript.Compile(code,language).Run(new());Check(false);}catch(BlockScriptError){}
+    }
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

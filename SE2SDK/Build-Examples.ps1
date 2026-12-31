@@ -16,7 +16,9 @@ foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','Spat
     $project=Get-Content "$PSScriptRoot/Template/StationMonitor.csproj" -Raw
     $manifest=Get-Content "$PSScriptRoot/Template/StationMonitor.mod.json" -Raw
     $project.Replace('StationMonitor',$name)|Set-Content "$folder/$name.csproj"
-    $manifest.Replace('StationMonitor',$name)|Set-Content "$folder/$name.mod.json"
+    $exampleManifest=$manifest.Replace('StationMonitor',$name)
+    if($name -eq 'ScriptDesk'){$exampleManifest=$exampleManifest.Replace('"version": "1.0.0"','"version": "1.1.0"')}
+    $exampleManifest|Set-Content "$folder/$name.mod.json"
     Copy-Item $folder.FullName $examples -Recurse
     $project.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.csproj"
     $manifest.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.mod.json"

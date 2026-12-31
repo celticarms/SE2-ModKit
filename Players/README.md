@@ -1,6 +1,6 @@
 # Playing with SE2 mods
 
-[Player ZIP · 0.35.0-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.0-alpha/SE2-Player-0.35.0-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.35.1-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.1-alpha/SE2-Player-0.35.1-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
 For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 
@@ -28,11 +28,13 @@ Checks are manual by default. Tick **Check on open** before checking a repositor
 
 ## ScriptDesk
 
-Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.0-alpha/ScriptDesk-1.0.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
+Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.1-alpha/ScriptDesk-1.1.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
 
 1. Use **Edit block script** in the SE2ML terminal drawer on an eligible block, then return to gameplay. For the optional command interface, copy `Mods/DevConsole.mod.dll` from the matching SDK ZIP into the Player Mods folder before launch. Press F8, enter `ScriptDesk list`, then `ScriptDesk edit 123` with your actual ID. Close F8.
 2. Choose the language in the top left. Start with `Echo(Grid);` for C#. **Check** validates without saving. **Save** installs valid code. **Run** saves valid code and executes it once.
-3. Use arrow keys, Home, End, Backspace, Delete and Enter. Click a line to jump to its end. Tab switches between code and the argument. Escape closes the editor. Save before switching blocks.
+3. Use arrow keys, Home, End, Backspace, Delete and Enter. Click a line to jump to its end. Tab switches between code and the argument. Escape closes the editor. Save before switching blocks. Saving or switching stops the current schedule.
 4. `ScriptDesk run hello` supplies an argument to the current program. `ScriptDesk release` releases the terminal and retains saved code. Select the block again after loading a world. A rebuilt panel in the same slot can inherit local settings. Renaming a grid changes its storage key.
+
+**5s loop** saves and schedules your script every five seconds after each run finishes. Close keeps it running. Reopen the editor and use **Stop**, or use `ScriptDesk stop`. In F8, `ScriptDesk every 10 hello` schedules the saved script with argument hello. Use `ScriptDesk status` for the latest output or failure. Schedules end on release, unload, errors or reload. Check target names and counts before running commands. Real inventory movements, production and mechanical changes can persist after a later command fails.
 
 The editor accepts small [language subsets](../SCRIPTING.md#block-scripts). It cannot import an SE1 script or load Python packages. Installed DLL mods have separate privileges and must be trusted.

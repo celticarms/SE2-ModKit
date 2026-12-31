@@ -1,4 +1,4 @@
-# SE2ML 0.35.0 scripting guide
+# SE2ML 0.35.1 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2008,7 +2008,7 @@ editor.TryOpen();
 // Dispose editor and station when finished.
 ```
 
-Scripts compile to a restricted sequence of typed operations. They read Grid, Trigger, Argument, PowerMW (consumed electrical group MW, zero if unavailable) and writable string Storage. Output and Storage are the only script effects. A trusted mod can consume ScriptResult after a successful run. The compiler never loads pasted assemblies or dispatches arbitrary CLR methods. Regular installed mod callbacks run outside this budget.
+Scripts compile to a restricted sequence of typed operations. They read Grid, Trigger, Argument, PowerMW (consumed electrical group MW, zero if unavailable) and writable string Storage. Use RunAsync to execute deferred device commands. A trusted mod can consume ScriptResult after a successful run. The compiler never loads pasted assemblies or dispatches arbitrary CLR methods. Regular installed mod callbacks run outside this budget.
 
 | Profile | Sample |
 | --- | --- |
@@ -2017,6 +2017,44 @@ Scripts compile to a restricted sequence of typed operations. They read Grid, Tr
 | Python | `print(Grid)` |
 | F# | `printfn "%s" Grid` |
 
-These profiles share finite double arithmetic, boolean values, double-quoted text, concatenation, comparisons, parentheses and top-level variable declarations. C# and JavaScript support braced if/else and while with semicolon-terminated statements. Python and F# accept straight-line code, one statement per line. Use `Storage = Argument` in Python and `Storage <- Argument` in F#. No imports, classes, arrays, member access, package runtime or general language compatibility. Use `BlockScript.Compile(source, language).Run(new ScriptInput("hello"))` for offline tests.
+These profiles share finite double arithmetic, boolean values, double-quoted text, concatenation, comparisons, parentheses and top-level variable declarations. C# and JavaScript support braced if/else and while with semicolon-terminated statements. Python and F# accept indented conditions and loops, one statement per line. Use `Storage = Argument` in Python and `Storage <- Argument` in F#. No imports, classes, arrays, member access, package runtime or general language compatibility. Use `BlockScript.Compile(source, language).Run(new ScriptInput("hello"))` for offline tests.
 
 Each invocation permits 4096 operations by default including expression evaluations and loop iterations. Pass a smaller budget or cancellation token to BlockScript.Run. Sources allow 4096 UTF-16 units, 32 variables, 12 nested blocks and 64 terms per expression. Strings, storage and combined output including newlines are limited to 1024 units each. BlockScriptError carries a one-based Line and Column. Check validates before installation. Runtime failure retains previous storage but leaves the installed source available for editing. Code is saved locally per mod, world, grid name, minimum cell and definition. Nothing executes automatically on restore.
+
+### Grid automation in 0.35.1
+
+Use a working host on a grid you own with build permission. Device calls are limited to that grid. Individual access restrictions still apply. Install source with station.Install, then use `await station.RunAsync("trial", ct)`. Synchronous Run supports reads only. A successful run returns a ScriptResult. Keep the station alive until work finishes.
+
+| Call | Meaning |
+| --- | --- |
+| Count("Battery"), Find("Cargo", 0), Name(id) | Match a block name or device kind ignoring case. Light and Machine are category aliases. Use * for all accessible blocks. Find uses zero-based grid X/Y/Z order and throws for a missing index. |
+| Sensor(id), Brightness(id), Position(id) | Detection flag, lamp brightness or piston metres / rotary radians. |
+| Amount(id, slot, item), Queued(id, recipe) | Sample an inventory or sum matching batches in the machine snapshot. Use a GUID string or unique definition subtype or display name. |
+| Transfer(from, slot, to, slot, item, amount) | Move up to one million units through a physical conveyor path. Recheck balances before retrying a partial transfer. |
+| Queue(id, recipe, batches) | Append 1 to 100 batches through a checked native queue snapshot. |
+| Light(id, brightness) | Set brightness from zero through the lamp definition maximum. |
+| Drive(id, speed, milliseconds) | Drive an attached piston in m/s or rotary joint in rad/s for 100 to 2000 ms within its configured limits. Zero stops motion. |
+
+Python example for a lamp controlled by the first sensor
+
+```python
+lamp = Find("Light", 0)
+if Sensor(Find("Sensor", 0)):
+    Light(lamp, 60)
+else:
+    Light(lamp, 1)
+```
+
+F# example for listing batteries
+
+```fsharp
+let mutable i = 0
+let n = Count("Battery")
+while i < n do
+    printfn "%s" Name(Find("Battery", i))
+    i <- i + 1
+```
+
+A run accepts 64 device calls with up to 16 distinct discovery queries and eight commands. Expressions read samples before any commands run. A compilation or evaluation failure sends no commands. Commands then execute in order. A later refusal stops the run, leaving previous world changes in place. Storage commits after successful execution. Use a new run to check results.
+
+Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop. Intervals range from 1 to 3600 seconds after the previous run finishes. The first run waits a full interval. Trigger reads Scheduled. StopSchedule cancels pending work. Saving, disposing, losing the host or a failed tick ends the schedule. Inspect Scheduled, LastResult and LastError. A manually started run can prevent a scheduled run from obtaining the station. Commands never run concurrently on a station.
