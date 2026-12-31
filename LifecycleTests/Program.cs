@@ -131,6 +131,21 @@ using SE2ML;
         .Run(new(Trigger:"Timer"){SourceId=123}).Output=="Timer 123 30.0");
     try{BlockScript.Compile("Echo(Format(1,99));").Run(new());Check(false);}catch(BlockScriptError){}
     Console.WriteLine("Ship and LCD call signatures passed in four script profiles.");
+    BlockScript.Compile("var c=Find(\"Cockpit\",0); if(HasAirSample(c)){ Echo(AirDensity(c)); } Navigate(c,WorldX(c),WorldY(c),WorldZ(c),1);");
+    BlockScript.Compile("Send(1,\"ready\")\nprint(DockRange(2,Peer(2)))",BlockLanguage.Python);
+    BlockScript.Compile("console.log(Planet(1)); console.log(InAtmosphere(1));",BlockLanguage.JavaScript);
+    BlockScript.Compile("let altitude = Altitude(1)\nSend(2,Format(altitude,1))",BlockLanguage.FSharp);
+    foreach(string bad in new[]{"Navigate(1,0,0);","Send(1,2);","DockRange(1);","AirDensity(\"seat\");"})
+    {
+        try{BlockScript.Compile(bad);Check(false);}catch(BlockScriptError){}
+    }
+    var trace=new List<(int,string)>();
+    var result353=BlockScript.Compile("var n=2;\nEcho(n+1);").Run(new(){Trace=(line,value)=>trace.Add((line,value))});
+    Check(result353.Output=="3" && trace.SequenceEqual(new[]{(1,"n = 2"),(2,"Output = 3")}));
+    Check(DistanceVector.Correction(new(20,0,0),new(1,0,0),3)==new WorldPoint(2,0,0));
+    Check(DistanceVector.Correction(new(.2,0,0),new(1,0,0),3)==new WorldPoint(-1,0,0));
+    try{DistanceVector.Correction(new(2000,0,0),default,1);Check(false);}catch(ArgumentException){}
+    Console.WriteLine("Flight corrections, messages and debugger trace passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

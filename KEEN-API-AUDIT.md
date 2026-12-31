@@ -2,6 +2,12 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.3
+
+Cockpits expose the native grid AirData.Density used for thrust efficiency. Keep missing samples distinct from vacuum. On Verdure the planet catalogue's atmosphere radius was smaller than the mean radius despite positive surface air density. Use the catalogue for mean altitude only. No cabin pressure inference.
+
+DockGuidance projects connector centres into local grid axes and uses point velocities for closing speed. The script controller combines live grid physics, native gravity queries and a bounded centre-of-mass impulse. It does not expose a Keen autopilot or orientation controller.
+
 ## Follow-up in 0.35.2
 
 ScriptDesk uses native timer signals, editable text surfaces, battery flow modes, door actions and targeted connector requests. The separate door sequence observes closure and checks the opposite door while opening. It makes no pressure guarantee. Parking and damping state are readable. The installed grid interface exposes toggle network stories, but no checked setter was verified for this release. Cockpit options and thrust override use checked writes.

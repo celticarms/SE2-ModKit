@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.3-alpha](releases/0.35.3-alpha.md) | Flight guidance, atmosphere, multiple listeners, messages and debugger | [v0.35.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.3-alpha) |
 | [0.35.2-alpha](releases/0.35.2-alpha.md) | Event scripts, LCDs, timers, airlocks, batteries, connectors and ship controls | [v0.35.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.2-alpha) |
 | [0.35.1-alpha](releases/0.35.1-alpha.md) | Scripted inventory, production and device commands, schedules and language extensions | [v0.35.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.1-alpha) |
 | [0.35.0-alpha](releases/0.35.0-alpha.md) | Programmable terminals, script editor and four restricted languages | [v0.35.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.0-alpha) |

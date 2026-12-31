@@ -75,6 +75,33 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
         var device=api.GetDevice(id);
         switch(name)
         {
+            case "Send":
+                if(id==host.BlockId || S(1).Length>256)throw new ArgumentException("Choose another station and up to 256 characters.");
+                return Defer(ct=>{
+                    Target(id);
+                    if(api.GetBlockProgram(id) is not {Operational:true} receiver || receiver.Owner!=api)
+                        throw new InvalidOperationException("Receiver unavailable.");
+                    api.Deliver(host.BlockId,id,S(1));
+                    return Task.CompletedTask;
+                });
+            case "WorldX":return Location(id).X;
+            case "WorldY":return Location(id).Y;
+            case "WorldZ":return Location(id).Z;
+            case "HasAirSample":return device?.Controller?.AirDensity!=null;
+            case "AirDensity":return (double)(device?.Controller?.AirDensity??throw new InvalidOperationException("Missing cockpit air sample."));
+            case "InAtmosphere":return (device?.Controller?.AirDensity??throw new InvalidOperationException("Missing cockpit air sample."))>0;
+            case "Planet":case "Altitude":
+                var air=api.PlanetAltitudeAt(Location(id))??throw new InvalidOperationException("No planet sample.");
+                return name=="Planet"?air.Planet:air.MeanAltitude;
+            case "Peer":
+                var link=api.GetConnection(id);
+                return (double)(link?.OtherBlockId??link?.ReadyBlockId??0);
+            case "DockRange":case "DockRight":case "DockUp":case "DockBack":case "Closing":
+                var guide=api.DockGuidance(id,Id(1))??throw new InvalidOperationException("Two connectors on different grids required.");
+                return name switch {"DockRange"=>guide.Range,"DockRight"=>guide.LocalOffset.X,"DockUp"=>guide.LocalOffset.Y,
+                    "DockBack"=>guide.LocalOffset.Z,_=>guide.ClosingSpeed};
+            case "Navigate":
+                return Defer(ct=>Navigate(id,new(N(1),N(2),N(3)),N(4),ct));
             case "Name":return device?.Name??block.Name;
             case "Sensor":return device?.Sensor?.Active??throw new InvalidOperationException("Expected a sensor.");
             case "Brightness":return (double)(device?.Light?.Brightness??throw new InvalidOperationException("Expected a lamp."));

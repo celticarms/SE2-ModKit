@@ -72,6 +72,7 @@ public sealed partial class BlockObserver
                 var controller=new ShipControllerReading(canControl,grid.HasActiveParkingBrake,data.Has<DampeningData>(),
                     WheelCornerModuleComponent.GetCornerModulesOnGrid(data).Length>0)
                 {
+                    AirDensity=data.TryGet(out AirData air) && float.IsFinite(air.Density)?air.Density:null,
                     TotalMass=total, BaseMass=DryMass(grid,total),
                     Movement=gotControl ? Point(input.Movement) : null,
                     Rotation=gotControl ? Point(input.Rotation) : null,

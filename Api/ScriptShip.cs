@@ -40,6 +40,7 @@ internal sealed partial class ScriptWorld
             ScriptEvent.Sensor=>d?.Sensor!=null,
             ScriptEvent.Door=>d?.Door!=null,
             ScriptEvent.Connector=>api.GetConnection(id)?.Kind==ConnectionKind.Connector,
+            ScriptEvent.Message=>id!=host.BlockId && api.CanProgramBlock(id),
             ScriptEvent.Power=>d!=null,
             _=>false
         };

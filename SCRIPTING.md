@@ -1,4 +1,4 @@
-# SE2ML 0.35.2 scripting guide
+# SE2ML 0.35.3 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.2.0 with 0.35.2 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.3.0 with 0.35.3 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2070,7 +2070,7 @@ station.Listen(ScriptEvent.Timer, timerId);
 station.StopSchedule();
 ```
 
-Listen replaces any existing listener or interval on that station. Events from one source coalesce until the next 250 ms check. Events during handler execution are ignored. The script receives the event name in Trigger, the numeric source in SourceId and its decimal ID string in Argument. SourceId is zero for manual and scheduled invocations. Stop, save, release, source loss, failed execution and world exit end the listener. A manual run or edit can interrupt scheduled automation.
+Listen replaces any existing listener or interval on that station. Events from one source coalesce until the next 250 ms check. The active source ignores repeated signals while its handler runs. Other sources can still queue work. The script receives the event name in Trigger, the numeric source in SourceId and its decimal ID string in Argument. SourceId is zero for manual and scheduled invocations. Stop, save, release, source loss, failed execution and world exit end the listener. A manual run or edit can interrupt scheduled automation.
 
 | Event | Source and meaning |
 | --- | --- |
@@ -2095,3 +2095,57 @@ All four script profiles use these functions on the owned host grid. Select the 
 | Override(id), Thrust(id, fraction) | Read and set thrust override from 0 to 1. Test on a secured grid. Ending a script does not reset thrust. |
 
 Use RunAsync for writes. Native commands can complete after a timeout or cancellation. Inspect actual state before retrying. Stop ends scheduling and does not undo game actions. Keep IDs local to the run and recheck names before moving equipment.
+
+## Flight and messages
+
+ScriptDesk 1.3.0 and API 0.35.3 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+
+```csharp
+station.Install("Storage = Trigger + \" \" + Argument;");
+station.ListenMany(new ScriptListener(ScriptEvent.Timer, timerId),
+                   new ScriptListener(ScriptEvent.Message, senderId));
+var frames = await station.PreviewAsync("var n=2; Echo(n+1);", BlockLanguage.CSharp);
+foreach (var frame in frames) api.Log($"{frame.Line} {frame.Detail}");
+```
+
+ListenMany replaces the schedule with one to eight distinct event and source pairs. Listeners returns a copy. Listen still selects one source. The Watch field accepts comma-separated pairs. F8 `ScriptDesk on` adds a pair. One invalidated source stops the group. Stop before changing the source set.
+
+Send(receiverId, text) delivers up to 256 characters to a running station in the same mod on the same owned grid. The receiver must watch Message with the sender ID. Argument contains the latest text for this source in the 250 ms window. Delivery is transient with no acknowledgement. Avoid automatic replies in both directions.
+
+Dbg captures a dry run on a worker. Next replays up to 128 records with line numbers, variable assignments, branch decisions, output, commands and errors. Long details truncate at 160 characters. Use an 870 px or wider viewport. Live reads can change during evaluation. The preview discards deferred commands and storage changes. It cannot predict failures during command application. Other active stations and schedules continue to run.
+
+| Script call | Reading or effect |
+|---|---|
+| HasAirSample(c), AirDensity(c), InAtmosphere(c) | Cockpit c supplies Keen AirData.Density on the grid. Positive density indicates atmosphere. Missing samples raise an error on the last two calls. This does not measure room pressure or oxygen. SDK property ShipControllerReading.AirDensity. |
+| Planet(id), Altitude(id) | Nearest planet name and metres above average radius at the block centre. Terrain elevation varies. SDK method PlanetAltitudeAt. |
+| WorldX(id), WorldY(id), WorldZ(id) | Block centre in world metres. |
+| Peer(id) | Attached or ready peer ID, zero when absent. |
+| DockRange(a,b), DockRight(a,b), DockUp(a,b), DockBack(a,b), Closing(a,b) | From your connector a to a known connector b on another grid. Centre distance and signed local offsets in metres. Positive closing speed means approach in m/s. SDK method DockGuidance. Centre distance stays nonzero when latched. Check Ready before connecting. |
+| Navigate(c,x,y,z,speed) | One automatic velocity correction toward a fixed world waypoint. Repeat on a schedule for continued flight. Speed limit 5 m/s, distance limit 1 km. |
+
+For experimental navigation use an unparked, undocked dynamic ship in vacuum with working dampeners, low rotation, speed below 6 m/s and planetary gravity at most 0.05 m/s². The controller also checks body gravity when available. Keep away from artificial gravity fields. Fit opposing thrusters on all axes. The controller selects the largest local velocity error with an available idle thruster, reducing target speed near the goal and targeting rest within 0.5 m. It applies a centre-of-mass physics impulse capped at the equivalent of 15% of that thruster’s effective force for 200 ms and 0.25 m/s per correction. Wait at least 250 ms between corrections on each station. This experimental assist bypasses normal propellant and power costs. It leaves thrust overrides unchanged. Keep the path clear. There is no collision avoidance, attitude alignment or automatic latching. Stop the schedule and use manual braking if the ship drifts. Timings depend on game performance.
+
+### Check a waypoint before starting the loop
+
+Use a fixed point in world metres. Print WorldX, WorldY and WorldZ for your own cockpit and choose a nearby, clear destination. Replace all three example coordinates before **Run** or **5s loop**. A goal recomputed relative to the cockpit each tick moves with the ship.
+
+```csharp
+var seat = Find("Cockpit",0);
+if (HasAirSample(seat)) {
+    Echo(Format(AirDensity(seat),3));
+    if (AirDensity(seat) == 0) {
+        Navigate(seat,125.0,20.0,-50.0,0.5);
+    }
+}
+```
+
+For docking, inspect the peer while the connectors are ready or linked. To monitor an approach from farther away, supply the known target connector ID instead of calling Peer.
+
+```csharp
+var port = Find("Connector",0);
+var target = Peer(port);
+if (target > 0) {
+    Echo("Range " + Format(DockRange(port,target),2));
+    Echo("Closing " + Format(Closing(port,target),2));
+}
+```

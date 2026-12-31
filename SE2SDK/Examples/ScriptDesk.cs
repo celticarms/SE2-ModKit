@@ -2,6 +2,7 @@ using SE2ML;
 
 public sealed class Entry : SE2Mod
 {
+    private readonly Dictionary<long,ScriptStation> stations=new();
     private ScriptStation? station;
     private HudWindow? editor;
     private readonly object gate=new();
@@ -31,7 +32,7 @@ public sealed class Entry : SE2Mod
         if(args.Length==0 || args[0]=="list")
         {
             var rows=Api.GetBlocks().Where(b=>Api.GetDevice(b.Id) is
-                {Working:true} && Api.CanProgramBlock(b.Id) && (Api.GetBlockProgram(b.Id) is not {} active || active==station?.Program))
+                {Working:true} && Api.CanProgramBlock(b.Id) && (Api.GetBlockProgram(b.Id) is not {} active || stations.GetValueOrDefault(b.Id)?.Program==active))
                 .Take(16).Select(b=>$"{b.Id} {b.GridName} / {b.Properties?.Name}").ToArray();
             return rows.Length==0?"No available working terminals.":string.Join("\n",rows);
         }
@@ -40,8 +41,14 @@ public sealed class Entry : SE2Mod
         {
             if(station?.Program.BlockId!=id || Api.GetBlockProgram(id)!=station.Program)
             {
-                var next=Api.InstallScriptStation(id);
-                Release();station=next;
+                if(!stations.TryGetValue(id,out var next) || Api.GetBlockProgram(id)!=next.Program)
+                {
+                    foreach(var pair in stations.ToArray())
+                        if(Api.GetBlockProgram(pair.Key)!=pair.Value.Program)stations.Remove(pair.Key);
+                    if(stations.Count>=8)return "Release stations before adding more.";
+                    stations[id]=next=Api.InstallScriptStation(id);
+                }
+                editor?.Dispose();editor=null;station=next;
             }
             editor??=Api.CreateScriptEditor(station);
             return editor.TryOpen()?"Editor opened. Close the console.":"Close the other window first.";
@@ -49,11 +56,11 @@ public sealed class Entry : SE2Mod
         if(args.Length==3 && args[0]=="on" && station!=null &&
             Enum.TryParse<ScriptEvent>(args[1],true,out var kind) && long.TryParse(args[2],out var source))
         {
-            station.Listen(kind,source);
+            station.ListenMany([..station.Listeners,new(kind,source)]);
             return $"Watching {kind} on {source}.";
         }
         if(args[0]=="stop" && station!=null){station.StopSchedule();return "Schedule stopped.";}
-        if(args[0]=="status" && station!=null)return $"Scheduled={station.Scheduled} Event={station.Listening} {station.LastError??station.LastResult?.Output}";
+        if(args[0]=="status" && station!=null)return $"Scheduled={station.Scheduled} Events={station.Listeners.Length} {station.LastError??station.LastResult?.Output}";
         if(args[0]=="every" && args.Length>=2 && station!=null && int.TryParse(args[1],out var seconds) && seconds is >=1 and <=3600)
         {
             station.Schedule(TimeSpan.FromSeconds(seconds),string.Join(" ",args.Skip(2)));
@@ -66,7 +73,8 @@ public sealed class Entry : SE2Mod
         lock(gate)
         {
             editor?.Dispose();editor=null;
-            station?.Dispose();station=null;
+            foreach(var item in stations.Values)item.Dispose();
+            stations.Clear();station=null;
         }
     }
     protected override void OnWorldUnloaded(WorldInfo world)=>Release();

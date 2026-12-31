@@ -1,5 +1,6 @@
 namespace SE2ML;
 
+public sealed record ScriptFrame(int Line,string Detail);
 public sealed record ScriptDocument(BlockLanguage Language,string Source,string Storage="");
 
 /// <summary>One explicit installation per terminal. Saved code is inert until the player or mod runs it.</summary>
@@ -90,6 +91,26 @@ public sealed partial class ScriptStation : IDisposable
     public Task<ScriptResult> RunAsync(string argument="",CancellationToken token=default)=>
         RunCore(argument,null,token);
 
+    /// <summary>Trace a draft against live reads. Never apply commands or persist storage.</summary>
+    public Task<ScriptFrame[]> PreviewAsync(string source,BlockLanguage language,string argument="")=>Task.Run(()=>{
+        Program.DemandAccess();
+        var block=api.GetBlock(Program.BlockId)??throw new InvalidOperationException("Block removed.");
+        var frames=new List<ScriptFrame>();
+        void Trace(int line,string value)
+        {
+            if(frames.Count<128)frames.Add(new(line,value.Length>160?value[..160]:value));
+        }
+        var input=new ScriptInput(argument,Document.Storage,api.GetResourceSupply(block.GridId)?.Consumed??0,block.GridName??""){
+            World=new(api,Program,block.GridId,true,this),Trace=Trace};
+        try
+        {
+            var result=BlockScript.Compile(source,language).Run(input,token:Program.Lifetime);
+            frames.Add(new(0,$"Dry run: {result.Steps} steps. First {frames.Count} records."));
+        }
+        catch(BlockScriptError e){frames.Add(new(e.Line,e.Message));}
+        return frames.ToArray();
+    });
+
     private async Task<ScriptResult> RunCore(string argument,long? expected,CancellationToken token,string? trigger=null,long sourceId=0)
     {
         ScriptDocument saved;
@@ -168,7 +189,7 @@ public sealed partial class ScriptStation : IDisposable
         {
             generation++;
             unsubscribe?.Invoke();unsubscribe=null;
-            listening=null;
+            listeners=[];
             schedule?.Dispose();
             schedule=null;
         }

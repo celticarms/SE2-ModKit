@@ -10,6 +10,10 @@ public sealed partial class HudWindow
         private int caret;
         private Task<ScriptResult>? pending;
         private bool tracking;
+        private Task<ScriptFrame[]>? preview;
+        private ScriptFrame[] frames=[];
+        private int step;
+        private (string,BlockLanguage,string) draft;
         private bool input,failed;
         private static readonly string[] Languages=["C#","JavaScript","Python","F#"];
         internal void Paint(HudCanvas ui,HudWindow window,string? entered,bool interactive)
@@ -38,6 +42,28 @@ public sealed partial class HudWindow
             bool check=Key(158,94,"Check"),save=Key(260,82,"Save"),run=Key(350,76,"Run");
             bool repeat=interactive && w>650 && Key(434,112,station.Scheduled?"Stop":"5s loop");
             bool watch=interactive && w>770 && !station.Scheduled && Key(554,112,"Watch");
+            if(draft!=(text,language,argument))frames=[];
+            bool advance=interactive && w>=846 && Key(674,68,frames.Length>0?"Next":"Dbg");
+            if(advance && preview==null && frames.Length==0)
+            {
+                draft=(text,language,argument);
+                preview=station.PreviewAsync(text,language,argument);
+                status="Dry run...";advance=false;
+            }
+            if(preview is {IsCompleted:true} trace)
+            {
+                preview=null;
+                if(trace.IsCompletedSuccessfully && draft==(text,language,argument))
+                {frames=trace.Result;step=0;advance=true;}
+                else status=trace.Exception?.GetBaseException().Message??"Draft changed.";
+            }
+            if(advance && step<frames.Length)
+            {
+                var frame=frames[step++];
+                status=$"#{step} L{frame.Line} {frame.Detail}".Replace('\n',' ');
+                if(frame.Line>0){input=false;caret=text.Split('\n').Take(frame.Line-1).Sum(row=>row.Length+1);}
+                if(step==frames.Length)frames=[];
+            }
             if(tracking && !station.Scheduled)
             {
                 tracking=false;failed=station.LastError!=null;status=station.LastError??"Schedule stopped.";
@@ -65,10 +91,13 @@ public sealed partial class HudWindow
                         tracking=false;
                         if(watch)
                         {
-                            if(argument.Split(' ',StringSplitOptions.RemoveEmptyEntries) is not [var eventName,var rawId] ||
-                               !Enum.TryParse<ScriptEvent>(eventName,true,out var kind) || !long.TryParse(rawId,out var id))
-                                throw new ArgumentException("Argument needs event and ID, e.g. Timer 123.");
-                            station.Listen(kind,id);tracking=true;status=$"Watching {kind} on {id}.";
+                            var sources=argument.Split(',').Select(pair=>{
+                                if(pair.Split(' ',StringSplitOptions.RemoveEmptyEntries) is not [var eventName,var rawId] ||
+                                   !Enum.TryParse<ScriptEvent>(eventName,true,out var kind) || !long.TryParse(rawId,out var id))
+                                    throw new ArgumentException("Use Timer 123, Message 456");
+                                return new ScriptListener(kind,id);
+                            }).ToArray();
+                            station.ListenMany(sources);tracking=true;status=$"Watching {sources.Length} sources.";
                         }
                         else if(repeat){station.Schedule(TimeSpan.FromSeconds(5),argument);tracking=true;status="Running every 5 seconds.";}
                         else if(run){pending=station.RunAsync(argument);status="Running...";}

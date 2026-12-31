@@ -8,6 +8,7 @@ public enum BlockLanguage { CSharp, JavaScript, Python, FSharp }
 public sealed record ScriptInput(string Argument="",string Storage="",double PowerMW=0,string Grid="",string Trigger="Terminal")
 {
     public long SourceId { get; init; }
+    internal Action<int,string>? Trace {get;init;}
     internal ScriptWorld? World { get; init; }
 }
 public sealed record ScriptResult(string Storage,string Output,int Steps);
@@ -48,6 +49,10 @@ public sealed class BlockScript
     private sealed class State(ScriptInput input,int budget,CancellationToken token)
     {
         internal int Steps;
+        internal void Record(Token at,string label,object? value=null)
+        {
+            input.Trace?.Invoke(at.Line,value==null?label:label+" = "+Show(value));
+        }
         internal object Invoke(Token location,object[] args)
         {
             Tick(location);
@@ -94,6 +99,11 @@ public sealed class BlockScript
             ["Count"]=(Kind.Number,"s"),["Find"]=(Kind.Number,"sn"),["Name"]=(Kind.Text,"n"),
             ["Sensor"]=(Kind.Bool,"n"),["Brightness"]=(Kind.Number,"n"),["Position"]=(Kind.Number,"n"),
             ["Amount"]=(Kind.Number,"nns"),["Queued"]=(Kind.Number,"ns"),["Light"]=(null,"nn"),
+            ["Send"]=(null,"ns"),["Navigate"]=(null,"nnnnn"),["InAtmosphere"]=(Kind.Bool,"n"),
+            ["AirDensity"]=(Kind.Number,"n"),["HasAirSample"]=(Kind.Bool,"n"),["Altitude"]=(Kind.Number,"n"),["Planet"]=(Kind.Text,"n"),
+            ["WorldX"]=(Kind.Number,"n"),["WorldY"]=(Kind.Number,"n"),["WorldZ"]=(Kind.Number,"n"),
+            ["DockRange"]=(Kind.Number,"nn"),["DockRight"]=(Kind.Number,"nn"),["DockUp"]=(Kind.Number,"nn"),
+            ["DockBack"]=(Kind.Number,"nn"),["Closing"]=(Kind.Number,"nn"),["Peer"]=(Kind.Number,"n"),
             ["Format"]=(Kind.Text,"nn"),["LCD"]=(null,"nns"),["Timer"]=(null,"ns"),["Delay"]=(null,"nn"),
             ["Remaining"]=(Kind.Number,"n"),["Running"]=(Kind.Bool,"n"),
             ["Airlock"]=(null,"nns"),["DoorRatio"]=(Kind.Number,"n"),
@@ -211,12 +221,12 @@ public sealed class BlockScript
                     Need(")");Need("{");
                     var yes=Body(depth+1);
                     if(start.Text=="while")
-                        code.Add(s=>{while((bool)test.Eval(s)){s.Tick(start);yes(s);}});
+                        code.Add(s=>{while((bool)test.Eval(s)){s.Tick(start);s.Record(start,"while");yes(s);}});
                     else
                     {
                         Action<State>? no=null;
                         if(Take("else")){Need("{");no=Body(depth+1);}
-                        code.Add(s=>{s.Tick(start);if((bool)test.Eval(s))yes(s);else no?.Invoke(s);});
+                        code.Add(s=>{s.Tick(start);var branch=(bool)test.Eval(s);s.Record(start,"if",branch);if(branch)yes(s);else no?.Invoke(s);});
                     }
                     continue;
                 }
@@ -231,7 +241,7 @@ public sealed class BlockScript
                 {
                     pos++;terms=0;
                     var apply=Call(start,cmd.Parameters,0);
-                    code.Add(s=>apply(s));
+                    code.Add(s=>{apply(s);s.Record(start,"Preview "+start.Text);});
                 }
                 else if(print)
                 {
@@ -244,6 +254,7 @@ public sealed class BlockScript
                         s.Tick(start);
                         var text=Show(value.Eval(s));
                         if(s.Output.Length+text.Length+1>MaxText)throw start.Error("Output limit reached.");
+                        s.Record(start,"Output",text);
                         s.Output.Append(text).Append('\n');
                     });
                 }
@@ -272,7 +283,7 @@ public sealed class BlockScript
                        (start.Text=="string" && value.Type!=Kind.Text || start.Text=="bool" && value.Type!=Kind.Bool ||
                         start.Text=="double" && value.Type!=Kind.Number))throw start.Error("Assignment type mismatch.");
                     names[name]=value.Type;
-                    code.Add(s=>{s.Tick(start);s.Values[name]=value.Eval(s);});
+                    code.Add(s=>{s.Tick(start);s.Values[name]=value.Eval(s);s.Record(start,name,s.Values[name]);});
                 }
                 if(!Lines)Need(";");
                 else if(Current.Text!="")Need("\n");

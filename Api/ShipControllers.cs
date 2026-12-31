@@ -4,6 +4,7 @@ namespace SE2ML;
 /// Fields are absent if the installed block or grid does not expose the corresponding service.</summary>
 public sealed record ShipControllerReading(bool CanControlShip,bool Parked,bool Dampeners,bool HasWheels)
 {
+    public float? AirDensity {get;init;}
     public WorldPoint? Movement { get; init; }
     public WorldPoint? Rotation { get; init; }
     public WorldPoint? NaturalGravity { get; init; }

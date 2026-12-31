@@ -1,6 +1,6 @@
 # Playing with SE2 mods
 
-[Player ZIP · 0.35.2-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.2-alpha/SE2-Player-0.35.2-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.35.3-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.3-alpha/SE2-Player-0.35.3-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
 For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 
@@ -28,12 +28,12 @@ Checks are manual by default. Tick **Check on open** before checking a repositor
 
 ## ScriptDesk
 
-Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.2-alpha/ScriptDesk-1.2.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
+Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.3-alpha/ScriptDesk-1.3.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
 
 1. Use **Edit block script** in the SE2ML terminal drawer on an eligible block, then return to gameplay. For the optional command interface, copy `Mods/DevConsole.mod.dll` from the matching SDK ZIP into the Player Mods folder before launch. Press F8, enter `ScriptDesk list`, then `ScriptDesk edit 123` with your actual ID. Close F8.
 2. Choose the language in the top left. Start with `Echo(Grid);` for C#. **Check** validates without saving. **Save** installs valid code. **Run** saves valid code and executes it once.
 3. Use arrow keys, Home, End, Backspace, Delete and Enter. Click a line to jump to its end. Tab switches between code and the argument. Escape closes the editor. Save before switching blocks. Saving or switching stops the current schedule.
-4. `ScriptDesk run hello` supplies an argument to the current program. `ScriptDesk release` releases the terminal and retains saved code. Select the block again after loading a world. A rebuilt panel in the same slot can inherit local settings. Renaming a grid changes its storage key.
+4. `ScriptDesk run hello` supplies an argument to the current program. `ScriptDesk release` releases all ScriptDesk terminals and retains saved code. Select the block again after loading a world. A rebuilt panel in the same slot can inherit local settings. Renaming a grid changes its storage key.
 
 **5s loop** saves and schedules your script every five seconds after each run finishes. Close keeps it running. Reopen the editor and use **Stop**, or use `ScriptDesk stop`. In F8, `ScriptDesk every 10 hello` schedules the saved script with argument hello. Use `ScriptDesk status` for the latest output or failure. Schedules end on release, unload, errors or reload. Check target names and counts before running commands. Real inventory movements, production and mechanical changes can persist after a later command fails.
 
@@ -49,4 +49,12 @@ LCD(Find("LCD Square", 0), 0, "Battery " + Format(Charge(battery), 1) + "%");
 Echo(Trigger);
 ```
 
-Enter `Timer 123` in Argument using the actual ID and select **Watch**. Activate that timer in the game. To end the listener, use **Stop**. Closing the editor keeps the listener active. Alternatively, after saving the code, run `ScriptDesk on Timer 123` and `ScriptDesk status` in F8 with DevConsole. A station runs one listener or one repeating schedule. Selecting another replaces it. Releasing the station gives up its displays. Use the [event and ship reference](../SCRIPTING.md#event-and-ship-scripts) before testing physical actions. A thrust override can move a ship and persists until changed.
+Enter `Timer 123` in Argument using the actual ID and select **Watch**. Activate that timer in the game. To end the listener, use **Stop**. Closing the editor keeps the listener active. Alternatively, after saving the code, run `ScriptDesk on Timer 123` and `ScriptDesk status` in F8 with DevConsole. A station watches up to eight sources or runs one repeating schedule. Use commas in Argument, for example `Timer 123, Connector 456`. Switching panels leaves their listeners running. Releasing the station gives up its displays. Use the [event and ship reference](../SCRIPTING.md#event-and-ship-scripts) before testing physical actions. A thrust override can move a ship and persists until changed.
+
+### Link two terminals
+
+Install ScriptDesk 1.3.0. Use two working Control Panels on your own grid. Open the sender and note its block ID at the bottom, then close the editor. On the receiver, enter `Storage = Trigger + " " + Argument;` in C# mode. Set Argument to `Message 123` with the sender ID and click **Watch**. Note the receiver ID and close its editor.
+
+Reopen the sender and enter `Send(456,"ready");` with the receiver ID. **Dbg** previews the draft. Click **Next** to review recorded lines without sending anything. **Run** sends the message. Reopen the receiver to see `Message ready` in Storage. Stop the listener when done. Switching panels drops unsaved drafts.
+
+Use the [navigation and debugging reference](../SCRIPTING.md#flight-and-messages) for flight limitations. Test in a backup world with a clear flight path.
