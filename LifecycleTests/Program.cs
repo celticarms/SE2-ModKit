@@ -12,6 +12,29 @@ Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
 {
+    var rod328=new RotatingBox(new(2,0,0),new(.5,.1,.1));
+    var q0=System.Numerics.Quaternion.Identity;
+    var q90=System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ,MathF.PI/2);
+    var mid328=new MotionBox(new(1.4,1.4,0),new(.05,.05,.05));
+    Check(rod328.Sweeps(default,q0,default,q90,mid328));
+    Check(!rod328.Sweeps(default,q0,default,q90,mid328 with{Center=new(1.4,1.4,3)}));
+    var wall328=new MotionBox(default,new(.1,4,1));
+    var start328=new WorldPoint(-2,0,0);
+    var goal328=new WorldPoint(2,0,0);
+    var size328=new WorldPoint(.1,.1,.1);
+    var path328=SpatialPlanner.Plan(start328,goal328,size328,new(default,new(3,3,3)),[wall328]);
+    Check(path328[^1]==goal328 && path328.Any(p=>Math.Abs(p.Z)>1.1));
+    foreach(var p in path328){
+        Check(new MotionBox(start328,size328).Contact(p,wall328,default)==null);
+        start328=p;
+    }
+    var lib328=new NodeLibrary();
+    lib328.Register("test.pick",(node,ct)=>Task.FromResult(node.Argument=="6,3"));
+    var graph328=new ControlGraph(1,[new ControlNode(1,"test.pick",0,0){Argument="6,3"}]);
+    Check(await graph328.RunNodesAsync(lib328));
+    try{await graph328.RunNodesAsync(new NodeLibrary());throw new Exception("Unknown node accepted");}
+    catch(ArgumentException){}
+    Console.WriteLine("Rotating mid-arc contact, 3D overflight and custom graph binding passed");
     var tool=new MotionBox(new(-1,0,0),new(.1,.1,.1));
     var barrier=new MotionBox(default,new(.1,.2,.1));
     Check(Math.Abs(tool.Contact(new(1,0,0),barrier,default)!.Value-.4)<1e-9);

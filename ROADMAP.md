@@ -78,6 +78,8 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 
 [0.32.7](releases/0.32.7-alpha.md) adds assembly discovery, swept box contact, a LiftRotor node editor and automatic two-coordinate planning. Physical testing of an articulated elbow, rotating link envelopes and automatic scene obstacle mapping remain open.
 
+[0.32.8](releases/0.32.8-alpha.md) introduces a physical shoulder and elbow, rotating box sweeps, streamed block scans, spatial A* and parameterized nodes. Future work includes full-chain trajectory checking, dynamic obstacle prediction and tool interaction.
+
 ### 0.33 · Multiplayer
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.

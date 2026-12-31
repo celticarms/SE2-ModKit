@@ -1,12 +1,18 @@
-# SE2SDK 0.32.7-alpha
+# SE2SDK 0.32.8-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Articulated arm and custom nodes in 0.32.8
+
+Use the disposable LiftRotor configuration below. In Node editor choose **Arm demo**, then **Apply flow** and **Test in SE2**. The generated test places a separate two-rotor arm and runs ArmPick with the argument `6,3` in local metres. It measures the centre of the end block and returns to rest. The demo has no gripper. The 3D test plans a separate path around the base.
+
+To create your own nodes, enter an action ID and argument at the bottom of the editor. Choose **+ Custom** and wire its outputs. Select a custom card to load its settings, then **Edit selected** to apply changes. Save JSON for your own mod and register the action with NodeLibrary. The stock test mod knows ArmPick and the four built-in actions. It rejects unknown action IDs before executing the graph.
 
 ## Node editor in 0.32.7
 
 Use the 4 m lift preset with LiftRotor, full stroke, FaultTest On, 60° turn and one cycle in a disposable Survival world. Open Node editor. Drag a card to move it. Click the green true or orange false output and then a destination. Right-click an output to disconnect. Set start chooses the entry. Save JSON to keep the flow across sessions. Apply flow includes it in the next build. Detach flow restores the built-in test sequence.
 
-Loaded checks mass and cargo. Reach plans to 0.6 m around a synthetic obstacle. Home plans back to zero. Halt interrupts the machine and intentionally fails the test. The graph runs after route playback and the sweep test. Test diagnostics restore home before the hydraulic cycle. Use -GraphFile for the same input from New-SE2Content.ps1. C# mods can bind other action names through ControlGraph. The visual editor exposes these four LiftRotor actions.
+Loaded checks mass and cargo. Reach plans to 0.6 m around a synthetic obstacle. Home plans back to zero. Halt interrupts the machine and intentionally fails the test. The graph runs after route playback and the sweep test. Test diagnostics restore home before the hydraulic cycle. Use -GraphFile for the same input from New-SE2Content.ps1. C# mods can bind other action names through ControlGraph. These four actions are the built-in LiftRotor palette.
 
 ## Machinery editor in 0.32.6
 
@@ -59,6 +65,7 @@ Open **API.html** from the extracted SDK. Press / to search for a type or member
 | --- | --- |
 | Pulse | Set a breakpoint in Sample and edit the revision returned by its command. |
 | GridEvents | Observe block changes as you build. |
+| SpatialWatch | Use `SpatialWatch <block ID>` to run a read-only custom node that counts nearby blocks on other grids. |
 | Shuttle | Run a 25 cm round trip on an isolated piston with `Shuttle cycle <piston ID>`. Use `Shuttle stop` to interrupt it. |
 | PowerWatch | Inspect the power supply. |
 | StockReport | Read inventory totals after streaming. |
@@ -99,7 +106,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.7-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.8-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

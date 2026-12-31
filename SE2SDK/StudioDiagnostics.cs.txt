@@ -7,6 +7,82 @@ using SE2ML;
 
 internal static class StudioDiagnostics
 {
+    private static async Task<bool> ArmPick(ModContext api,ControlNode node,CancellationToken ct)
+    {
+        if(!Environment.GetCommandLineArgs().Contains("-se2arm"))throw new InvalidOperationException("Arm rig missing");
+        var shoulder=api.Blocks(grid:"Studio arm base").Single(b=>api.GetConnection(b.Id)?.Kind==ConnectionKind.Hinge);
+        var rig=new MechanicalRig(shoulder);
+        var elbow=rig.Joints.Single(b=>b.Id!=shoulder.Id);
+        long tool=api.GetConnection(elbow.Id)!.OtherGridId!.Value;
+        GridInfo Grid(long id)=>api.GetGrid(id)??throw new InvalidOperationException("Missing arm link");
+        var root=Grid(shoulder.Info.GridId);
+        var center=root.CellToWorld(.5,.5,.5);
+        var space=new MotionBox(center,new(5,5,5));
+        var seen=api.ScanObstacles(space,new[]{tool,elbow.Info.GridId});
+        if(!seen.Any(b=>b.BlockId==shoulder.Id))throw new InvalidOperationException("Base not detected");
+        void CheckPlan(){
+            var boxes=seen.Select(b=>b.Bounds).ToArray();
+            var size=new WorldPoint(.15,.15,.15);
+            for(int i=0;i<8;i++){
+                double a=i*Math.PI/8;
+                WorldPoint Across(double sign)=>root.CellToWorld(.5+sign*18*Math.Cos(a),.5,.5+sign*18*Math.Sin(a));
+                var start=Across(-1);
+                var goal=Across(1);
+                bool Blocked(WorldPoint p)=>boxes.Any(b=>new MotionBox(p,size).Contact(p,b,b.Center)!=null);
+                if(Blocked(start)||Blocked(goal))continue;
+                var path=SpatialPlanner.Plan(start,goal,size,space,boxes,14,ct);
+                if(path.Length<2)throw new InvalidOperationException("No spatial detour");
+                api.Log($"Arm scan PASS obstacles {seen.Length} 3D segments {path.Length}");
+                return;
+            }
+            throw new InvalidOperationException($"No clear approach among {seen.Length} obstacles");
+        }
+        var s=new MachineAxis("shoulder",shoulder,.25f,.003);
+        var e=new MachineAxis("elbow",elbow,.32f,.003);
+        var robot=RobotArm.Planar(s,e,5,2.5);
+        var pair=node.Argument.Split(',');
+        if(pair.Length!=2)throw new ArgumentException("ArmPick requires X,Y in metres");
+        double Read(int i)=>double.Parse(pair[i],System.Globalization.CultureInfo.InvariantCulture);
+        var target=new WorldPoint(Read(0),Read(1),0);
+        if(!(target.X>=5.8 && target.X<=7 && target.Y>=1 && target.Y<=3))
+            throw new InvalidOperationException("Use X 5.8–7 and Y 1–3 in the reachable arm workspace");
+        var command=robot.Reach(target);
+        var scene=api.ScanObstacles(new(center,new(14,14,14)),rig.Grids);
+        var guard=new RotatingBox(new(1.375,2.625,.125),new(2.5,1.25,1.25));
+        var prior=Grid(tool);
+        int samples=0;
+        System.Numerics.Quaternion Rotation(GridInfo g){
+            var r=g.Right;var u=g.Up;var b=g.Backward;
+            return System.Numerics.Quaternion.CreateFromRotationMatrix(new System.Numerics.Matrix4x4(
+                (float)r.X,(float)r.Y,(float)r.Z,0,(float)u.X,(float)u.Y,(float)u.Z,0,
+                (float)b.X,(float)b.Y,(float)b.Z,0,0,0,0,1));
+        }
+        MachineFault InspectArm(){
+            var current=Grid(tool);
+            samples++;
+            foreach(var ob in scene)
+                if(guard.Sweeps(prior.Origin,Rotation(prior),current.Origin,Rotation(current),ob.Bounds))return MachineFault.Obstruction;
+            prior=current;
+            return MachineFault.None;
+        }
+        var controller=new ProtectedMachine(rig.Assembly,50000,()=>rig.Grids.Where(id=>id!=root.Id)
+            .Sum(id=>Grid(id).Physics?.Mass??float.NaN),InspectArm);
+        double Along(WorldPoint p,WorldPoint axis)=>(p.X-center.X)*axis.X+(p.Y-center.Y)*axis.Y+(p.Z-center.Z)*axis.Z;
+        async Task Move(string name,AxisTarget[] targets,double x,double y){
+            var result=await controller.ExecuteAsync(new MachineProgram().Move(name,targets),ct);
+            await Task.Delay(400,ct);
+            var tip=Grid(tool).CellToWorld(10.5,10.5,.5);
+            var tx=Along(tip,root.Right);var ty=Along(tip,root.Backward);
+            api.Log($"Arm {name} {result.Fault} tip {tx:F4} {ty:F4} angles {api.GetConnection(shoulder.Id)?.Hinge?.Angle:F5} {api.GetConnection(elbow.Id)?.Hinge?.Angle:F5} samples {samples} nearby {scene.Length}");
+            if(!result.Completed || !(Math.Abs(tx-x)<.08 && Math.Abs(ty-y)<.08))
+                throw new InvalidOperationException("Arm endpoint outside tolerance");
+        }
+        await Move("reach",command,target.X,target.Y);
+        await Move("return",new[]{s.At(0),e.At(0)},7.5,0);
+        CheckPlan();
+        api.Log($"Arm custom PASS {node.Action} {node.Argument}");
+        return true;
+    }
     private static async Task Lift(ModContext api,Block lead,Block head,Block[] axes,
         System.Text.Json.JsonElement cfg,System.Text.Json.JsonElement ids,CancellationToken ct)
     {
@@ -333,7 +409,10 @@ internal static class StudioDiagnostics
                             ["Home"]=t=>Navigate("home",0,t),
                             ["Halt"]=_=>{controller.EmergencyStop();return Task.FromResult(false);}
                         };
-                        if(!await graph.RunAsync(actions,ct) || guard.Blocked)
+                        var library=new NodeLibrary();
+                        foreach(var item in actions)library.Register(item.Key,(_,token)=>item.Value(token));
+                        library.Register("ArmPick",(node,token)=>ArmPick(api,node,token));
+                        if(!await graph.RunNodesAsync(library,ct) || guard.Blocked)
                             throw new InvalidOperationException($"Robot graph stopped {controller.Fault}");
                         if(Math.Abs(Position(lead))>.006 && !await Navigate("restore",0,ct))throw new InvalidOperationException("Restore failed");
                         api.Log($"Robot graph PASS detours {detours} samples {guard.Samples}");

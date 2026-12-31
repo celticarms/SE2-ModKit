@@ -15,7 +15,7 @@ internal sealed class NodeEditor:Form
     public ControlGraph? Graph=>nodes.Count==0?null:new(start,nodes.ToArray());
     public NodeEditor(ControlGraph? graph){
         Text="Block Studio   /   LiftRotor logic";
-        ClientSize=new(900,611);
+        ClientSize=new(900,672);
         FormBorderStyle=FormBorderStyle.FixedDialog;
         StartPosition=FormStartPosition.CenterParent;
         MaximizeBox=false;
@@ -28,6 +28,27 @@ internal sealed class NodeEditor:Form
             b.Click+=(_,_)=>{try{click();canvas.Invalidate();}catch(Exception e){hint.Text=e.Message;}};
             Controls.Add(b);
         }
+        var key=new TextBox{Bounds=new(18,610,180,32),MaxLength=48,Text="ArmPick"};
+        var value=new TextBox{Bounds=new(210,610,226,32),MaxLength=128,Text="6,3"};
+        Controls.AddRange([key,value]);
+        void Custom(bool edit){
+            string name=key.Text.Trim();
+            if(!NodeLibrary.ValidName(name)||actions.Contains(name))throw new ArgumentException("Use a distinct custom action ID.");
+            if(edit){
+                int i=nodes.FindIndex(n=>n.Id==selected);
+                if(i<0)throw new InvalidOperationException("Select a card first.");
+                nodes[i]=nodes[i] with{Action=name,Argument=value.Text};
+            }else{
+                if(nodes.Count>=64)throw new InvalidOperationException("Maximum 64 nodes");
+                int id=checked(nodes.Select(n=>n.Id).DefaultIfEmpty(0).Max()+1);
+                if(nodes.Count==0)start=id;
+                selected=id;
+                nodes.Add(new(id,name,290,160){Argument=value.Text});
+            }
+        }
+        ButtonAt("+ Custom",450,606,126,()=>Custom(false));
+        ButtonAt("Edit selected",585,606,140,()=>Custom(true));
+        ButtonAt("Arm demo",735,606,147,ArmDemo);
         int x=18;
         foreach(var action in actions){
             ButtonAt("+ "+action,x,20,110,()=>{
@@ -56,13 +77,13 @@ internal sealed class NodeEditor:Form
         });
         ButtonAt("Save JSON",160,550,132,()=>{
             var graph=Graph??throw new InvalidOperationException("Add nodes first");
-            graph.Validate(actions);
+            ValidateFlow(graph);
             using var d=new SaveFileDialog{Filter="Logic|*.json",FileName="ControlGraph.json"};
             if(d.ShowDialog(this)==DialogResult.OK)File.WriteAllText(d.FileName,JsonSerializer.Serialize(graph));
         });
         ButtonAt("Detach flow",305,550,130,()=>{nodes.Clear();DialogResult=DialogResult.OK;});
         ButtonAt("Cancel",610,550,117,()=>DialogResult=DialogResult.Cancel);
-        ButtonAt("Apply flow",740,550,142,()=>{Graph?.Validate(actions);DialogResult=DialogResult.OK;});
+        ButtonAt("Apply flow",740,550,142,()=>{if(Graph is {} flow)ValidateFlow(flow);DialogResult=DialogResult.OK;});
         canvas.Paint+=(_,e)=>Draw(e.Graphics);
         canvas.MouseDown+=(_,e)=>{
             drag=false;
@@ -75,6 +96,7 @@ internal sealed class NodeEditor:Form
                 if(e.Button==MouseButtons.Right){Wire(node.Id,yes,null);output=-1;Help();}
                 else{output=node.Id;hint.Text="Select the destination node. Click empty space to cancel.";}
             }else{
+                if(!actions.Contains(node.Action)){key.Text=node.Action;value.Text=node.Argument;}
                 selected=node.Id;drag=true;origin=new(e.X-node.X,e.Y-node.Y);
             }
             canvas.Invalidate();
@@ -90,9 +112,16 @@ internal sealed class NodeEditor:Form
         Reset(graph);
     }
     void Help()=>hint.Text="Drag cards to arrange. Click a green (true) or orange (false) output, then its destination. Right-click an output to disconnect. Loaded tests cargo. Reach plans to 0.6 m. Home returns to zero. Halt trips the stop.";
+    static void ValidateFlow(ControlGraph graph){
+        if(graph.Nodes.Any(n=>n==null||!NodeLibrary.ValidName(n.Action)||n.Argument is not {Length:<=128}))
+            throw new ArgumentException("Invalid custom name or argument.");
+        graph.Validate(graph.Nodes.Select(n=>n.Action));
+    }
+    void ArmDemo()=>Reset(new(1,[new(1,"Loaded",56,158,5,4),new(2,"Reach",356,56,3),
+        new(3,"Home",640,56),new(4,"Halt",356,264),new(5,"ArmPick",290,160,2){Argument="6,3"}]));
     void Reset(ControlGraph? graph){
         graph??=new(1,[new(1,"Loaded",56,158,2,4),new(2,"Reach",356,56,3),new(3,"Home",640,56),new(4,"Halt",356,264)]);
-        graph.Validate(actions);
+        ValidateFlow(graph);
         nodes.Clear();
         nodes.AddRange(graph.Nodes.Select(n=>n with {X=Math.Clamp(n.X,12,700),Y=Math.Clamp(n.Y,5,320)}));
         start=graph.Start;
@@ -121,7 +150,8 @@ internal sealed class NodeEditor:Form
             g.FillRectangle(fill,n.X,n.Y,150,74);
             g.DrawRectangle(n.Id==selected?Pens.Gold:Pens.SlateGray,n.X,n.Y,150,74);
             g.DrawString(n.Id==start?"START":"#"+n.Id,Font,green,n.X+9,n.Y+9);
-            g.DrawString(n.Action,Font,Brushes.White,n.X+9,n.Y+38);
+            g.DrawString(n.Action.Length<=12?n.Action:n.Action[..11]+"…",Font,Brushes.White,n.X+8,n.Y+28);
+            if(n.Argument.Length>0)g.DrawString(n.Argument.Length<=12?n.Argument:n.Argument[..11]+"…",Font,green,n.X+8,n.Y+49);
             g.DrawString("T",Font,green,n.X+121,n.Y+10);
             g.DrawString("F",Font,Brushes.Orange,n.X+121,n.Y+43);
             g.FillEllipse(green,n.X+144,n.Y+15,12,12);
@@ -132,6 +162,7 @@ internal sealed class NodeEditor:Form
         using var editor=new NodeEditor(null);
         editor.Wire(1,true,null);
         editor.Wire(1,true,2);
+        editor.ArmDemo();
         var json=JsonSerializer.Serialize(editor.Graph);
         editor.Read(json);
         using var bmp=new Bitmap(864,400);

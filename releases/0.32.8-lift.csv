@@ -1,0 +1,3 @@
+"Cycle","Cycles","LeftM","RightM","TravelM","PeakErrorM","GravityMS2","DeckKg","ElapsedMs","ModelMPa","ModelLpm","TankL","FatigueFraction","ReservoirFluidKg","TravelTotalM","WearFraction","RodMPa","SpeedMS","ChamberFluidKg"
+"1","1","4","4","4","2E-06","9.8066","13951.499","9125","8.71","1200","89.947","9.18570955E-06","89.947","63.99999","0.000603898054","68.57465","1.27332","10.053"
+"1","1","-0","-0","-4","2E-06","9.8066","13951.499","6094","10.369","1200","100","9.93058484E-06","100","67.99999","0.000645374565","71.26808","1.51592","0"

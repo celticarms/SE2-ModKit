@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram,[switch]$RobotGraph)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram,[switch]$RobotGraph,[switch]$ArmDemo)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -23,6 +23,20 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
     $initialCount=[long]$Matches[1]
     $initialWear=[double]$Matches[2]
     $initialDistance=[double]$Matches[3]
+}
+if($ArmDemo){
+    foreach($pattern in 'Arm linked shoulder and elbow','Arm scan PASS obstacles [1-9]\d* 3D segments ([2-9]|[1-9]\d+)$','Arm custom PASS ArmPick 6,3$'){
+        if(@($lines -match $pattern).Count -ne 1){throw "Missing arm result $pattern"}
+    }
+    foreach($phase in 'reach','return'){
+        $record=@($lines -match "Arm $phase None tip ")
+        if($record.Count -ne 1 -or $record[0] -notmatch 'tip (\S+) (\S+) angles (\S+) (\S+) samples (\d+) nearby (\d+)'){throw "Missing $phase measurement"}
+        $x=if($phase -eq 'reach'){6}else{7.5}
+        $y=if($phase -eq 'reach'){3}else{0}
+        if(!([Math]::Abs([double]$Matches[1]-$x) -lt .08 -and
+             [Math]::Abs([double]$Matches[2]-$y) -lt .08 -and [int]$Matches[5] -gt 1 -and
+             [int]$Matches[6] -gt 0)){throw "Unexpected $phase tool feedback"}
+    }
 }
 if($RobotGraph){
     foreach($check in 'discovery 3 joints 4 grids','source editor','graph PASS detours 2 samples [1-9]','reach None segments [2-9]','home None segments [2-9]'){

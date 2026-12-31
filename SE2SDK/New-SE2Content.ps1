@@ -308,6 +308,7 @@ if($joint -and $GraphFile){
     $flow=Get-Content -Raw -LiteralPath $GraphFile|ConvertFrom-Json -AsHashtable
     if($flow.Nodes.Count -lt 1 -or $flow.Nodes.Count -gt 64){throw 'Invalid graph'}
     $motion=Get-Content "$out/Motion.json" -Raw|ConvertFrom-Json -AsHashtable
+    $motion.ArmTest=($flow.Nodes.Action -ccontains 'ArmPick')
     $motion.ControlGraph=$flow
     Save-Json "$out/Motion.json" $motion
 }

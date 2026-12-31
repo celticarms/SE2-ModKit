@@ -1,4 +1,33 @@
-# SE2ML 0.32.7 scripting guide
+# SE2ML 0.32.8 scripting guide
+
+## Scanning and planning in three dimensions
+
+```csharp
+var region = new MotionBox(center, new WorldPoint(8, 8, 8));
+var obstacles = api.ScanObstacles(region, rig.Grids);
+var half = new WorldPoint(.15, .15, .15);
+var route = SpatialPlanner.Plan(start, goal, half, region,
+    obstacles.Select(o => o.Bounds), resolution: 14, token: ct);
+```
+
+All coordinates are world metres. ScanObstacles takes a snapshot of loaded blocks with known properties, using the world-aligned envelope of each rotated cell range. Exclude the machine's own grids. Re-scan when the scene moves. Terrain, characters, unloaded blocks and loose bodies are outside this index. Check relevant native physics rays separately. A clear scan cannot guarantee a clear scene.
+
+SpatialPlanner searches a 26-neighbour lattice with 2–32 subdivisions per axis and at most 256 obstacles. The tool keeps its orientation and each straight segment sweeps the supplied box. Returned points include the goal and omit the start. A blocked endpoint, invalid region or missing route throws. Use a cancellation token and keep larger searches off the simulation thread. A route for the tool may still be unreachable or cause a link collision.
+
+RotatingBox takes the local centre offset from a pivot and local half extents. Sweeps tests against a stationary MotionBox between two world pivot positions and System.Numerics quaternions. It uses linear pivot motion and shortest-arc rotation with at most 5° per interval. Conservative bounds can reject near misses. Sample frequently enough to represent curved pivot paths and rotations beyond 180°. Apply one guard per moving component.
+
+## Custom graph actions
+
+```csharp
+var nodes = new NodeLibrary();
+nodes.Register("Line.Ready", (node, token) => {
+    token.ThrowIfCancellationRequested();
+    return Task.FromResult(node.Argument == "deck" && deckReady.Read());
+});
+bool result = await graph.RunNodesAsync(nodes, ct);
+```
+
+Register every action ID used by the graph. Handlers receive the current node and a cancellation token. Validate the argument before using it. The editor supplies up to 128 characters. The loader treats action IDs as case-sensitive. Unknown IDs fail graph validation. See Examples/SpatialWatch for a read-only command and StudioDiagnostics.cs.txt for the physical ArmPick demonstration.
 
 ## Mechanical rigs and robotic arms
 
