@@ -40,7 +40,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.32.1";
+        Text="SE2SDK  •  Block Studio 0.32.2";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -235,9 +235,9 @@ internal sealed partial class Studio : Form
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
-                if(id is "HeadShiftX" or "HeadShiftZ" or "Assembly" or "LoadPlates" or "PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles" or "TargetDegrees" or "MaximumKg" or "FaultTest"){
+                if(id is "HeadShiftX" or "HeadShiftZ" or "Assembly" or "LoadPlates" or "PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles" or "TargetDegrees" or "MaximumKg" or "FaultTest" or "YieldMPa" or "ReferenceMPa" or "FatigueCycles" or "WearMetres"){
                     if(Value("BlockType") is not ("Hinge" or "Piston" or "Rotor"))continue;
-                    if(Value("BlockType")!="Piston" && id is ("PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles" or "TargetDegrees" or "MaximumKg" or "FaultTest"))continue;
+                    if(Value("BlockType")!="Piston" && id is ("PressureMPa" or "BoreMm" or "RodMm" or "FlowLpm" or "PumpKW" or "ReservoirL" or "LiftCycles" or "TargetDegrees" or "MaximumKg" or "FaultTest" or "YieldMPa" or "ReferenceMPa" or "FatigueCycles" or "WearMetres"))continue;
                     start.ArgumentList.Add("-"+id);
                     start.ArgumentList.Add(Value(id));
                     continue;

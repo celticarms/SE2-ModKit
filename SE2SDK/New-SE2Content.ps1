@@ -20,6 +20,10 @@ param(
     [ValidateRange(0.01,100000)][double]$ReservoirL=100,
     [ValidateRange(0.01,100000)][double]$PumpKW=250,
     [ValidateRange(1,20)][int]$LiftCycles=1,
+    [ValidateRange(0.01,100000)][double]$YieldMPa=250,
+    [ValidateRange(0.01,100000)][double]$ReferenceMPa=80,
+    [ValidateRange(1,1000000000)][double]$FatigueCycles=100000,
+    [ValidateRange(0.01,1000000000)][double]$WearMetres=50000,
     [ValidateRange(-179,179)][double]$TargetDegrees=60,
     [ValidateRange(1,10000000)][double]$MaximumKg=20000,
     [ValidateSet('Off','On')][string]$FaultTest='Off',
@@ -52,7 +56,7 @@ if(!$joint -and ($JointRange -or $ShaftWidth -or $JointPorts -ne 'None' -or $Ful
 if($BlockType -ne 'Piston' -and $ShaftWidth){throw 'Shaft width applies to pistons.'}
 if(!$joint -and ($HeadShiftX -or $HeadShiftZ -or $LoadPlates -or $Assembly -eq 'Pair')){throw 'Select a mechanical block.'}
 if($LoadPlates -and $JointPorts -eq 'None'){throw 'Payload transfers require conveyor ports.'}
-if($Assembly -in 'Lift','LiftRotor' -and ($BlockType -ne 'Piston' -or !$PressureMPa -or $JointPorts -ne 'Large' -or $HeadShiftX -or $HeadShiftZ)){
+if($Assembly -in 'Lift','LiftRotor' -and ($BlockType -ne 'Piston' -or !$RodMm -or !$PressureMPa -or $JointPorts -ne 'Large' -or $HeadShiftX -or $HeadShiftZ)){
     throw 'Lift needs a hydraulic piston, large ports and centered head pivots.'
 }
 if($PressureMPa){
@@ -147,6 +151,10 @@ $textId=New-ContentId 'texts'
 
 $texts=@{"${Name}_Machine"=$BlockName;"${Name}_Product"=$ItemName;"${Name}_Description"="Makes $OutputCount x $ItemName from $Ingredients."}
 if($BlockType -ne 'Production'){$texts["${Name}_Description"]="$BlockType block"}
+$hydraulic=$Assembly -in 'Lift','LiftRotor'
+if($hydraulic){
+    foreach($part in 'Pump','Reservoir','Chamber','Pipe','Fluid'){$texts["${Name}_$part"]="Hydraulic $part"}
+}
 Save-Json "$core/English.loc-texts" $texts
 Save-Meta "$core/English.loc-texts" $textId @()
 $BlockName="${Name}_Machine"
@@ -274,11 +282,20 @@ foreach($key in 'Input','Output','Block','Converter'){
 }
 }elseif($joint){Write-JointHead; . $bindJoint $false}else{. "$PSScriptRoot/UtilityBlock.ps1"}
 . "$PSScriptRoot/Composition.ps1"
+$unlocks=@($ids.Server)
+$kinds=@($ids.Kind)
+if($hydraulic){
+    . "$PSScriptRoot/HydraulicAssets.ps1"
+    foreach($part in 'Pump','Reservoir','Chamber','Pipe'){
+        $unlocks+=$ids["${part}Server"]
+        $kinds+=$ids["${part}Kind"]
+    }
+}
 Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockConfiguration.def') @{
-    Blocks=New-SetChange $ids.Server;BlockKinds=New-SetChange $ids.Kind
+    Blocks=New-SetChange $unlocks;BlockKinds=New-SetChange $kinds
 } Override
 Save-Json "$out/ContentIds.json" $ids
-if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;YieldMPa=$YieldMPa;ReferenceMPa=$ReferenceMPa;FatigueCycles=$FatigueCycles;WearMetres=$WearMetres;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
 $helper=@'
 using System;
 using System.Linq;
@@ -346,6 +363,9 @@ if($joint){
         $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicCylinder Cylinder=new($argsText);`n    public static IDisposable Install")
     }
     if($Assembly -in 'Lift','LiftRotor'){
+        $partIds=(@('PumpBlock','ReservoirBlock','ChamberBlock','PipeBlock','Fluid')|ForEach-Object {'new Guid("'+$ids[$_]+'")'}) -join ','
+        $ratings=(@($RodMm,$YieldMPa,$ReferenceMPa,$FatigueCycles,$WearMetres,$PressureMPa)|ForEach-Object {$_.ToString([cultureinfo]::InvariantCulture)+'d'}) -join ','
+        $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicParts Parts=new($partIds);`n    public static readonly StructuralLife Rod=new(new RodRating($ratings));`n    public static IDisposable Install")
         $power=$PumpKW.ToString([cultureinfo]::InvariantCulture)
         $fill=$ReservoirL.ToString([cultureinfo]::InvariantCulture)
         $helper=$helper.Replace('public static IDisposable Install',"public static readonly HydraulicNetwork Circuit=new(new HydraulicPump(Cylinder.PressureMPa,Cylinder.FlowLpm,$power));`n    public static readonly HydraulicReservoir Tank=new($fill,$fill);`n    public static IDisposable Install")

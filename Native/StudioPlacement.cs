@@ -98,7 +98,17 @@ public sealed partial class BlockObserver
                     LoaderRuntime.Log($"Studio rig cargo {x},{gap},{z}, {(load?"gravity generator":route?"cargo":"battery")} 0,{-below},0");
                 }
                 string supportBlueprint=blueprint;
-                if(lift && args.Contains("-se2hydraulics")){
+                var hydraulic=args.FirstOrDefault(a=>a.StartsWith("-se2station:",StringComparison.Ordinal));
+                if(lift && hydraulic!=null){
+                    var parts=hydraulic["-se2station:".Length..].Split(',').Select(Guid.Parse).ToArray();
+                    if(parts.Length!=4 || parts.Distinct().Count()!=4 || parts.Contains(Guid.Empty))
+                        throw new ArgumentException("Expected four different hydraulic prefabs.");
+                    int y=-int.Parse(jointArg![10..]);
+                    // Pump above the reservoir. The only path to the chamber crosses the straight pipe.
+                    foreach(var (index,dy,z) in new[]{(0,10,0),(1,0,0),(2,0,10),(3,0,20)})
+                        blueprint+=$"{parts[index]:D}|-10|{y+dy}|{z}|0|0|0.5|0|4|1|\n";
+                }
+                else if(lift && args.Contains("-se2hydraulics")){
                     int height=int.Parse(jointArg![10..]);
                     foreach(int dx in new[]{-10,-20,-30}){
                         var part=dx==-30?"b22450b6-ad1d-4902-a768-f54adb49516f":"51e6d0e7-6f67-4d22-8204-7b45453dbd1b";

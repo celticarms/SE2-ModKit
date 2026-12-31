@@ -1,4 +1,22 @@
-# SE2ML 0.32.1 scripting guide
+# SE2ML 0.32.2 scripting guide
+
+## Dedicated hydraulic parts and rod service life
+
+Each new lift project exposes Parts, Rod, Tank and Circuit on its generated machine class. Replace CargoLiftMachine with your project's class. Supply the four blocks of a single station on the same grid, including its pipe. Fill the reservoir using Parts.Fluid and keep the chamber empty initially. The generated fluid is a divisible inventory item. The native pump consumes its configured power even at idle while enabled.
+
+```csharp
+var station = CargoLiftMachine.Parts.Bind(stationBlocks, (decimal)CargoLiftMachine.Tank.Capacity);
+if (station.Inspect() != MachineFault.None) return;
+var model = CargoLiftMachine.Rod;
+RodLife life = default; // Load the previous value for an existing rod.
+var sample = model.Advance(life, 50_000, 86_000, 1, 4, 8.71);
+life = sample.Life;
+if (sample.Fault != MachineFault.None) controller.Trip(sample.Fault);
+```
+
+Keep a separate RodLife per actuator. Save that value with your mod's per-block settings if it should survive reloads. The API has no automatic damage or repair side effects. Use Evaluate(life, forceN) during motion. Call Advance once for each measured segment with minimum and maximum signed axial force in N, cycle count, absolute sliding distance in m and pressure in MPa. Pass zero cycles when measuring wear alone.
+
+Axial stress is absolute force divided by cross-sectional area in mm². Fatigue accumulates cycle count divided by reference life, multiplied by the stress range ratio raised to the fatigue exponent (default 3). Wear accumulates distance divided by rated travel, multiplied by pressure divided by rated pressure. Fractions reaching one trip the controller when returned by the inspection callback. Ratings are illustrative mod parameters. This model omits buckling, bending, heat, impact and uneven load sharing.
 
 ## Protected machinery
 

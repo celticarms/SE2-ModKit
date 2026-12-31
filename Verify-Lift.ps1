@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -16,6 +16,19 @@ if($FaultTest){
     foreach($check in 'overload','power loss','emergency','mechanical failure'){
         if(@($lines -match "Lift $check PASS ").Count + @($lines -match "Lift $check PASS$").Count -ne 1){throw "Failed $check check"}
     }
+}
+if($Hydraulics){
+    if(!($lines -match 'Hydraulic pump .* pipe .* fluid .*Current = ') -or
+        !($lines -match 'Lift station None reservoir .* motor [1-9\d]*\.?\d+ kW True')){throw 'Missing powered station.'}
+    if($FaultTest){
+        foreach($check in 'Yield','Fatigue','Wear','pipe rupture'){
+            if(@($lines -match "Lift $check PASS ").Count -ne 1){throw "Missing $check trip."}
+        }
+    }
+    $balances=@($lines -match 'Lift balance ')
+    $rods=@($lines -match 'Lift rod ')
+    if($balances.Count -ne 2*$Cycles -or $rods.Count -ne $balances.Count){throw 'Missing life or fluid samples.'}
+    $fatigue=$wear=0
 }
 if($Turntable){
     $angles=@($lines -match 'Lift angle target ')
@@ -40,6 +53,26 @@ $rows=foreach($line in $lines){
 if($rows.Count -ne 2*$Cycles){throw 'Incomplete stroke history.'}
 for($i=0;$i -lt $rows.Count;$i++){
     $r=$rows[$i]
+    if($Hydraulics){
+        if($balances[$i] -notmatch 'balance (\S+) \+ (\S+) L'){throw 'Invalid fluid sample.'}
+        $fill=[double]$Matches[1]
+        $chamber=[double]$Matches[2]
+        if(!$i){$total=$fill+$chamber}
+        if(![double]::IsFinite($fill+$chamber) -or $chamber -lt 0 -or $fill -lt 0 -or
+            [Math]::Abs($total-$fill-$chamber) -gt .001 -or [Math]::Abs($fill-$r.TankL) -gt .001){throw 'Fluid mismatch.'}
+        if($rods[$i] -notmatch 'rod (\S+) MPa speed (\S+) m/s fatigue (\S+) wear (\S+) travel (\S+) m'){throw 'Invalid rod sample.'}
+        $stress=[double]$Matches[1]
+        $speed=[double]$Matches[2]
+        $damage=[double]$Matches[3]
+        $loss=[double]$Matches[4]
+        $distance=[double]$Matches[5]
+        if(![double]::IsFinite($stress+$speed+$damage+$loss+$distance) -or $stress -le 0 -or $speed -le 0 -or
+            $damage -lt $fatigue -or $loss -lt $wear -or $damage -ge 1 -or $loss -ge 1 -or
+            [Math]::Abs($distance-($i+1)*$Travel) -gt .05*($i+1)){throw "Unexpected rod sample at stroke $($i+1)"}
+        $fatigue=$damage
+        $wear=$loss
+        $r|Add-Member -NotePropertyMembers @{RodMPa=$stress;SpeedMS=$speed;FatigueFraction=$damage;WearFraction=$loss;TravelTotalM=$distance;ReservoirFluidKg=$fill;ChamberFluidKg=$chamber}
+    }
     $expected=if($i%2){0}else{$Travel}
     if($r.Cycle -ne [math]::Floor($i/2)+1 -or $r.Cycles -ne $Cycles -or
        $r.GravityMS2 -le .1 -or $r.PeakErrorM -gt .05 -or [Math]::Abs($r.DeckKg-$rows[0].DeckKg) -gt 1 -or

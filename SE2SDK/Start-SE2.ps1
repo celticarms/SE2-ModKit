@@ -116,7 +116,10 @@ if($StudioWorld){
         $motionPath="$($project.DirectoryName)/Motion.json"
         $motion=if(Test-Path $motionPath){Get-Content $motionPath -Raw|ConvertFrom-Json}
         if($motion.Assembly -in 'Lift','LiftRotor'){
-            $start.ArgumentList.Add('-se2hydraulics')
+            if($manifest.PumpServer){
+                $station=foreach($part in 'PumpServer','ReservoirServer','PipeServer','ChamberServer'){[guid]$manifest.$part}
+                $start.ArgumentList.Add("-se2station:$($station -join ',')")
+            }else{$start.ArgumentList.Add('-se2hydraulics')}
             if($motion.Assembly -eq 'LiftRotor'){$start.ArgumentList.Add('-se2turntable')}
             $head=Get-Content "$($project.DirectoryName)/HeadLayout.json" -Raw|ConvertFrom-Json
             if($motion.Kind -ne 'Piston' -or $motion.HeadShiftX -or $motion.HeadShiftZ -or $head.Height -ne .5 -or $head.Width -gt 2.5 -or $head.Depth -gt 2.5 -or $head.Mounts -notin 'All','Up'){

@@ -8,7 +8,7 @@ using SE2ML;
 internal static class StudioDiagnostics
 {
     private static async Task Lift(ModContext api,Block lead,Block head,Block[] axes,
-        System.Text.Json.JsonElement cfg,CancellationToken ct)
+        System.Text.Json.JsonElement cfg,System.Text.Json.JsonElement ids,CancellationToken ct)
     {
         var assembly=new AxisAssembly(axes);
         long deck=head.Info.GridId;
@@ -61,20 +61,36 @@ internal static class StudioDiagnostics
         if(!double.IsFinite(target) || Math.Abs(target)>=Math.PI || !double.IsFinite(home))
             throw new InvalidOperationException("Invalid turntable setpoint.");
         var parts=api.Blocks().Where(b=>b.Info.GridId==lead.Info.GridId).ToArray();
-        var pump=parts.Single(b=>api.GetDevice(b.Id)?.Kind==DeviceKind.Gyroscope);
-        var vessels=parts.Where(b=>b.Info.DefinitionId==new Guid("9bc551c6-54eb-4064-84b6-62ed87018dec"))
+        bool dedicated=ids.TryGetProperty("PumpBlock",out _);
+        Block Part(string key)=>parts.Single(b=>b.Info.DefinitionId==ids.GetProperty(key+"Block").GetGuid());
+        var pipe=dedicated?Part("Pipe"):null;
+        var pump=dedicated?Part("Pump"):parts.Single(b=>api.GetDevice(b.Id)?.Kind==DeviceKind.Gyroscope);
+        var vessels=dedicated?new[]{Part("Reservoir"),Part("Chamber")}:parts.Where(b=>b.Info.DefinitionId==new Guid("9bc551c6-54eb-4064-84b6-62ed87018dec"))
             .OrderBy(b=>b.Info.Properties!.Min.X).ToArray();
-        var ice=api.RecipeCatalog.Items.Values.Single(i=>i.Subtype=="IceOreItem").Id;
+        var fluid=dedicated?ids.GetProperty("Fluid").GetGuid():api.RecipeCatalog.Items.Values.Single(i=>i.Subtype=="IceOreItem").Id;
+        if(dedicated)api.Log($"Hydraulic pump {pump.Name} pipe {pipe!.Name} fluid {api.RecipeCatalog.Items.GetValueOrDefault(fluid)} supply {api.GetResourceInputs(pump.Id).FirstOrDefault()}");
         decimal fill=(decimal)tank.Capacity;
-        var station=new HydraulicStation(pump,vessels[0],vessels[1],ice,fill);
+        var station=pipe==null?new HydraulicStation(pump,vessels[0],vessels[1],fluid,fill):
+            new HydraulicStation(pump,vessels[0],vessels[1],pipe,fluid,fill);
         if(station.ReservoirLitres!=0 || station.ChamberLitres!=0 ||
-            await api.AddItemsAsync(new(vessels[0].Id,0),ice,fill,ct)!=fill)throw new InvalidOperationException("Check fresh hydraulic vessels.");
-        foreach(var (block,label) in new[]{(pump,"Pump motor"),(vessels[0],"Reservoir"),(vessels[1],"Cylinder chamber")})
+            await api.AddItemsAsync(new(vessels[0].Id,0),fluid,fill,ct)!=fill)throw new InvalidOperationException("Check fresh hydraulic vessels.");
+        if(!dedicated)foreach(var (block,label) in new[]{(pump,"Pump motor"),(vessels[0],"Reservoir"),(vessels[1],"Cylinder chamber")})
             await block.RenameAsync((await block.NamesAsync(ct)).Current,label,token:ct);
         await Task.Delay(800,ct);
         api.Log($"Lift station {station.Inspect()} reservoir {station.ReservoirLitres} chamber {station.ChamberLitres} motor {station.Electricity?.Current*1000:F2} kW {api.GetDevice(pump.Id)?.Working}");
-        double peak=0;
+        if(dedicated && !(Math.Abs((station.Electricity?.Current??0)*1000-Read("PumpKW"))<.01))
+            throw new InvalidOperationException("Pump power mismatch.");
+        double Setting(string name,double fallback)=>cfg.TryGetProperty(name,out var value)?value.GetDouble():fallback;
+        var rating=new RodRating(cylinder.RodMm,Setting("YieldMPa",250),Setting("ReferenceMPa",80),
+            Setting("FatigueCycles",100000),Setting("WearMetres",50000),cylinder.PressureMPa);
+        var model=new StructuralLife(rating);
+        RodLife life=default;
+        double Force()=>Mass()*Gravity()/axes.Length;
+        double peak=0,peakSpeed=0;
         MachineFault Inspect(){
+            var stress=model.Evaluate(life,Force());
+            if(stress.Fault!=MachineFault.None)return stress.Fault;
+            peakSpeed=Math.Max(peakSpeed,Platform().Physics!.Speed);
             peak=Math.Max(peak,Math.Abs(Position(axes[0])-Position(axes[1])));
             if(!(peak<=.05) || axes.Any(a=>api.GetGrid(a.Info.GridId)?.Physics?.IsStatic!=true ||
                 api.GetConnection(a.Id)?.ConveyorConnected!=true))return MachineFault.MechanicalFailure;
@@ -87,6 +103,15 @@ internal static class StudioDiagnostics
         var jog=axes.Select(a=>new AxisDrive(a,.1f)).ToArray();
         Task<bool> Jog(ProtectedMachine m)=>m.DriveAsync(jog,TimeSpan.FromMilliseconds(300),ct);
         if(faults){
+            async Task VerifyTrip(StressReading sample,MachineFault expected){
+                var test=new ProtectedMachine(mechanism,maxKg,Mass,()=>sample.Fault);
+                if(await Jog(test) || test.Fault!=expected || test.TryReset())
+                    throw new InvalidOperationException($"Unprotected {expected}");
+                api.Log($"Lift {expected} PASS blocked motion and reset");
+            }
+            await VerifyTrip(model.Evaluate(default,Math.PI*rating.DiameterMm*rating.DiameterMm/4*rating.YieldMPa*1.01),MachineFault.Yield);
+            await VerifyTrip(model.Advance(default,0,Force(),rating.ReferenceCycles*Math.Pow(rating.ReferenceRangeMPa/model.Evaluate(default,Force()).AxialMPa,rating.FatigueExponent)*1.01,0,0),MachineFault.Fatigue);
+            await VerifyTrip(model.Advance(default,0,Force(),0,rating.WearMetres,rating.RatedPressureMPa),MachineFault.Wear);
             var overload=new ProtectedMachine(mechanism,Mass()-1,Mass);
             if(await Jog(overload) || overload.Fault!=MachineFault.Overload || overload.TryReset())
                 throw new InvalidOperationException("Overload bypass.");
@@ -123,6 +148,7 @@ internal static class StudioDiagnostics
                 for(int i=0;i<axes.Length;i++)
                     if(!await axes[i].SetPistonForceAsync((float)plan.Outputs[i].ForceLimit,ct))throw new InvalidOperationException("Force limit rejected.");
                 bool Safe()=>Inspect()==MachineFault.None;
+                peakSpeed=0;
                 var before=Platform();
                 GridInfo Base()=>api.GetGrid(lead.Info.GridId)??throw new InvalidOperationException("Missing lift support");
                 var anchor=Base().Origin;
@@ -160,6 +186,18 @@ internal static class StudioDiagnostics
                     throw new InvalidOperationException($"Hydraulic balance failed {station.Inspect()} {station.ReservoirLitres} {station.ChamberLitres}");
                 api.Log($"Lift balance {station.ReservoirLitres:F3} + {station.ChamberLitres:F3} L");
                 tank=plan.TankAfter;
+                // Equal rod loading, estimated symmetric start/stop ramps using the measured peak deck speed.
+                double dynamicForce=Mass()*peakSpeed/(.5*axes.Length);
+                var reading=model.Advance(life,Force()-dynamicForce,Force()+dynamicForce,1,Math.Abs(rise),plan.PressureMPa);
+                life=reading.Life;
+                api.Log($"Lift rod {reading.AxialMPa:F5} MPa speed {peakSpeed:F5} m/s fatigue {life.Fatigue:E8} wear {life.Wear:E8} travel {life.TravelMetres:F5} m");
+                if(reading.Fault!=MachineFault.None){
+                    controller.Trip(reading.Fault);
+                    if(await Jog(controller))throw new InvalidOperationException("Rod trip bypass");
+                    if(reading.Fault is MachineFault.Wear or MachineFault.Fatigue && controller.TryReset())
+                        throw new InvalidOperationException("Exhausted rod reset");
+                    throw new InvalidOperationException($"Rod trip {controller.Fault} at {life.TravelMetres:F3} m. Restart blocked.");
+                }
             }
         }
         if(plates>0 && (await api.RouteAsync(to,[from],plate,plates,false,ct)).Moved!=plates)
@@ -175,6 +213,15 @@ internal static class StudioDiagnostics
                 controller.Fault!=MachineFault.MechanicalFailure || controller.TryReset())
                 throw new InvalidOperationException($"Failure detection {controller.Fault}");
             api.Log("Lift mechanical failure PASS detached support blocked restart");
+            if(pipe!=null){
+                if(!await api.ApplyBlockDamageAsync(new(pipe.Id,100000,"Pipe rupture"),ct))
+                    throw new InvalidOperationException("Pipe damage refused");
+                await Task.Delay(1400,ct);
+                if(pipe.Exists || station.Inspect()!=MachineFault.FluidLoss ||
+                    api.GetInventory(new(vessels[0].Id,0))?.Connected.Contains(new(vessels[1].Id,0))!=false)
+                    throw new InvalidOperationException($"Pipe rupture {pipe.Exists} {station.Inspect()}");
+                api.Log("Lift pipe rupture PASS disconnected vessels");
+            }
         }
         api.Log($"Lift PASS {cycles} cycles, peak {peak:F6} m, returned {Stock(from)} plates, mass {Mass():F3} kg");
     }
@@ -232,7 +279,7 @@ internal static class StudioDiagnostics
                     var axes=(lift?api.Blocks().ToArray():grid).Where(x=>x.Info.DefinitionId==b.Info.DefinitionId &&
                         (!lift || api.GetConnection(x.Id)?.OtherGridId==head.Info.GridId)).ToArray();
                     if(lift){
-                        await Lift(api,b,head,axes,cfg,ct);
+                        await Lift(api,b,head,axes,cfg,ids.RootElement,ct);
                         return;
                     }
                     var followers=axes.Where(x=>x.Id!=b.Id).ToArray();

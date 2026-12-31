@@ -12,6 +12,19 @@ Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
 {
+    var rod=new StructuralLife(new(20,250,100,1000,10000,20));
+    double area=Math.PI*100;
+    var initial=rod.Advance(default,-50*area,50*area,250,2000,10);
+    Check(Math.Abs(initial.Life.Fatigue-.25)<1e-8 && Math.Abs(initial.Life.Wear-.1)<1e-8);
+    Check(rod.Evaluate(default,-251*area).Fault==MachineFault.Yield);
+    Check(rod.Advance(initial.Life,0,100*area,751,0,0).Fault==MachineFault.Fatigue);
+    Check(rod.Advance(initial.Life,0,0,0,9000,20).Fault==MachineFault.Wear);
+    Check(rod.Advance(default,10,10,10000,0,0).Life==default);
+    try{rod.Advance(default,10,0,1,0,0);throw new Exception("Inverted force range accepted");}
+    catch(ArgumentOutOfRangeException){}
+    try{rod.Evaluate(new(double.NaN,0,0),0);throw new Exception("Corrupt life accepted");}
+    catch(ArgumentOutOfRangeException){}
+    Console.WriteLine("Rod stress, signed load range, fatigue accumulation and pressure wear checks passed");
     var rotary=new HingeReading(3,0,-3,3,false,1,0,false);
     Check(Math.Abs(ProtectedMachine.AngularError(rotary,-3)-(Math.Tau-6))<1e-9);
     Check(ProtectedMachine.AngularError(rotary with {Limited=true},-3)==-6);

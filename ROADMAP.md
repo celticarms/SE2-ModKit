@@ -68,7 +68,7 @@ The [0.32 test report](releases/0.32.0-alpha.md) and [20 stroke measurements](re
 | D. Second axis | Add a loaded hinge or rotor. Check moving collision geometry, travel limits and transfers throughout the sweep. | Complete a lift, rotate, unload and return sequence. Report hinge and rotor results separately. |
 | E. Hydraulic simulation | Model a pump, reservoir and shared flow budget in the SDK. Compare one actuator with two competing for flow. | Explain measured speed and force changes from the configured limits. Identify simulated values separately from native readings. |
 
-The working design uses separate static supports embedded in terrain. Earlier runs with airborne supports failed when Survival converted a base to a dynamic body. [0.32.1](releases/0.32.1-alpha.md) adds absolute angle feedback, a powered motor and inventory-backed hydraulic vessels. The Survival test covers power loss, overload refusal, an emergency stop with recovery and a detached support. Obstruction, isolated conveyor damage, structural stress, wear and destructive load testing remain open.
+The working design uses separate static supports embedded in terrain. Earlier runs with airborne supports failed when Survival converted a base to a dynamic body. [0.32.1](releases/0.32.1-alpha.md) adds absolute angle feedback, a powered motor and inventory-backed hydraulic vessels. The Survival test covers power loss, overload refusal, an emergency stop with recovery and a detached support. [0.32.2](releases/0.32.2-alpha.md) adds dedicated hydraulic definitions, pipe rupture tests, axial rod stress, fatigue and wear. Obstruction, asymmetric structural loads, fatigue calibration and service history across save reloads remain open.
 
 ### 0.33 · Multiplayer
 

@@ -1,4 +1,4 @@
-# SE2SDK 0.32.1-alpha
+# SE2SDK 0.32.2-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -17,13 +17,15 @@ For command-line generation use a custom Piston with centered pivots, large conv
 -BlockType Piston -CustomBody -JointRange 4 -ShaftWidth 0.75 -JointPorts Large -Assembly Lift -PressureMPa 20 -BoreMm 100 -RodMm 40 -FlowLpm 1200 -PumpKW 250 -ReservoirL 100 -LoadPlates 300 -LiftCycles 10 -TestInGame
 ```
 
-### Protected lifts in 0.32.1
+### Protected lifts in 0.32.2
 
 Use **LiftRotor** with **Rotor target** in degrees relative to home and a **Deck limit** in kg including the empty deck. Defaults are 60° and 20,000 kg. The SDK uses timed rotation during each stroke and corrects the final angle from encoder readings. A failed check stops the sequence.
 
-The fixed support carries a powered gyroscope as the pump motor and two cargo blocks as reservoir and chamber. At each verified endpoint the SDK moves ice through the native conveyors at one kg per modelled litre of net displacement. The motor has its own electrical demand. Pump kW, pressure, flow and cylinder forces come from the ideal circuit model. There are no dedicated oil pipes or structural ratings.
+New Lift and LiftRotor projects generate a hydraulic pump, reservoir, straight pipe, chamber and divisible Hydraulic Fluid item. They inherit installed block models. The pump uses a zero-torque gyro component with a fixed electrical load in kW while enabled. The pipe uses native conveyor ports. Block Studio checks power and routes fluid between the two vessels at each measured endpoint. Each unit accounts for one litre and one kilogram. Pressure and flow are calculated. Older projects still use their original gyro and ice setup. Generate a fresh project to use the new definitions.
 
-**Trip + detach tests** defaults to Off. To exercise faults in a disposable world use On or add `-FaultTest On -Assembly LiftRotor -MaximumKg 20000 -TargetDegrees 60` in place of the Assembly argument above. The test lowers a separate controller's limit, disables and restores the motor, emergency-stops a loaded jog, resets and homes the lift. It detaches a support after unloading. Discard the rig after that test.
+**Rod yield**, **Stress range**, **Cycles at range** and **Rated travel** are configurable on Actuator. The defaults are 250 MPa, 80 MPa, 100,000 cycles and 50,000 m. The model assumes equal loading and a half-second acceleration ramp. Each completed stroke counts as one stress cycle. Pressure scales sliding wear. The disposable test starts with fresh rods. A trip stops the sequence and may leave cargo on the deck. For an accelerated wear test use the preset with three cycles, 300 plates, rated travel 3 m and fault testing Off. Look for a Wear trip after the first round trip.
+
+**Trip + detach tests** defaults to Off. To exercise faults in a disposable world use On or add `-FaultTest On -Assembly LiftRotor -MaximumKg 20000 -TargetDegrees 60` in place of the Assembly argument above. The test lowers a separate controller's limit, disables and restores the motor, emergency-stops a loaded jog, resets and homes the lift. It also checks synthetic yield, fatigue and wear limits. After unloading, it detaches a support and destroys the generated pipe. Discard the rig after that test. From the kit folder, run `pwsh ./Verify-Lift.ps1 -LogPath <log> -Cycles 3 -Turntable -FaultTest -Hydraulics` for a three-cycle LiftRotor fault run.
 
 ## Live development in 0.31
 
@@ -72,7 +74,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.1-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.2-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

@@ -1,10 +1,23 @@
 namespace SE2ML;
 
+/// <summary>Project-specific definition IDs emitted by Block Studio for the five hydraulic assets.</summary>
+public sealed record HydraulicParts(Guid Pump,Guid Reservoir,Guid Chamber,Guid Pipe,Guid Fluid)
+{
+    /// <summary>Bind one matching station. Pass an explicit subset when a grid has multiple circuits.</summary>
+    public HydraulicStation Bind(IEnumerable<Block> members,decimal litres)
+    {
+        var blocks=members.ToArray();
+        Block Find(Guid id)=>blocks.Single(b=>b.Exists && b.Info.DefinitionId==id);
+        return new(Find(Pump),Find(Reservoir),Find(Chamber),Find(Pipe),Fluid,litres);
+    }
+}
+
 /// <summary>Bind a powered drive and two dedicated, connected inventories on its grid.
 /// One unit of the selected divisible commodity represents one litre at stroke endpoints.</summary>
 public sealed class HydraulicStation
 {
     readonly Block motor,reservoir,chamber;
+    readonly Block? pipe;
     readonly Guid fluid;
     readonly ModContext api;
     readonly InventoryKey supply,returnLine;
@@ -26,6 +39,15 @@ public sealed class HydraulicStation
         total=litres;
     }
 
+    /// <summary>Require a dedicated inline pipe as well as a live conveyor route between the two vessels.</summary>
+    public HydraulicStation(Block motor,Block reservoir,Block chamber,Block pipe,Guid fluid,decimal litres)
+        :this(motor,reservoir,chamber,fluid,litres)
+    {
+        if(pipe.Context!=api || pipe.Id==motor.Id || pipe.Id==reservoir.Id || pipe.Id==chamber.Id)
+            throw new ArgumentException("Select a separate pipe in the same session.");
+        this.pipe=pipe;
+    }
+
     decimal Read(InventoryKey vessel)=>api.GetInventory(vessel)?.Items.Where(i=>i.Definition==fluid).Sum(i=>i.Amount)??-1;
     public decimal ReservoirLitres=>Read(supply);
     public decimal ChamberLitres=>Read(returnLine);
@@ -33,6 +55,8 @@ public sealed class HydraulicStation
 
     public MachineFault Inspect()
     {
+        if(pipe!=null && (!pipe.Exists || api.GetBlock(pipe.Id)?.GridId!=api.GetBlock(motor.Id)?.GridId))
+            return MachineFault.FluidLoss;
         if(!motor.Exists || !reservoir.Exists || !chamber.Exists || api.GetBlock(motor.Id)?.GridId is not long grid ||
             api.GetBlock(reservoir.Id)?.GridId!=grid || api.GetBlock(chamber.Id)?.GridId!=grid || api.GetDevice(motor.Id) is not {Functional:true})
             return MachineFault.MechanicalFailure;
