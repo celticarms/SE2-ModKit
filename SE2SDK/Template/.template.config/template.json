@@ -2,7 +2,7 @@
   "$schema": "http://json.schemastore.org/template",
   "author": "SE2ML",
   "identity": "SE2ML.SE2SDK.Mod",
-  "name": "SE2ML native C# mod",
+  "name": "SE2 ModKit station monitor",
   "shortName": "se2mod",
   "classifications": ["Game", "SE2ML"],
   "tags": { "language": "C#", "type": "project" },

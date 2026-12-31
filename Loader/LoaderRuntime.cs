@@ -48,7 +48,10 @@ internal static class LoaderRuntime
                 File.WriteAllText(marker,Environment.ProcessId.ToString());
             }
             if(safe)Log("Safe mode: skipped startup mods.");
+            if(native && !safe && File.Exists(Path.Combine(Root,"Start-SE2.ps1")))
+                ModManager.SelectDebugMod(folder,Environment.GetEnvironmentVariable("SE2ML_WATCH_MOD"));
             ModManager.Start(folder,safe:safe);
+            ModManager.WatchBuilds(managerStop.Token);
             if(managed){
                 try{
                     var assembly=System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(LoaderRuntime).Assembly)!.LoadFromAssemblyPath(ui);

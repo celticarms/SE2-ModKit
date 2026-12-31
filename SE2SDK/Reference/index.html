@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SE2 ModKit • C# reference</title>
+<style>
+:root{color-scheme:dark;--line:#2a3b48;--mint:#76e3cb;--soft:#a1bbcd;--bg:#0b141c}
+*{box-sizing:border-box}body{margin:0;color:#edf5fa;background:var(--bg);font:15px/1.55 "Segoe UI",sans-serif}
+header,nav,section,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{height:74px;padding:12px 26px;border-bottom:1px solid var(--line);background:#101f2a}
+b{font-size:18px;letter-spacing:.4px}em,small{color:var(--soft);font-style:normal}
+header b:before{content:'◈';margin-right:10px;color:var(--mint);font-size:23px}
+nav{margin-left:auto}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;padding:7px 13px;background:#12232f}
+button,a{cursor:pointer}button:hover,button[aria-current=true]{background:#18453f;color:var(--mint)}:focus-visible{outline:2px solid var(--mint)}
+main{display:grid;grid-template-columns:295px 1fr;height:calc(100dvh - 74px)}
+aside{padding:20px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px;overflow:hidden}
+#links,article{overflow:auto}#links button{width:100%;text-align:left;border:0;background:transparent;font:14px/1.6 Consolas,monospace;overflow-wrap:anywhere}
+#links button:hover,#links button[aria-current=true]{background:#173541}
+article{padding:34px 5vw 50px}article>*{max-width:1060px}
+h1{font-size:32px;margin:6px 0 10px;overflow-wrap:anywhere}
+h2{font-size:17px;font-weight:500;margin-top:28px;color:var(--soft)}
+p{margin:8px 0 18px}a{color:var(--mint)}.row{margin:14px 0 22px}
+.card{background:#101e29;border:1px solid var(--line);padding:17px 21px;margin:12px 0;border-radius:9px}
+.card p{margin-bottom:0;color:#c6d5e2}
+code,pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.65 Consolas,monospace;color:#dcf4ff}
+section{justify-content:space-between;margin-bottom:8px}
+section span{color:var(--mint);letter-spacing:1.5px;text-transform:uppercase;font-size:12px}
+section button{font-size:12px;padding:4px 12px}
+#filter{flex:1;min-width:120px}
+@media(max-width:760px){main{display:block;height:auto}header{height:auto}nav{margin:0}aside{height:235px;border-bottom:1px solid var(--line)}article{padding:20px}}
+</style>
+<header><b>SE2 ModKit</b><em id="version"></em><nav><button id="api">C# reference</button><button id="samples">Example mods</button><a href="README.md">SDK guide ↗</a></nav></header>
+<main><aside><input type="search" id="search" aria-label="Search public API" placeholder="Search types or members  /"><small id="counter"></small><div id="links"></div></aside>
+<article><small id="kind"></small><h1 id="heading"></h1><p id="intro"></p>
+<div class="row" id="tools"><input type="search" id="filter" aria-label="Filter members" placeholder="Filter this type"><select id="category" aria-label="Member category"><option>All members</option><option>Method</option><option>Event</option><option>Property</option><option>Constructor</option><option>Field</option></select></div>
+<div id="results"></div></article></main>
+<script>
+const model=/*MODEL*/;
+const $=s=>document.querySelector(s), el=(tag,text)=>{let e=document.createElement(tag);e.textContent=text;return e};
+const button=(text,fn)=>{let b=el('button',text);b.onclick=fn;return b};
+const contains=(text,q)=>text.toLowerCase().includes(q.trim().toLowerCase());
+const matches=(row,q)=>contains(row.signature+' '+row.summary,q);
+let current,examples=false;
+$('#version').textContent='SE2API   /   '+model.version;
+function link(name){location.hash=(examples?'example/':'api/')+encodeURIComponent(name);openPage()}
+function sidebar(){
+ let q=$('#search').value, nodes=[];
+ for(let t of examples?model.examples:model.types){
+  if(!contains(t.name,q)&&!(examples?contains(t.code,q):t.rows.some(r=>matches(r,q))))continue;
+  let b=button(t.name,()=>link(t.name));b.setAttribute('aria-current',t===current);nodes.push(b)
+ }
+ $('#counter').textContent=nodes.length+(examples?' examples':' matching types');
+ $('#links').replaceChildren(...nodes)
+}
+function card(kind,text,summary){
+ let box=el('div','');box.className='card';
+ let head=el('section',''), pre=el('pre',text);
+ let copy=button('Copy',async()=>{try{await navigator.clipboard.writeText(text);copy.textContent='Copied'}catch{
+ let range=document.createRange();range.selectNodeContents(pre);let s=getSelection();s.removeAllRanges();s.addRange(range);copy.textContent='Press Ctrl+C'}});
+ head.append(el('span',kind),copy);box.append(head,pre);if(summary)box.append(el('p',summary));return box
+}
+function render(){
+ let out=$('#results');out.replaceChildren();
+ if(examples){out.append(card('Mod.cs',current.code));return}
+ let q=$('#filter').value,cat=$('#category').value;
+ let rows=current.rows.filter(r=>matches(r,q)&&(cat==='All members'||cat===r.kind));
+ out.append(el('small',rows.length+' of '+current.rows.length+' declared members'));
+ for(let r of rows)out.append(card(r.kind,r.signature,r.summary))
+}
+function openPage(){
+ let [mode,id]=location.hash.slice(1).split('/');examples=mode==='example';
+ let items=examples?model.examples:model.types;
+ current=items.find(t=>encodeURIComponent(t.name)===id) || items.find(t=>t.name===(examples?'Pulse':'ModContext')) || items[0];
+ $('#api').setAttribute('aria-current',!examples);$('#samples').setAttribute('aria-current',examples);
+ $('#tools').style.display=examples?'none':'flex';
+ $('#heading').textContent=current.name;
+ $('#kind').textContent=examples?'EXAMPLES   /   C#':'SE2ML   /   '+current.kind.toUpperCase();
+ $('#intro').textContent=examples?'Open Examples/'+current.name+'/'+current.name+'.csproj in your extracted SDK.':current.summary;
+ let q=$('#search').value;
+ $('#filter').value=!examples&&!contains(current.name,q)&&current.rows.some(r=>matches(r,q))?q:'';
+ $('#category').selectedIndex=0;sidebar();render();$('article').scrollTop=0
+}
+$('#api').onclick=()=>{$('#search').value='';location.hash='api/ModContext';openPage()};
+$('#samples').onclick=()=>{$('#search').value='';location.hash='example/Pulse';openPage()};
+$('#search').oninput=sidebar;$('#filter').oninput=render;$('#category').onchange=render;
+window.onhashchange=openPage;document.onkeydown=e=>{if(e.key==='/'&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').focus()}};
+openPage()
+</script></html>

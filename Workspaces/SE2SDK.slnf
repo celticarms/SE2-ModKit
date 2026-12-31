@@ -3,6 +3,7 @@
     "path": "..\\SE2.sln",
     "projects": [
       "SE2SDK\\SE2SDK.csproj",
+      "SE2SDK\\Reference\\Reference.csproj",
       "StationTools\\StationTools.csproj",
       "HelloWorld\\HelloWorld.csproj",
       "BlockReader\\BlockReader.csproj",

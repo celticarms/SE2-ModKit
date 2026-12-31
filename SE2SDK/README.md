@@ -1,13 +1,51 @@
-# SE2SDK 0.30.0-alpha
+# SE2SDK 0.31.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Live development in 0.31
+
+Open **API.html** from the extracted SDK. Press / to search for a type or member, for example WaitForInventoriesAsync. Filter by member kind, copy a signature or bookmark the current type. The browser works offline and shows summaries where available. The examples view shows the same source as the projects in Examples.
+
+| Starter | What to try |
+| --- | --- |
+| Pulse | Set a breakpoint in Sample and edit the revision returned by its command. |
+| GridEvents | Observe block changes as you build. |
+| PowerWatch | Inspect the power supply. |
+| StockReport | Read inventory totals after streaming. |
+| StationMonitor | Explore the HUD and saved settings. |
+
+### Visual Studio
+
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. Restart Visual Studio, search for SE2 in Create a new project and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+
+### Test a change without exiting SE2
+
+From the extracted kit, with Steam running and the game closed, use a trusted local project. Build scripts and mods run with your permissions.
+
+```powershell
+pwsh -File .\Start-Dev.ps1 -Project .\Examples\Pulse\Pulse.csproj -GameDir "E:\SteamLibrary\steamapps\common\SpaceEngineers2\Game2" -EmptyWorld
+```
+
+Adjust GameDir to your installation. Omit -EmptyWorld to choose a save manually. Add -Net10 for the optional runtime. Use -BuildOnly to deploy without launching. The mod still targets .NET 9.
+
+1. In F8 run Pulse. Find the game PID in SE2ML.log. In Visual Studio choose Debug → Attach to Process and attach the managed .NET debugger to that PID. Open the matching Mod.cs and set a breakpoint inside Sample. A break can pause the whole game.
+2. Clear breakpoints, continue and wait for two more samples before detaching. An early test crashed on rapid detach. Use a disposable world. Detach before editing and attach again for the new build.
+3. Change pulse-v1 to pulse-v2 and save. The terminal watches C# files in that project. A successful Debug build deploys a DLL, portable PDB and hash marker. The host checks the marker for the selected mod. A compiler error leaves the last working build active. Fix the error and save again.
+4. Run Pulse again. Expect the same world and process with a new revision and instance ID. Reload replaces the whole mod. Persist important state and release subscriptions and tasks on unload. Restart for manifest or dependency changes. Ctrl+C stops automatic builds.
+
+Debug copies live in Mods/.debug. Debug reload can briefly pause the game while the host collects retired assemblies. Close SE2 before cleaning these copies. Ordinary player launches do not watch source files.
+
+### Package a release
+
+Double-click **Package.cmd** in a starter project. It builds Release and opens Packages. The project also supplies a Pack target for Visual Studio and `dotnet pack -c Release`. Distribute the resulting .se2mod file. Keep symbols and the reference assembly local. Increment the version in the .mod.json manifest before packaging an update. Test installation with the Player kit in a separate folder.
+
 
 ## Build your first mod
 
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.30.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.31.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

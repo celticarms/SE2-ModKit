@@ -1,5 +1,5 @@
 # Run from an extracted developer kit with the stock game runtime.
-param([Parameter(Mandatory)][string]$GameDir, [switch]$Check,[switch]$Net10, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$ModuleTest,[switch]$MachineryTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest)
+param([Parameter(Mandatory)][string]$GameDir, [switch]$Check,[switch]$Net10,[ValidatePattern('^[A-Za-z][A-Za-z0-9_]{0,63}$')][string]$WatchMod,[switch]$EmptyWorld, [string]$ContentProject,[switch]$StudioWorld,[switch]$PoweredRig,[switch]$ExerciseBlock,[switch]$ConveyorTest,[switch]$BatteryLoad,[switch]$ToolTest,[switch]$TimerTest,[switch]$ModuleTest,[switch]$MachineryTest,[switch]$BuildingTest,[switch]$SignalTest,[switch]$ImpactTest,[switch]$GlowTest)
 $ErrorActionPreference = 'Stop'
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $exe = Join-Path $game 'SpaceEngineers2.exe'
@@ -17,6 +17,17 @@ if($Net10){
     [void][Reflection.Assembly]::LoadFrom((Resolve-Path "$PSScriptRoot/SE2ML.PlayNet10.dll").Path)
     $runtime=[SE2ML.Hosting.Net10Runtime]::Configure($start,"$env:ProgramFiles/dotnet")
     Write-Output "Requested .NET $runtime for the game process"
+}
+$null=$start.Environment.Remove('SE2ML_WATCH_MOD')
+if($WatchMod){
+    if($WatchMod -eq 'DevConsole' -or !(Test-Path -LiteralPath "$PSScriptRoot/Mods/$WatchMod.mod.dll") -or !(Test-Path -LiteralPath "$PSScriptRoot/Mods/$WatchMod.mod.pdb")){
+        throw 'Deploy a Debug build of the selected mod into this SDK before watching.'
+    }
+    $start.Environment['SE2ML_WATCH_MOD']=$WatchMod
+}
+if($EmptyWorld){
+    if($ContentProject -or $StudioWorld){throw 'Use EmptyWorld without a Studio project.'}
+    $start.ArgumentList.Add('-startContent:EmptyWorld')
 }
 $start.Environment['SteamAppId'] = '1133870'
 $start.Environment['SteamGameId'] = '1133870'

@@ -19,6 +19,8 @@ try {
     Copy-Item "$PSScriptRoot/SE2SDK/Start-SE2.ps1" $target
     Copy-Item SdkProbe/lib/SE2ML.dll $target
     Invoke-SdkTestDotnet build SdkProbe -c Release "-p:SE2Kit=$target"
+    Invoke-SdkTestDotnet pack SdkProbe -c Release
+    if (!(Test-Path 'SdkProbe/Packages/SdkProbe-1.0.0.se2mod')) { throw 'Missing starter package' }
     $deployed = @(Get-ChildItem "$target/Mods" -File | Sort-Object Name)
     if (($deployed.Name -join ',') -ne 'SdkProbe.mod.dll,SdkProbe.mod.json') { throw 'Unexpected deployment files' }
     foreach ($item in $deployed) {

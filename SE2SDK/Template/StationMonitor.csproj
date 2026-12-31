@@ -1,16 +1,25 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <AssemblyName>StationMonitor.mod</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="SE2ML" HintPath="lib/SE2ML.dll" Private="false" />
     <None Update="StationMonitor.mod.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Target Name="Pack" DependsOnTargets="Build;CreateSE2Package" />
+  <Target Name="BuildSE2Package" AfterTargets="Build" Condition="'$(SE2Package)' == 'true'" DependsOnTargets="CreateSE2Package" />
+  <Target Name="CreateSE2Package">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/Pack-SE2Mod.ps1&quot; -Dll &quot;$(TargetPath)&quot; -Destination &quot;$(MSBuildProjectDirectory)/Packages&quot;" />
+  </Target>
   <Target Name="CheckModName" BeforeTargets="PrepareForBuild">
-    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^[A-Za-z][A-Za-z0-9_]*$'))"
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^[A-Za-z][A-Za-z0-9_]{0,63}$'))"
            Text="Start the mod name with a letter and use ASCII letters, digits and underscores." />
   </Target>
   <Target Name="StageMod" AfterTargets="Build">
@@ -33,6 +42,11 @@
            Text="SDK reference and host differ. Check the API version and update the project lib folder from the matching template." />
     <Copy SourceFiles="$(TargetDir)Mods/StationMonitor.mod.dll;$(TargetDir)Mods/StationMonitor.mod.json"
           DestinationFolder="$(KitRoot)/Mods" SkipUnchangedFiles="true" />
+    <Copy Condition="'$(Configuration)' == 'Debug'" SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(KitRoot)/Mods" />
+    <GetFileHash Files="$(TargetPath)" Algorithm="SHA256" Condition="'$(Configuration)' == 'Debug'">
+      <Output TaskParameter="Hash" PropertyName="BuildDigest" />
+    </GetFileHash>
+    <WriteLinesToFile Condition="'$(Configuration)' == 'Debug'" File="$(KitRoot)/Mods/StationMonitor.ready" Lines="$(BuildDigest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Message Importance="high" Text="Deployed StationMonitor to $(KitRoot)/Mods. In F8 use mods reload StationMonitor for an already loaded mod." />
   </Target>
 </Project>

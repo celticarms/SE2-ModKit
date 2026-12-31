@@ -106,7 +106,7 @@ internal static partial class ModManager
         {
             var assembly = space == null
                 ? AssemblyLoadContext.Default.LoadFromAssemblyPath(slot.Path)
-                : space.LoadFromStream(new MemoryStream(image, writable: false));
+                : LoadImage(space,slot,image);
             var entry = assembly.GetExportedTypes().Single(t => !t.IsAbstract && typeof(IMod).IsAssignableFrom(t));
             return new(ModHost.Create(slot.Id, LoaderRuntime.Log, slot.Path, slot.Metadata), (IMod)Activator.CreateInstance(entry)!, space, image);
         }
@@ -156,7 +156,7 @@ internal static partial class ModManager
         instance.Space?.Unload();
     }
 
-    internal static string Manage(string[] args, CancellationToken token)
+    internal static string Manage(string[] args, CancellationToken token,byte[]? verifiedImage=null)
     {
         lock (Operations)
         {
@@ -192,7 +192,7 @@ internal static partial class ModManager
             {
                 var manifest = Manifest.Read(Path.ChangeExtension(slot.Path, ".json"), slot.Id);
                 if (!slot.Metadata.Matches(manifest)) return "Version or dependencies changed. Restart SE2 to apply the manifest.";
-                candidate = Prepare(slot, File.ReadAllBytes(slot.Path));
+                candidate = Prepare(slot, verifiedImage ?? File.ReadAllBytes(slot.Path));
             }
             catch (Exception ex)
             {

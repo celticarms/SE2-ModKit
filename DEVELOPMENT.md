@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.31.0-alpha](releases/0.31.0-alpha.md) | Visual Studio templates, interactive API reference, live debugging, hot reload and packaging | [v0.31.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.31.0-alpha) |
 | [0.30.0-alpha](releases/0.30.0-alpha.md) | Mod manager, GitHub distribution, SDK packager and SE2IM lifecycle | [v0.30.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.30.0-alpha) |
 | [0.29.0-alpha](releases/0.29.0-alpha.md) | Player launcher, hydraulic actuators, paired drives, payload transfers and attachment offsets | [v0.29.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.29.0-alpha) |
 | [0.28.0-alpha](releases/0.28.0-alpha.md) | Ship 0.28 compact joints, telescoping shafts, travel limits, conveyor links and collision sweeps | [v0.28.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.28.0-alpha) |

@@ -1,4 +1,10 @@
-# SE2ML 0.30 scripting guide
+# SE2ML 0.31 scripting guide
+
+## 0.31 live diagnostics
+
+In a mod derived from SE2Mod, use `Api.Trace($"Running on {Api.DebugInfo.Runtime}")` to include the caller file name, line, method and activation ID in SE2ML.log. DebugInfo samples Instance, ProcessId, Runtime, Attached and nullable WorldId. Check Instance to distinguish a replacement from a second callback. A debugger can attach or detach between samples.
+
+The [live development guide](SE2SDK/README.md#live-development-in-031) covers breakpoints, automatic rebuilds, example projects and packaging.
 
 For a standalone project, follow the SDK README. The `se2mod` template includes a reference and XML documentation. A direct project reference is also supported inside the repository.
 

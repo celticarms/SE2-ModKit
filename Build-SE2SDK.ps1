@@ -91,6 +91,10 @@ try {
     @{id='HelloWorld';version=$apiVersion;minApi=$apiVersion;maxApiExclusive='1.0.0';requires=@{}}|ConvertTo-Json|Set-Content "$sample/HelloWorld.mod.json"
     & "$out/Pack-SE2Mod.ps1" -Dll "$sample/HelloWorld.mod.dll" -Destination $sample
     Copy-Item "$sample/HelloWorld-$apiVersion.se2mod" dist -Force
+    Copy-Item SE2SDK/Start-Dev.ps1 $out
+    & "$PSScriptRoot/SE2SDK/Build-Examples.ps1" -Kit $out
+    dotnet run --project SE2SDK/Reference -c Release -- $out.FullName
+    if($LASTEXITCODE -or !(Test-Path "$out/API.html")){throw 'API reference generation failed'}
     $archive = Join-Path $PSScriptRoot "dist/SE2SDK-$version.zip"
     foreach($pdb in Get-ChildItem "$out/Studio" -Filter '*.pdb'){Remove-Item -LiteralPath $pdb.FullName}
     Compress-Archive -Path "$out/*" -DestinationPath $archive -Force

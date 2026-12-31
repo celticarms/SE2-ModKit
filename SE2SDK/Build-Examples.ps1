@@ -1,0 +1,42 @@
+param([Parameter(Mandatory)][string]$Kit)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path $Kit).Path
+$templates=New-Item -ItemType Directory -Force -Path "$root/VisualStudio"
+$examples=New-Item -ItemType Directory -Force -Path "$root/Examples"
+$stage=[IO.Directory]::CreateTempSubdirectory("se2-starters-").FullName
+foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','StationMonitor'){
+    $src=if($name -eq 'StationMonitor'){"$PSScriptRoot/Template/Mod.cs"}else{"$PSScriptRoot/Examples/$name.cs"}
+    $folder=New-Item -ItemType Directory "$stage/$name"
+    $null=New-Item -ItemType Directory "$folder/lib"
+    Copy-Item "$root/SE2ML.dll","$PSScriptRoot/../Api/bin/Release/net9.0/SE2ML.xml" "$folder/lib"
+    Copy-Item $src "$folder/Mod.cs"
+    Copy-Item "$PSScriptRoot/Template/Package.cmd","$PSScriptRoot/Pack-SE2Mod.ps1" $folder
+    $project=Get-Content "$PSScriptRoot/Template/StationMonitor.csproj" -Raw
+    $manifest=Get-Content "$PSScriptRoot/Template/StationMonitor.mod.json" -Raw
+    $project.Replace('StationMonitor',$name)|Set-Content "$folder/$name.csproj"
+    $manifest.Replace('StationMonitor',$name)|Set-Content "$folder/$name.mod.json"
+    Copy-Item $folder.FullName $examples -Recurse
+    $project.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.csproj"
+    $manifest.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.mod.json"
+    (Get-Content "$PSScriptRoot/Starter.vstemplate" -Raw).Replace('STARTER',$name)|Set-Content "$folder/$name.vstemplate"
+    [IO.Compression.ZipFile]::CreateFromDirectory($folder.FullName,"$templates/SE2-$name.zip")
+    $check="$stage/check-$name"
+    [IO.Compression.ZipFile]::ExtractToDirectory("$templates/SE2-$name.zip",$check)
+    $xml=[xml](Get-Content "$check/$name.vstemplate" -Raw)
+    $schema=Get-Item "${env:ProgramFiles(x86)}/Microsoft Visual Studio/*/*/Xml/Schemas/1033/vstemplate.xsd" -ErrorAction SilentlyContinue|Select-Object -First 1
+    if($schema){
+        $null=$xml.Schemas.Add($xml.DocumentElement.NamespaceURI,$schema.FullName)
+        $xml.Validate($null)
+    }
+    $definition=$xml.VSTemplate.TemplateContent.Project
+    foreach($item in @($definition)+@($definition.ProjectItem)){
+        if($item.ReplaceParameters -ne 'true'){continue}
+        $file=if($item.File){$item.File}else{$item.InnerText}
+        $output=$item.TargetFileName.Replace('$safeprojectname$',"Demo$name")
+        (Get-Content -LiteralPath "$check/$file" -Raw).Replace('$safeprojectname$',"Demo$name")|Set-Content "$check/$output"
+    }
+    if($name -eq 'Pulse'){& dotnet pack "$check/Demo$name.csproj" -c Release --nologo}
+    else{& dotnet build "$check/Demo$name.csproj" -c Release -p:SE2Package=true --nologo}
+    if($LASTEXITCODE -or !(Test-Path "$check/Packages/Demo$name-1.0.0.se2mod")){throw "Template packaging failed for $name"}
+    Write-Output "Validated Visual Studio starter $name"
+}

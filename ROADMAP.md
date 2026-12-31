@@ -22,11 +22,12 @@ The [0.30 test report](releases/0.30.0-alpha.md) describes the verified scope. S
 
 ## 0.31 · Developer experience
 
-- Visual Studio templates and browsable API reference with runnable examples.
-- Debugging tools for live C# work and quicker rebuild and reload cycles.
-- Examples for major API areas and one-click packaging from authoring tools.
+- [x] Ship five C# projects and Visual Studio templates with offline API search.
+- [x] Attach a managed debugger to SE2 and hit breakpoints before and after a source edit.
+- [x] Reload a successful build in the active world and keep the previous mod running through compiler errors.
+- [x] Package a starter for the Player loader with Package.cmd or the Pack target.
 
-**Milestone:** create a project, inspect live state, change a command, reload it and export an installable package from a documented example.
+The [0.31 test report](releases/0.31.0-alpha.md) covers debugger detach risk and outstanding Visual Studio IDE checks.
 
 ## 0.32 · Advanced machinery
 
