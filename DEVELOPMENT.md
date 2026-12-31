@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.32.6-alpha](releases/0.32.6-alpha.md) | Sensors, conditional moves, collision checks, inverse kinematics and route editing | [v0.32.6-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.6-alpha) |
 | [0.32.5-alpha](releases/0.32.5-alpha.md) | General mechanical programs, coordinated positioning and sensor gates | [v0.32.5-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.5-alpha) |
 | [0.32.4-alpha](releases/0.32.4-alpha.md) | Piston guides, persistent dents, spray and maintenance controls | [v0.32.4-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.4-alpha) |
 | [0.32.3-alpha](releases/0.32.3-alpha.md) | Deformation, leak recovery, wear history and MIT licensing | [v0.32.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.3-alpha) |

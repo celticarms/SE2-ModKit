@@ -26,15 +26,25 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
 }
 if($MachineProgram){
     if(@($lines -match 'Machine guards PASS preflight and timeout').Count -ne 1){throw 'Missing motion guards.'}
-    foreach($phase in 'index','program PASS'){
-        $sample=@($lines -match "Machine $phase ")
-        if($sample.Count -ne 1 -or $sample[0] -notmatch 'left (\S+) right (\S+) angle (\S+)(?: goal (\S+))?$'){throw "Missing $phase feedback."}
-        $expected=if($phase -eq 'index'){.5}else{0}
-        $goal=if($phase -eq 'index'){if(!$Matches[4]){throw 'Missing angle goal.'};[double]$Matches[4]}else{0}
-        if(!([Math]::Abs([double]$Matches[1]-$expected) -le .006 -and
-             [Math]::Abs([double]$Matches[2]-$expected) -le .006 -and
-             [Math]::Abs([double]$Matches[3]-$goal) -le .00401)){throw "Incorrect $phase feedback."}
+    foreach($label in 'Machine obstruction PASS','Machine logic PASS','Machine route PASS'){
+        if(@($lines -match $label).Count -ne 1){throw "Missing $label"}
     }
+    $samples=@($lines -match 'Machine index ')
+    if($samples.Count -lt 1 -or $samples.Count -gt 16 -or !($lines -match "Machine route PASS $($samples.Count) waypoints")){throw 'Incomplete route.'}
+    $point=0
+    foreach($sample in $samples){
+        if($sample -notmatch 'Machine index (\d+)/(\d+) height (\S+) left (\S+) right (\S+) angle (\S+) goal (\S+)$'){throw 'Invalid waypoint'}
+        $point++
+        if(!([int]$Matches[1] -eq $point -and [int]$Matches[2] -eq $samples.Count -and
+             [Math]::Abs([double]$Matches[4]-[double]$Matches[3]) -le .00601 -and
+             [Math]::Abs([double]$Matches[5]-[double]$Matches[3]) -le .00601 -and
+             [Math]::Abs([double]$Matches[6]-[double]$Matches[7]) -le .00401)){throw "Incorrect waypoint $point"}
+    }
+    $park=@($lines -match 'Machine program PASS ')
+    if($park.Count -ne 1 -or $park[0] -notmatch 'left (\S+) right (\S+) angle (\S+)$'){throw 'Missing home feedback.'}
+    if(!([Math]::Abs([double]$Matches[1]) -le .00601 -and
+         [Math]::Abs([double]$Matches[2]) -le .00601 -and
+         [Math]::Abs([double]$Matches[3]) -le .00401)){throw 'Incorrect home feedback.'}
 }
 if($RestoredDent -and !($lines -match 'Service restored dent PASS 0\.0*[1-9]')){throw 'Missing restored shape.'}
 if($StressTest){

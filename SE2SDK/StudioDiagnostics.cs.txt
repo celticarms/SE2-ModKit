@@ -229,15 +229,52 @@ internal static class StudioDiagnostics
                 if(timeout.Completed || timeout.Fault!=MachineFault.SensorTimeout || !controller.TryReset())
                     throw new InvalidOperationException($"Program timeout {timeout}");
                 api.Log("Machine guards PASS preflight and timeout");
-                var program=new MachineProgram()
-                    .Move("index",left.At(.5),right.At(.5),index.At(angle))
-                    .WaitFor("cargo",()=>Stock(to)==plates && Math.Abs(Mass()-loaded)<1,TimeSpan.FromSeconds(2));
-                var outcome=await controller.ExecuteAsync(program,ct);
-                api.Log($"Machine index {outcome} left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5} goal {angle:F5}");
-                if(!outcome.Completed || axes.Any(a=>Math.Abs(Position(a)-.5)>.006) || !(Math.Abs(Encoder()-angle)<=.004))
-                    throw new InvalidOperationException("Index failed");
+                var body=lead.Info.Properties!;
+                var support=api.GetGrid(lead.Info.GridId)!;
+                WorldPoint Through(double x)=>support.CellToWorld(x,(body.Min.Y+body.Max.Y)*.5,(body.Min.Z+body.Max.Z)*.5);
+                var obstacle=new CollisionBeam(Through(body.Min.X-3),Through(body.Max.X+3));
+                var collision=await controller.ExecuteAsync(new MachineProgram()
+                    .RequireClear("obstacle",()=>new[]{obstacle})
+                    .Move("forbidden",left.At(.5),right.At(.5)),ct);
+                if(collision.Fault!=MachineFault.Obstruction || axes.Any(a=>Math.Abs(Position(a))>.01) || !controller.TryReset())
+                    throw new InvalidOperationException($"Collision guard failed {collision}");
+                api.Log("Machine obstruction PASS native beam blocked motion");
+                var payload=MachineSensor.Threshold("deck mass",Mass,loaded-2,loaded-1);
+                var cargo=new MachineSensor("plates",()=>Stock(to)==plates);
+                var ready=payload.And(cargo);
+                var skip=await controller.ExecuteAsync(new MachineProgram()
+                    .MoveIf("empty only",ready.Not(),left.At(.5),right.At(.5)),ct);
+                if(!skip.Completed || axes.Any(a=>Math.Abs(Position(a))>.01))throw new InvalidOperationException("Conditional skip failed");
+                api.Log("Machine logic PASS false branch skipped");
+                var path=cfg.TryGetProperty("Waypoints",out var data)
+                    ? System.Text.Json.JsonSerializer.Deserialize<MachineWaypoint[]>(data.GetRawText())
+                    : new[]{new MachineWaypoint(Math.Cos(angle),.5,Math.Sin(angle))};
+                if(path is not {Length:>=1 and <=16})throw new InvalidOperationException("Expected 1-16 waypoints");
+                var poses=path.Select(p=>p.Resolve(range)).ToArray();
+                if(poses.Any(p=>Math.Abs(p.Angle)>Math.Abs(target)+1e-6))throw new InvalidOperationException("Route exceeds configured turn");
+                IEnumerable<CollisionBeam> Clearance(double height){
+                    var grid=Platform();
+                    var box=grid.Bounds;
+                    foreach(double x in new[]{box.Min.X+1d,box.Max.X-1d}){
+                        double z=(box.Min.Z+box.Max.Z)*.5;
+                        double top=box.Max.Y+1;
+                        yield return new(grid.CellToWorld(x,top,z),grid.CellToWorld(x,top+1+height/GridInfo.CellSize,z));
+                    }
+                }
+                int count=0;
+                foreach(var pose in poses){
+                    var program=new MachineProgram()
+                        .RequireClear("edge clearance",()=>Clearance(pose.Height))
+                        .WaitFor("cargo",ready.Read,TimeSpan.FromSeconds(2))
+                        .MoveIf("index",ready,left.At(pose.Height),right.At(pose.Height),index.At(pose.Angle));
+                    var stepResult=await controller.ExecuteAsync(program,ct);
+                    if(!stepResult.Completed || axes.Any(a=>!(Math.Abs(Position(a)-pose.Height)<=.006)) || !(Math.Abs(Encoder()-pose.Angle)<=.004))
+                        throw new InvalidOperationException($"Index failed {stepResult} {Position(lead)} {Encoder()}");
+                    api.Log($"Machine index {++count}/{poses.Length} height {pose.Height:F5} left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5} goal {pose.Angle:F5}");
+                }
+                api.Log($"Machine route PASS {count} waypoints");
                 var park=new MachineProgram().Move("park",left.At(0),right.At(0),index.At(0));
-                outcome=await controller.ExecuteAsync(park,ct);
+                var outcome=await controller.ExecuteAsync(park,ct);
                 if(!outcome.Completed || axes.Any(a=>Math.Abs(Position(a))>.006) || !(Math.Abs(Encoder())<=.004))
                     throw new InvalidOperationException($"Home failed {outcome}");
                 api.Log($"Machine program PASS left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5}");

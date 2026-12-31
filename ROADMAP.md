@@ -74,6 +74,8 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 
 [0.32.5](releases/0.32.5-alpha.md) adds general motion programs, coordinated piston and rotary feedback, sensor gates and a Shuttle starter. Future work includes collision-aware motion planning and testing branched mechanisms.
 
+[0.32.6](releases/0.32.6-alpha.md) introduces custom sensors, conditional moves, native collision beams, two inverse kinematics solvers and a LiftRotor route editor. Continuous swept collision checks and a physical two-link arm test remain open.
+
 ### 0.33 · Multiplayer
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.

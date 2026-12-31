@@ -8,6 +8,7 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if(args.Length==2 && args[0]=="--check-route"){RouteEditor.Check(args[1]);return;}
         using var studio=new Studio();
         if(args.Length==2 && args[0]=="--settings")studio.LoadSettings(args[1]);
         if(args.Length==2 && args[0]=="--mesh"){studio.LoadMesh(args[1]);Application.Run(studio);return;}
@@ -27,6 +28,7 @@ internal sealed partial class Studio : Form
     private readonly string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,".."));
     private TabPage page=null!;
     private int y;
+    private SE2ML.MachineWaypoint[] waypoints=[];
     private bool busy;
     private readonly Button test=new(){Text="Test in SE2",Bounds=new(600,563,140,46)};
     private readonly Label hint=new(){Bounds=new(506,506,435,55)};
@@ -40,7 +42,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.32.5";
+        Text="SE2SDK  •  Block Studio 0.32.6";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -51,6 +53,16 @@ internal sealed partial class Studio : Form
         var title=new Label{Text="Block Studio",Font=new Font("Segoe UI Semibold",21),Bounds=new(22,14,340,48)};
         var sub=new Label{Text="SE2SDK   /   BLOCK DESIGN",ForeColor=accent,Bounds=new(580,29,354,30),TextAlign=ContentAlignment.TopRight};
         Controls.AddRange([title,sub,tabs,view,status,build]);
+        var route=new Button{Text="Machinery editor",Bounds=new(340,21,190,36),FlatStyle=FlatStyle.Flat,ForeColor=accent};
+        Controls.Add(route);
+        route.Click+=(_,_)=>{
+            if(busy)return;
+            using var editor=new RouteEditor(waypoints);
+            if(editor.ShowDialog(this)==DialogResult.OK){
+                waypoints=editor.Route;
+                route.Text=waypoints.Length==0?"Machinery editor":$"Route · {waypoints.Length} targets";
+            }
+        };
         build.BackColor=accent;build.ForeColor=BackColor;
         var stage=new ComboBox{Bounds=new(504,74,432,32),DropDownStyle=ComboBoxStyle.DropDownList};
         stage.Items.AddRange(["Frame   /   0%","Assembly","Complete   /   100%","Damaged","Fracture groups"]);
@@ -190,6 +202,7 @@ internal sealed partial class Studio : Form
         if(busy)return;
         using var temp=new TempLayout();
         using var headFile=new TempLayout();
+        using var routeFile=new TempLayout();
         try
         {
             busy=true;test.Enabled=build.Enabled=tabs.Enabled=false;
@@ -232,6 +245,16 @@ internal sealed partial class Studio : Form
             if(launch && Value("Rig")=="Grind and weld")start.ArgumentList.Add("-ToolTest");
             if(launch && Value("Rig")=="Collision and glow")start.ArgumentList.Add("-GlowTest");
             if(launch && Value("Rig")=="Powered")start.ArgumentList.Add("-PoweredRig");
+            if(waypoints.Length!=0){
+                if(Value("Assembly")!="LiftRotor" || Value("BlockType")!="Piston" || Value("FaultTest")!="On" ||
+                   Number("JointRange")<1 || Math.Abs(Number("TargetDegrees"))<6)
+                    throw new ArgumentException("Route requires LiftRotor, FaultTest On, travel ≥1 m and turn ≥6°.");
+                foreach(var point in waypoints)
+                    if(Math.Abs(point.Resolve(Number("JointRange")).Angle)>Math.Abs(Number("TargetDegrees"))*Math.PI/180+1e-6)
+                        throw new ArgumentException("Route exceeds configured turn.");
+                File.WriteAllText(routeFile.FileName,JsonSerializer.Serialize(waypoints));
+                start.ArgumentList.Add("-RouteFile");start.ArgumentList.Add(routeFile.FileName);
+            }
             if(launch)start.ArgumentList.Add("-TestInGame");
             foreach(var (id,c) in inputs)
             {
@@ -287,6 +310,7 @@ internal sealed partial class Studio : Form
     }
     internal void Check()
     {
+        RouteEditor.Check(null);
         if(!File.Exists(Path.Combine(root,"New-SE2Content.ps1")))throw new IOException("Missing generator");
         inputs["Width"].Text="3";inputs["Height"].Text="5.5";inputs["Depth"].Text="4";
         inputs["Inset"].Text="6";

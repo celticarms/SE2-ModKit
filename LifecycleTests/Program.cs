@@ -25,6 +25,28 @@ Console.WriteLine("Scripting API and loader dependency checks passed");
     try{rod.Evaluate(new(double.NaN,0,0),0);throw new Exception("Corrupt life accepted");}
     catch(ArgumentOutOfRangeException){}
     Console.WriteLine("Rod stress, signed load range, fatigue accumulation and pressure wear checks passed");
+    foreach(bool reverse in new[]{false,true}){
+        var pose=Kinematics.SolveArm(2,1,1.5,.75,reverse);
+        double tip=pose.Shoulder+pose.Elbow;
+        Check(Math.Abs(2*Math.Cos(pose.Shoulder)+Math.Cos(tip)-1.5)<1e-9);
+        Check(Math.Abs(2*Math.Sin(pose.Shoulder)+Math.Sin(tip)-.75)<1e-9);
+        Check((pose.Elbow<0)==reverse);
+    }
+    Check(Kinematics.SolveLift(1,4,0,2,-1)==new LiftPose(2,-Math.PI/2));
+    try{Kinematics.SolveArm(1,1,3,0);throw new Exception("Unreachable arm accepted");}
+    catch(ArgumentOutOfRangeException){}
+    try{Kinematics.SolveLift(1,4,1,5,0);throw new Exception("Overtravel accepted");}
+    catch(ArgumentOutOfRangeException){}
+    double loadSample=9;
+    var sensor=MachineSensor.Threshold("load",()=>loadSample,8,10);
+    Check(!sensor.Read());
+    loadSample=10;Check(sensor.Read());
+    loadSample=9;Check(sensor.Read());
+    loadSample=8;Check(!sensor.Read());
+    Check(sensor.Or(sensor.Not()).Read() && !sensor.And(sensor.Not()).Read());
+    loadSample=double.NaN;
+    try{sensor.Read();throw new Exception("Bad sensor accepted");}catch(InvalidOperationException){}
+    Console.WriteLine("Two-link inverse kinematics, lift workspace, logic and sensor hysteresis passed");
     var slide=new PistonReading(1,0,0,4);
     Check(MachineAxis.LinearError(slide,4)==3 && MachineAxis.LinearError(slide,0)==-1);
     Check(double.IsNaN(MachineAxis.LinearError(slide,4.01)));

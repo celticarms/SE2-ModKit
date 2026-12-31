@@ -28,7 +28,8 @@ public sealed record MachineResult(bool Completed,string Step,MachineFault Fault
 /// <summary>Build once on one thread. Each execution takes a snapshot of up to 128 named steps.</summary>
 public sealed class MachineProgram
 {
-    internal sealed record Step(string Name,AxisTarget[] Targets,Func<bool>? Sensor,TimeSpan Timeout);
+    internal sealed record Step(string Name,AxisTarget[] Targets,Func<bool>? Sensor,TimeSpan Timeout,
+        MachineSensor? Condition=null,Func<IEnumerable<CollisionBeam>>? Clearance=null);
     readonly List<Step> steps=[];
     internal Step[] Snapshot()=>steps.Count>0?steps.ToArray():throw new InvalidOperationException("Empty program.");
 
@@ -50,6 +51,22 @@ public sealed class MachineProgram
             targets.DistinctBy(t=>t.Axis.Name).Count()!=targets.Length)
             throw new ArgumentException("Invalid or duplicate axis target.");
         return Add(new(name,targets.ToArray(),null,default));
+    }
+
+    /// <summary>Evaluate once on entry. A false reading skips the whole move.</summary>
+    public MachineProgram MoveIf(string name,MachineSensor condition,params AxisTarget[] targets)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        Move(name,targets);
+        steps[^1]=steps[^1] with {Condition=condition};
+        return this;
+    }
+
+    /// <summary>Sample native physics at this step. Any hit latches Obstruction.</summary>
+    public MachineProgram RequireClear(string name,Func<IEnumerable<CollisionBeam>> beams)
+    {
+        ArgumentNullException.ThrowIfNull(beams);
+        return Add(new(name,[],null,default,Clearance:beams));
     }
 
     /// <summary>Poll a synchronous read-only sensor with the controller interlocks active.</summary>
@@ -87,7 +104,20 @@ public sealed partial class ProtectedMachine
                 current=step.Name;
                 ct.ThrowIfCancellationRequested();
                 if(!Ready())return false;
-                if(step.Sensor is {} sensor){
+                if(step.Condition is {} condition){
+                    try{if(!condition.Read())continue;}
+                    catch(Exception){Trip(MachineFault.SensorFailure);return false;}
+                }
+                if(step.Clearance is {} beams){
+                    try{
+                        var api=targets[0].Axis.Joint.Context;
+                        if(await api.DetectCollisionAsync(beams(),ct).ConfigureAwait(false)!=null){
+                            Trip(MachineFault.Obstruction);
+                            return false;
+                        }
+                    }catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
+                    catch(Exception){Trip(MachineFault.SensorFailure);return false;}
+                }else if(step.Sensor is {} sensor){
                     long start=Environment.TickCount64;
                     while(true){
                         if(Environment.TickCount64-start>=step.Timeout.TotalMilliseconds){

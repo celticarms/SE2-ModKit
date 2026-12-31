@@ -1,4 +1,25 @@
-# SE2ML 0.32.5 scripting guide
+# SE2ML 0.32.6 scripting guide
+
+## Sensors, conditions and collision checks
+
+```csharp
+var loaded = MachineSensor.Threshold("load", ReadMassKg, 800, 900);
+var gate = new MachineSensor("closed", ReadGateClosed);
+var ready = loaded.And(gate);
+var sequence = new MachineProgram()
+    .WaitFor("ready", ready.Read, TimeSpan.FromSeconds(5))
+    .RequireClear("path", ReadWorldBeams)
+    .MoveIf("advance", ready, slide.At(.5));
+var result = await controller.ExecuteAsync(sequence, ct);
+```
+
+Threshold starts false, rises at 900 kg and stays true until 800 kg or lower. Reuse the instance. Combine fast synchronous sensors with And, Or and Not. MoveIf evaluates once on entry. False skips that step and can still yield a completed program. All targets undergo preflight, even conditional ones. Supply continuous safety conditions through the ProtectedMachine interlock.
+
+ReadWorldBeams returns 1–32 CollisionBeam segments in world metres. DetectCollisionAsync returns the nearest native hit measured from each beam's origin. RequireClear latches Obstruction for any hit, including the machine itself. Place beams outside the moving body. Sampling is sequential and runs once per clearance step. Gaps between rays and obstacles entering later can be missed.
+
+## Inverse kinematics
+
+Kinematics.SolveArm(2, 1, 1.5, .75) returns shoulder and relative elbow angles for two links in a local XY plane. Pass reverse set to true for the opposite elbow. Kinematics.SolveLift(1, 4, x, y, z) maps a target on a one-metre radius to height and angle with positive rotation from +X toward +Z. Supply your own frame conversion and check joint limits. Both solvers reject unreachable targets. MachineWaypoint.Resolve uses a unit reference circle to specify heading for the editor. This does not require a physical arm of that length.
 
 ## Coordinated mechanical programs
 

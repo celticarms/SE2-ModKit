@@ -1,6 +1,14 @@
-# SE2SDK 0.32.5-alpha
+# SE2SDK 0.32.6-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Machinery editor in 0.32.6
+
+In Block Studio select the lift preset, Piston, LiftRotor, full stroke and FaultTest On. Use a disposable Survival world. The fault test deliberately breaks the rig after the route and full strokes. Set 4 m travel and a 60° target for the sample.
+
+Open **Machinery editor**. Horizontal position is turn angle, vertical position is lift height. Click to add a target, drag to adjust, and use Earlier or Later to reorder. The editor accepts up to 16 targets with 1° and 5 cm snapping. Try 20° at 0.5 m and −15° at 1 m. Save JSON to keep a copy between sessions. Apply route attaches the sequence to the next build. Test in SE2 runs it before the normal lift cycle. Clear and apply to return to the single default move.
+
+The generator accepts -RouteFile with exported JSON. Motion.json stores the targets as Waypoints. The editor covers LiftRotor motion only. Define custom sensors, logic and other mechanisms in C# as described in SCRIPTING.md.
 
 ## Mechanical programs in 0.32.5
 
@@ -85,7 +93,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.5-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.6-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
