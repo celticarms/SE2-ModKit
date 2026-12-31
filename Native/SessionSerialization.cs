@@ -21,7 +21,7 @@ public sealed partial class ClientObserver : IWorldSaveTracker
         if(closed || Session.IsUnloading ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false }) return null;
         var key=containerId.ToString();
-        if(string.IsNullOrWhiteSpace(key)) return null;
+        if(!BlockObserver.IsSaveKey(key)) return null;
         ModManager.AttachStorage(key);
         return key;
     }

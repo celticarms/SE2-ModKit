@@ -1,4 +1,33 @@
-# SE2ML 0.33.3 scripting guide
+# SE2ML 0.33.4 scripting guide
+
+## Production fleets and network routes
+
+`FindNetworkPathAsync` traverses enabled edges and reciprocal native links. Identify each hop by both GridId and Node. The graph is a snapshot. `RouteNetworkAsync` rechecks a path, permissions, inventory relationship, capacity and item filters. It defaults to preview. Use the live result's Moved value.
+
+```csharp
+var route = await Api.FindNetworkPathAsync(source, destination, token);
+if (route != null)
+{
+    using var claim = await Api.ReserveInventoryAsync(source, item, 10, TimeSpan.FromSeconds(15), token);
+    if (claim != null)
+    {
+        var plan = await claim.TransferAsync(destination, 10, token: token);
+        if (approved && plan.Steps[0].MassLimitedAmount >= 10)
+        {
+            var moved = await claim.TransferAsync(destination, 10, preview: false, token: token);
+            Api.Log($"Transferred {moved.Moved}, reserved balance {claim.Remaining}");
+        }
+    }
+}
+```
+
+Claims cover source units only for up to five minutes. RouteAsync, GridStock transfers, stock automation and network routes respect them. Player actions, native machines and direct inventory edits or legacy transfers can still consume stock. Release unused units with Dispose. Claims expire on world or mod shutdown. Re-read on refusal. Never persist claims or runtime IDs.
+
+`Api.PlanIngredients(product, quantity, available, recipeByProduct)` takes item GUIDs mapped to available quantities and a second dictionary mapping each craftable product to its chosen recipe GUID. Use RecipeCatalog.Producing to inspect alternatives. Include the final product's recipe. Unmapped deficits appear in Missing. Runs are in dependency order and include the whole plan even if supplies are short. The planner consumes existing stock and credits byproducts. Cycles, unsupported recipes and excessive expansion fail. It assumes base recipe yields and never edits queues.
+
+For one named grid call `await Api.BalanceStockAsync(rule, machineIds, token: token)` to preview. Pass preview false for one live pass. Use a shared supply slot, a dedicated destination slot and one to 32 compatible machines. The scheduler counts ready output and active and waiting batches for the selected recipe, prioritizes delivery, then divides remaining batches among idle machines in input order up to the per-machine cap. It stages one ingredient or submits work per machine per pass. Stock and queues are sampled separately. Other writers, recipe bonuses and incomplete deliveries can affect the result. Avoid competing rules.
+
+After explicit opt-in call `Api.SaveProductionProfile("line", rule, machineIds)`. Start a live worker with `Api.ResumeProduction("line", TimeSpan.FromSeconds(2))`. Keep its IDisposable handle and dispose before replacing it. On subsequent loads use StorageReady, check LoadProductionProfile and resume once. Quick Start must acquire a save ID first. Blocks resolve by exact grid name, minimum cell and definition. An ambiguous or missing address waits for streaming. A change after binding stops the worker. RemoveProductionProfile forgets the saved configuration. Dispose the worker separately. See Examples/FleetManager.
 
 ## Conveyor paths, events and automatic stock
 

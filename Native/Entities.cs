@@ -199,6 +199,7 @@ public sealed partial class BlockObserver
                 if(closed) return;
                 await scene.MoveToDCS();
                 if(closed || !scene.IsCurrentThreadDCS() || Session.IsUnloading) return;
+                CheckSaveKey();
                 ApplyMassEdits();
                 foreach(var (id,entry) in entityGrids) SampleGrid(id,entry);
                 SampleHudBlock();

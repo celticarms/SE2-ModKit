@@ -90,6 +90,16 @@ public sealed partial class BlockObserver
         return null;
     }
 
+    private Task<bool> ReserveInventory(InventoryReservation claim,long player,CancellationToken token) =>
+        WithInventories(map=>{
+            token.ThrowIfCancellationRequested();
+            if((decimal)(Keen.VRage.Library.Mathematics.FixedPoint)claim.Remaining!=claim.Remaining ||
+                !CanWrite(claim.Source.BlockId,player) || !map.TryGetValue(claim.Source,out var inv)) return false;
+            foreach(var stack in inv.Items)
+                if(stack.Definition.Guid==claim.Item) return claim.Acquire((decimal)inv.CountItem(stack.Definition));
+            return false;
+        },null,token);
+
     private Task<RouteResult> Route(RouteRequest request,CancellationToken token) => WithInventories(map=>RouteCore(request,token,map),request.GridId,token);
 
     private RouteResult RouteCore(RouteRequest request,CancellationToken token,Dictionary<InventoryKey,InventoryComponent> map)
@@ -117,6 +127,8 @@ public sealed partial class BlockObserver
             ClientAccess.Current?.Session.RecipeCatalog.Items.TryGetValue(request.Item,out var spec)!=true ||
             (spec==null || !spec.Divisible && decimal.Truncate(request.Amount)!=request.Amount))
             throw new ArgumentException("Unavailable or invalid source quantity.");
+        if(!InventoryReservation.Allows(request,(decimal)source.CountItem(item)))
+            return new(request.Amount,request.Preview,[new(request.Targets[0],0,"Reserved")]);
         var steps=ImmutableArray.CreateBuilder<RouteStep>();
         decimal left=request.Amount;
         var related=source.GetAllRelatedInventories().ToHashSet();
@@ -125,6 +137,9 @@ public sealed partial class BlockObserver
             if(left==0) break;
             if(!CanWrite(key.BlockId,request.Player) || !map.TryGetValue(key,out var target))
                 steps.Add(new(key,0,"Unavailable"));
+            else if(request.RequirePath && request.Expected==null &&
+                PhysicalPath(0,request.Source,key,source,target,token)==null)
+                steps.Add(new(key,0,"NoPath"));
             else if(!related.Contains(target) || !target.GetAllRelatedInventories().Contains(source))
                 steps.Add(new(key,0,"Disconnected"));
             else if(!item.CanFitInventoryFilter(target) || !source.CanPushTo(target,item) || !target.CanPullFrom(source,item))
@@ -139,6 +154,7 @@ public sealed partial class BlockObserver
                 if(rounded<=0) { steps.Add(new(key,0,"Full")); continue; }
                 if(request.Preview) { steps.Add(new(key,0,"Connected"){ MassLimitedAmount=rounded }); continue; }
                 var moved=MoveChecked(source,target,item,rounded);
+                request.Claim?.Spend(moved);
                 left-=moved;
                 steps.Add(new(key,moved,moved==0?"Rejected":"Moved"){ MassLimitedAmount=rounded });
             }

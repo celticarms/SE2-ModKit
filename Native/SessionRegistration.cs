@@ -18,7 +18,7 @@ public sealed class SessionRegistration : CoreSceneComponent, ISessionConfigurat
             try
             {
                 var key = Scene.GameServer?.TryGet<Keen.Game2.Game.SessionComponents.WorldSessionComponent>()?.SaveContainerId?.ToString();
-                if (!string.IsNullOrWhiteSpace(key)) ModManager.AttachStorage(key);
+                if (BlockObserver.IsSaveKey(key)) ModManager.AttachStorage(key!);
             }
             catch (Exception ex) { LoaderRuntime.Log($"World storage unavailable: {ex.Message}"); }
             builder.SessionComponents.WithComponent<CameraObserver>();
@@ -95,6 +95,24 @@ public sealed partial class BlockObserver : SessionComponent
     }
 
     internal static Func<Session,Keen.Game2.Game.SessionComponents.WorldSessionComponent?>? FindWorld;
+    internal static bool IsSaveKey(string? key) =>
+        !string.IsNullOrWhiteSpace(key) && !key.StartsWith("$Content:",StringComparison.OrdinalIgnoreCase);
+
+    private bool awaitingSave;
+    private long nextSaveCheck;
+    private void CheckSaveKey()
+    {
+        if(!awaitingSave || Environment.TickCount64<nextSaveCheck) return;
+        nextSaveCheck=Environment.TickCount64+500;
+        try
+        {
+            var key=FindWorld?.Invoke(Session)?.SaveContainerId?.ToString();
+            if(!IsSaveKey(key)) return;
+            awaitingSave=false;
+            ModManager.AttachStorage(key!);
+        }
+        catch(Exception ex) { Report(ex); }
+    }
     private long nextGrid;
     private int errors;
 
@@ -159,6 +177,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref InventoryAccess.Scan,ScanInventories);
         Volatile.Write(ref InventoryAccess.ScanGrid,ScanGrid);
         Volatile.Write(ref ConveyorSearch.Find,FindPath);
+        Volatile.Write(ref InventoryReservation.Reserve,ReserveInventory);
         Volatile.Write(ref InventoryAccess.Trial,TrialTransfer);
         Volatile.Write(ref InventoryAccess.Move,Transfer);
         Volatile.Write(ref InventoryAccess.Edit,EditInventory);
@@ -174,6 +193,8 @@ public sealed partial class BlockObserver : SessionComponent
             if(world?.Pause is { } pause) ClientAccess.ReadPause=()=>pause.IsPaused;
         }
         catch (Exception ex) { LoaderRuntime.Log($"World storage unavailable: {ex.Message}"); }
+        awaitingSave=!IsSaveKey(key);
+        if(awaitingSave) key=null;
         LoaderRuntime.Log($"World storage available: {!string.IsNullOrWhiteSpace(key)}");
         Volatile.Write(ref ModelAccess.Move,MoveSubpart);
         Volatile.Write(ref WarheadAccess.Request,ControlWarhead);
@@ -347,6 +368,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref InventoryAccess.Scan,null);
         Volatile.Write(ref InventoryAccess.ScanGrid,null);
         Volatile.Write(ref ConveyorSearch.Find,null);
+        Volatile.Write(ref InventoryReservation.Reserve,null);
         Volatile.Write(ref InventoryAccess.Trial,null);
         Volatile.Write(ref InventoryAccess.Move,null);
         Volatile.Write(ref InventoryAccess.Edit,null);

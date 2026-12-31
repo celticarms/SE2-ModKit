@@ -41,7 +41,7 @@ public sealed partial class ModContext
         if (previous == null) return;
         try { previous.Lifetime.Cancel(); }
         catch (Exception ex) { Log($"World cancellation failed: {ex}"); }
-        finally { previous.Lifetime.Dispose(); }
+        finally { InventoryReservation.Prune(); previous.Lifetime.Dispose(); }
     }
 
     public event Action<InventoryChange>? InventoryChanged;

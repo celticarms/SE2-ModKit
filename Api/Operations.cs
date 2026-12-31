@@ -84,7 +84,7 @@ public sealed record RouteResult(decimal Requested,bool Preview,ImmutableArray<R
 }
 
 internal sealed record RouteRequest(InventoryKey Source,ImmutableArray<InventoryKey> Targets,
-    Guid Item,decimal Amount,bool Preview,long Player,InventoryCounts? Expected=null,long? GridId=null,bool RequirePath=false);
+    Guid Item,decimal Amount,bool Preview,long Player,InventoryCounts? Expected=null,long? GridId=null,bool RequirePath=false,InventoryReservation? Claim=null);
 
 public sealed partial class ModContext
 {
@@ -95,7 +95,7 @@ public sealed partial class ModContext
     }
 
     internal async Task<RouteResult> RouteCoreAsync(InventoryKey source,IEnumerable<InventoryKey> destinations,
-        Guid item,decimal amount,bool preview,CancellationToken token,InventoryCounts? expected,long? gridId=null,bool requirePath=false)
+        Guid item,decimal amount,bool preview,CancellationToken token,InventoryCounts? expected,long? gridId=null,bool requirePath=false,InventoryReservation? claim=null)
     {
         ArgumentNullException.ThrowIfNull(destinations);
         var targets=destinations.Take(65).ToImmutableArray();
@@ -107,6 +107,6 @@ public sealed partial class ModContext
         if(Session is not { HasServerAuthority:true,LocalOnly:true,LocalPlayerId:long player } ||
             Block(source.BlockId)?.CanEditProperties!=true || Volatile.Read(ref Operations.Route) is not {} route)
             throw new InvalidOperationException("Routing requires an editable local source.");
-        return await route(new(source,targets,item,amount,preview,player,expected,gridId,requirePath),linked.Token).ConfigureAwait(false);
+        return await route(new(source,targets,item,amount,preview,player,expected,gridId,requirePath,claim),linked.Token).ConfigureAwait(false);
     }
 }

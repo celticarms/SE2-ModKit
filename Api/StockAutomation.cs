@@ -24,7 +24,10 @@ public sealed partial class Block
         value.Recipe!=Guid.Empty && value.Item!=Guid.Empty ? value : null;
 
     /// <summary>One action per pass. Return output first, then stage ingredients, then enqueue on an idle machine.</summary>
-    public async Task<StockStep> RunStockRuleAsync(StockRule rule,bool preview=true,CancellationToken token=default)
+    public Task<StockStep> RunStockRuleAsync(StockRule rule,bool preview=true,CancellationToken token=default) =>
+        RunStockRuleAsync(rule,preview,token,false);
+
+    internal async Task<StockStep> RunStockRuleAsync(StockRule rule,bool preview,CancellationToken token,bool deliverOnly)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(rule.Target);
@@ -66,6 +69,7 @@ public sealed partial class Block
             if(!context.RecipeCatalog.Items[target.Item].Divisible) amount=decimal.Ceiling(amount);
             return await Move(from,rule.Destination,target.Item,Math.Min(ready,amount),"Deliver").ConfigureAwait(false);
         }
+        if(deliverOnly) return new("Changed",stored);
         if(queue.Active!=null || !queue.Waiting.IsEmpty) return new("Busy",stored);
         int batches=target.Plan(stored,yield);
         foreach(var group in recipe.Inputs.GroupBy(i=>i.Item))
