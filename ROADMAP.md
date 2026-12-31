@@ -29,20 +29,92 @@ The [0.30 test report](releases/0.30.0-alpha.md) describes the verified scope. S
 
 The [0.31 test report](releases/0.31.0-alpha.md) covers debugger detach risk and outstanding Visual Studio IDE checks.
 
-## 0.32 · Advanced machinery
+## Proposed releases
 
-- Shared moving platforms and multi-axis assemblies.
-- Hydraulic pumps, reservoirs and fluid networks.
-- Load limits, stress, mechanical failures and conveyor tests under gravity.
+Version numbers describe the proposed order. Dates depend on testing against the installed game build. Each release gets its own [test report and source tag](DEVELOPMENT.md). A skipped test stays open.
 
-**Milestone:** demonstrate a loaded multi-axis machine in Survival and record its operating limits.
+| Target | What someone should be able to do | Proof before we call it ready |
+| --- | --- | --- |
+| 0.31.1 | Finish a first mod using Visual Studio or VS Code | Create, debug, rebuild, package and install Pulse in a fresh Player folder |
+| 0.32 | Build a working cargo lift in Block Studio | Move a shared payload in Survival under gravity, then recover from a fault |
+| 0.33 | Run a co-op mod with host approval | Two live clients agree on state after a reconnect and a rejected request |
+| 0.34 | Automate production using the public C# API | Compare two refineries and reverse an upgrade without restarting |
+| 0.35 | Update a modded world safely | Roll back a broken update and recover the previous settings |
+| 0.36 | Share a complete custom machine | Another player installs its code and content without an SDK |
+| 0.37 | Diagnose slow or conflicting mods | Trace a slow callback and verify cleanup after repeated reloads |
+| 0.38 | Build and distribute a mod from the public guides alone | An independent author and player complete a clean end-to-end trial |
 
-## 0.33 · Multiplayer
+### 0.31.1 · Developer tools follow-up
 
-- Server-authoritative execution and permissions.
-- Synchronized mod settings and block state.
-- Client dependency checks and dedicated server support.
+- [ ] Investigate the rapid debugger detach crash in a disposable world. Record the SE2 build, debugger version, runtime, sequence and crash evidence. Keep the warning until the cause and fix are verified.
+- [ ] Exercise Visual Studio's project picker, breakpoint binding and Pack menu. Provide VS Code build, attach and package tasks. Verify both workflows on a project with spaces in its path.
+- [ ] Repeat ten edit cycles with a deliberate compile error, a moved breakpoint and a world switch. Verify one active command and one timer per instance, no callbacks after unload and a clean exit.
+- [ ] Install the package in a separate Player folder. Confirm its command works without the author's source tree or debug symbols.
 
-**Milestone:** verify matching and mismatched clients, reconnects, permissions and authoritative state in a live multiplayer session.
+### 0.32 · Advanced machinery
 
-Future milestones are proposals. They depend on SE2 support and test results. Use [GitHub Issues](https://github.com/celticarms/SE2-ModKit/issues) to report problems with the ModKit version, SE2 build, runtime, reproduction steps and sanitized logs.
+Start with a reproducible cargo lift. Keep the existing independent piston rig as a control. The [0.29 tests](releases/0.29.0-alpha.md) moved 100 and 300 plates in Empty World. Those results establish comparison loads only.
+
+| Trial | Build and measure | Pass condition |
+| --- | --- | --- |
+| A. Baseline | Repeat unloaded, 100-plate and 300-plate runs. Record gravity, load, stroke, travel time and item counts. | Record both endpoints, reconcile all items and return to starting mass within the measured precision. |
+| B. Shared platform | Attach two actuators to one platform. Track the difference between their positions, contact and conveyor continuity. | Complete ten loaded cycles in Survival under measured gravity without detachment, duplication or increasing drift. Publish the observed position error. |
+| C. Fault recovery | Interrupt power, obstruct travel and disconnect a conveyor in separate runs. | Stop motion on a fault, explain why and require an explicit restart. Verify no duplicate transfers after recovery. |
+| D. Second axis | Add a loaded hinge or rotor. Check moving collision geometry, travel limits and transfers throughout the sweep. | Complete a lift, rotate, unload and return sequence. Report hinge and rotor results separately. |
+| E. Hydraulic simulation | Model a pump, reservoir and shared flow budget in the SDK. Compare one actuator with two competing for flow. | Explain measured speed and force changes from the configured limits. Identify simulated values separately from native readings. |
+
+If a shared platform cannot be constrained reliably, publish the failed setup and keep the feature experimental. Treat stress and mechanical failure as opt-in simulations until measurements support a wider claim.
+
+### 0.33 · Multiplayer
+
+First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.
+
+- [ ] Negotiate mod IDs, versions and dependencies before accepting requests. Show which dependency is missing or incompatible.
+- [ ] Have the host validate identity, ownership and permissions for every write. Test denied requests, duplicate requests and a disconnect during a transfer.
+- [ ] Synchronize settings and machine state for two clients. Verify late join, reconnect, host reload and stale state recovery. Compare item totals on every peer.
+- [ ] Track dedicated servers separately. Require a real headless session before advertising support.
+
+If live testing is unavailable, keep networking experimental, publish local test results separately and proceed with 0.34. Keep the live multiplayer checks open.
+
+### 0.34 · Production and logistics
+
+- [ ] Verify that the simulation dispatcher cancels pending work when switching worlds. Confirm that queued writes cannot reach the next world.
+- [ ] Expose route failures, queue changes and production totals through the public API. Test grid splits, merges, disconnected conveyors and streamed inventories.
+- [ ] Build an example upgrade mod using only public references. Install and remove speed and efficiency modules during the same recipe.
+- [ ] Compare elapsed time, input consumed, output and energy per item against an unchanged refinery. Verify that removal restores baseline behavior and leaves the control untouched.
+
+### 0.35 · Player recovery and saved worlds
+
+- [ ] Add per-world mod profiles, pinned versions, missing dependency explanations and a preview of update changes.
+- [ ] Back up settings before migration. Test a failed migration, a missing package and a disabled dependency against a copy of a save.
+- [ ] Verify recovery after a full restart. Preserve unrelated mods, settings and inventory totals.
+
+### 0.36 · Block Studio distribution
+
+- [ ] Package a machine's code, definitions, original assets, recipes and dependencies with a content manifest. Flag missing files and unsupported game versions before installation.
+- [ ] Preview required files and executable code separately. Require explicit trust for code. Keep GitHub packages usable independently of any Workshop integration.
+- [ ] On a clean Player installation, build, power, save and reload the machine. Check collisions, conveyor ports and terminal actions. Document safe removal from an existing world.
+
+### 0.37 · Performance and diagnostics
+
+- [ ] Show per-mod callback time, scheduler backlog, active subscriptions and recent failures. Export a report that removes personal paths by default.
+- [ ] Compare a fixed scene with no mods, one mod and multiple mods. Record frame times, memory and callback counts over repeated reloads and world switches.
+- [ ] Use a deliberately slow example to verify attribution. Set performance budgets from the measured baseline and publish regressions.
+
+### 0.38 · Community trial
+
+- [ ] Ask an independent author to build a mod from the SDK, publish an update and document its dependencies. Have a player install and roll it back using only the Player guide.
+- [ ] Record the first place either person needs help. Fix the instructions or tooling and rerun the blocked step.
+- [ ] Publish a compatibility table by game build, runtime and supported mode. Include known issues and example projects for each stable API area.
+
+## Path to 1.0
+
+Propose a release candidate once authors can rely on a documented compatibility policy. Freeze the stable API surface, keep experimental features clearly marked and provide migration examples for breaking changes. Require a clean install, an upgrade from the previous supported version, recovery from a failed update and a successful test of an older compiled mod. List multiplayer support by verified role.
+
+## Release checklist
+
+1. Build from a clean checkout. Run lifecycle and packaging tests. Check public API changes against the previous tag.
+2. Test the extracted downloads separately. Record the game build, runtime, world, enabled mods and results for each supported configuration. Mark untested combinations explicitly.
+3. Publish separate Player and SDK downloads, checksums, release notes, known issues and a source tag. Update the version history and this roadmap.
+
+[Report an issue](https://github.com/celticarms/SE2-ModKit/issues) with the ModKit version, SE2 build, runtime, reproduction steps and sanitized logs.

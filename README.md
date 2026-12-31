@@ -97,10 +97,7 @@ Each single-file mod needs one public concrete IMod class with a public paramete
 
 ## Next milestones
 
-1. Test block tracking across grid splits, merges and streaming.
-2. Test repeated world switching and identify a safe dispatcher for simulation work.
-3. Connect production modifiers to module installation and removal.
-4. Build a separate upgrade module mod against the public API.
+See the [proposed releases and test plans](ROADMAP.md#proposed-releases) for developer tools, advanced machinery, multiplayer and production automation.
 
 ## Observe a world and look up a block
 
