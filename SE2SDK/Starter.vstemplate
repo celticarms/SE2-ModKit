@@ -16,6 +16,11 @@
       <ProjectItem ReplaceParameters="true" TargetFileName="$safeprojectname$.mod.json">STARTER.mod.json</ProjectItem>
       <ProjectItem>Package.cmd</ProjectItem>
       <ProjectItem>Pack-SE2Mod.ps1</ProjectItem>
+      <Folder Name=".vscode" TargetFolderName=".vscode">
+        <ProjectItem>tasks.json</ProjectItem>
+        <ProjectItem>launch.json</ProjectItem>
+        <ProjectItem>extensions.json</ProjectItem>
+      </Folder>
       <Folder Name="lib" TargetFolderName="lib">
         <ProjectItem>SE2ML.dll</ProjectItem>
         <ProjectItem>SE2ML.xml</ProjectItem>

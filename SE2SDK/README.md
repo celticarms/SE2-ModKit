@@ -14,6 +14,10 @@ Open **API.html** from the extracted SDK. Press / to search for a type or member
 | StockReport | Read inventory totals after streaming. |
 | StationMonitor | Explore the HUD and saved settings. |
 
+### VS Code
+
+Open the folder containing a single starter project. Install the recommended Microsoft C# extension for debugging. Ctrl+Shift+B runs the Debug build. Start the development session as described below, then choose **SE2: Attach to game** in Run and Debug and select the PID from SE2ML.log. Use **Tasks: Run Task** → **SE2: Package** for a Release archive. The build task alone does not deploy to a running game.
+
 ### Visual Studio
 
 Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. Restart Visual Studio, search for SE2 in Create a new project and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.

@@ -9,6 +9,7 @@ foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','StationMonitor
     $folder=New-Item -ItemType Directory "$stage/$name"
     $null=New-Item -ItemType Directory "$folder/lib"
     Copy-Item "$root/SE2ML.dll","$PSScriptRoot/../Api/bin/Release/net9.0/SE2ML.xml" "$folder/lib"
+    Copy-Item "$PSScriptRoot/Template/.vscode" $folder -Recurse -Force
     Copy-Item $src "$folder/Mod.cs"
     Copy-Item "$PSScriptRoot/Template/Package.cmd","$PSScriptRoot/Pack-SE2Mod.ps1" $folder
     $project=Get-Content "$PSScriptRoot/Template/StationMonitor.csproj" -Raw
