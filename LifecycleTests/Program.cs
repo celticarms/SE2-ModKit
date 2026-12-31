@@ -90,6 +90,24 @@ using SE2ML;
     ResourceReadings samples=new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)]);
     Check(samples.Same(new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)])));
     Check(!samples.Same(samples with { Outputs=[] }) && !samples.Same(samples with {Inputs=[]}));
+    var counter=BlockScript.Compile("double n=0; while(n<3){n=n+1;} if(n==3){Storage=Argument;} else {Storage=\"bad\";} Echo(Storage);");
+    Check(counter.Run(new("ok")).Output=="ok");
+    Check(BlockScript.Compile("let a=2+3*4; console.log(a);",BlockLanguage.JavaScript).Run(new()).Output=="14");
+    Check(BlockScript.Compile("x = Argument\nprint(x)",BlockLanguage.Python).Run(new("P")).Output=="P");
+    Check(BlockScript.Compile("let x = Grid\nprintfn \"%s\" x",BlockLanguage.FSharp).Run(new(Grid:"F")).Output=="F");
+    foreach(var badCode in new[]{"while(true){}","Echo(1/0);","Echo(\"oops);","System.IO.File.Delete(\"x\");","Storage=1;",
+            "while(true){Storage=Storage+Storage;}","while(true){Echo(\"x\");}",new string('x',4097),"Echo("+new string('(',40)+"1);"})
+    {
+        bool caught=false;
+        try{BlockScript.Compile(badCode).Run(new(Storage:"x"));}
+        catch(BlockScriptError error){caught=error.Line==1 && error.Column>0;}
+        Check(caught);
+    }
+    try {BlockScript.Compile("Echo(1);\nEcho(Bad);");Check(false);}
+    catch(BlockScriptError error){Check(error.Line==2 && error.Column==6);}
+    try {counter.Run(new(),1);Check(false);}catch(BlockScriptError){}
+    try {counter.Run(new(),token:new CancellationToken(true));Check(false);}catch(OperationCanceledException){}
+    Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));
     Check(ModContext.Touches(body,new(new(-6,-3,-3),new(-6,3,3))));

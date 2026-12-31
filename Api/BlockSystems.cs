@@ -46,7 +46,7 @@ public abstract class BlockService : IDisposable
     }
 
     internal bool Live => disposed==0 && !Lifetime.IsCancellationRequested;
-    internal bool Allowed => Live && BlockSystems.CanEdit(Owner,BlockId);
+    internal bool Allowed => Live && (this is BlockProgram ? Owner.CanProgramBlock(BlockId) : BlockSystems.CanEdit(Owner,BlockId));
     internal bool Operational => Allowed && DeviceAccess.Current.GetValueOrDefault(BlockId) is
         { Functional:true,Working:true,Enabled:not false };
     internal void DemandAccess()

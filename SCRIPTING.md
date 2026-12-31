@@ -1,4 +1,4 @@
-# SE2ML 0.34.1 scripting guide
+# SE2ML 0.35.0 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -805,7 +805,7 @@ A sound request uses an existing vanilla SE2 effect or supported UI event. Omit 
 
 ## Programmable blocks and jump drives
 
-The installed simulation assembly includes InGameScriptingComponent with Script, Check, Run, Debug and Stop. We have not verified an editable in-game programmable block or a grid jump drive in this build. SE2ML lets an installed mod provide the behavior on an explicitly chosen ordinary switch or terminal. Each block has one provider at a time. Specialized devices keep their existing interfaces. Registration requires a live local host world and unrestricted permission on the block. Register after the player and access sample are available.
+The installed simulation assembly includes InGameScriptingComponent with Script, Check, Run, Debug and Stop. We have not verified an editable in-game programmable block or a grid jump drive in this build. SE2ML lets an installed mod provide the behavior on an explicitly chosen ordinary switch or terminal. Each block has one provider at a time. Specialized devices keep their existing interfaces. Registration requires a live local host world and unrestricted permission on the block. For a program on a terminal without individual permissions, the local player must own the grid and have build permission. Register after the player and access sample are available.
 
 ```csharp
 // The host mod supplies a trusted C# callback. Select a specific block ID in the loaded world.
@@ -1992,3 +1992,31 @@ api.Log($"Found {bins.Length} station inventories");
 The query samples every 1.5 s until a matching inventory appears. It returns an empty array on timeout and observes world, mod and caller cancellation. A first match does not mean that every grid has streamed in. Recheck grid identity before writing.
 
 Use the SDK Pack-SE2Mod.ps1 script for distribution. F7 manages code in a running game. Unload callbacks should cancel outstanding work and release subscriptions. OnLoad and OnUnload can run several times within the same world. An updated package is prepared before the old instance stops. A startup failure triggers an attempt to restore its predecessor. External side effects of mod code cannot be reverted automatically.
+
+## Block scripts
+
+[ScriptDesk setup](Players/README.md#scriptdesk) uses existing ordinary terminals in single-player. Call after world storage, identity and devices are ready. Keep the station and editor alive for the duration of use.
+
+```csharp
+if (!api.CanProgramBlock(id)) return;
+var station = api.InstallScriptStation(id);
+station.Install("if (PowerMW > 1) { Echo(Grid); } Storage = Argument;");
+var result = station.Run("last check");
+api.Log(result.Output);
+var editor = api.CreateScriptEditor(station);
+editor.TryOpen();
+// Dispose editor and station when finished.
+```
+
+Scripts compile to a restricted sequence of typed operations. They read Grid, Trigger, Argument, PowerMW (consumed electrical group MW, zero if unavailable) and writable string Storage. Output and Storage are the only script effects. A trusted mod can consume ScriptResult after a successful run. The compiler never loads pasted assemblies or dispatches arbitrary CLR methods. Regular installed mod callbacks run outside this budget.
+
+| Profile | Sample |
+| --- | --- |
+| C# | `var label = Grid; Echo(label); Storage = Argument;` |
+| JavaScript | `let label = Grid; console.log(label); Storage = Argument;` |
+| Python | `print(Grid)` |
+| F# | `printfn "%s" Grid` |
+
+These profiles share finite double arithmetic, boolean values, double-quoted text, concatenation, comparisons, parentheses and top-level variable declarations. C# and JavaScript support braced if/else and while with semicolon-terminated statements. Python and F# accept straight-line code, one statement per line. Use `Storage = Argument` in Python and `Storage <- Argument` in F#. No imports, classes, arrays, member access, package runtime or general language compatibility. Use `BlockScript.Compile(source, language).Run(new ScriptInput("hello"))` for offline tests.
+
+Each invocation permits 4096 operations by default including expression evaluations and loop iterations. Pass a smaller budget or cancellation token to BlockScript.Run. Sources allow 4096 UTF-16 units, 32 variables, 12 nested blocks and 64 terms per expression. Strings, storage and combined output including newlines are limited to 1024 units each. BlockScriptError carries a one-based Line and Column. Check validates before installation. Runtime failure retains previous storage but leaves the installed source available for editing. Code is saved locally per mod, world, grid name, minimum cell and definition. Nothing executes automatically on restore.

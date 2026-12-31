@@ -161,6 +161,15 @@ public sealed partial class HudWindow : IDisposable
     private void Draw(ClientFrame frame)
     {
         if(CursorOnly) return;
+        if(ScriptEditor is {} editor)
+        {
+            if(!IsOpen || !frame.Gui.HudVisible() || frame.Gui.ChatOpen)return;
+            bool interactive=HasCursor && frame.Gui.Focused;
+            var view=interactive ? frame : frame with { Keys=default,Mouse=default };
+            try { editor.Paint(new(api,view),this,interactive?HudCursor.Text:null,interactive); }
+            catch { Dispose();throw; }
+            return;
+        }
         if(Interlocked.Exchange(ref reset,0)!=0 || !HasCursor || !frame.Gui.Focused || !frame.Gui.HudVisible())
         {
             dragging=closing=resizing=false;

@@ -1,0 +1,119 @@
+namespace SE2ML;
+
+public sealed partial class HudWindow
+{
+    internal CodeView? ScriptEditor {get; init;}
+    internal sealed class CodeView(ScriptStation station)
+    {
+        private string text=station.Document.Source.ReplaceLineEndings("\n"),argument="",status="Edit with arrows and Enter. Run saves valid code.";
+        private BlockLanguage language=station.Document.Language;
+        private int caret;
+        private bool input,failed;
+        private static readonly string[] Languages=["C#","JavaScript","Python","F#"];
+        internal void Paint(HudCanvas ui,HudWindow window,string? entered,bool interactive)
+        {
+            var f=ui.Frame;
+            if(!station.Program.Allowed || f.Pressed(27)){window.Close();return;}
+            float w=Math.Min(900,f.Gui.Width-24),x=(f.Gui.Width-w)/2;
+            int rows=Math.Clamp((f.Gui.Height-246)/26,2,18),cols=Math.Clamp((int)((w-90)/16),14,72);
+            float h=rows*26+216,y=(f.Gui.Height-h)/2,bottom=y+h;
+            bool Click(HudRect r)=>f.Pressed(MouseButtons.Left) && r.Contains(f.Mouse.X,f.Mouse.Y);
+            bool Key(float offset,float width,string label)
+            {
+                HudRect r=new(x+offset,y+12,width,36);
+                ui.Fill(r,r.Contains(f.Mouse.X,f.Mouse.Y)?Hover:Ink);
+                ui.Label(new(r.X+9,r.Y+7),label,Aqua,.63f);
+                return Click(r);
+            }
+            ui.Panel(new(x,y,w,h),Aqua);
+            if(!interactive && w>764)ui.Label(new(x+446,y+19),"Read only - focus game",new(255,194,110),.6f);
+            if(Key(w-100,86,"Close")){window.Close();return;}
+            if(Key(14,136,Languages[(int)language]+" >"))
+            {
+                language=(BlockLanguage)(((int)language+1)%Languages.Length);
+                status="Language changed. Source retained.";failed=false;
+            }
+            bool check=Key(158,94,"Check"),save=Key(260,82,"Save"),run=Key(350,76,"Run");
+            if(check || save || run)
+            {
+                try
+                {
+                    failed=false;
+                    if(check){BlockScript.Compile(text,language);status="Compiled successfully.";}
+                    else
+                    {
+                        station.Install(text,language);status="Saved.";
+                        if(run)
+                        {
+                            var result=station.Run(argument);
+                            status=$"{result.Steps} steps | "+result.Output.Replace("\n","  /  ");
+                        }
+                    }
+                }
+                catch(Exception e)
+                {
+                    failed=true;status=e.Message;
+                    if(e is BlockScriptError err)
+                    {
+                        input=false;
+                        caret=Math.Min(text.Length,text.Split('\n').Take(err.Line-1).Sum(s=>s.Length+1)+err.Column-1);
+                    }
+                }
+            }
+            HudRect arg=new(x+16,bottom-146,w-32,32);
+            if(Click(arg))input=true;
+            if(f.Pressed(9))input=!input;
+            string typed=new((entered??"").Where(c=>!char.IsControl(c)).ToArray());
+            if(input)
+            {
+                if(f.Pressed(8) && argument.Length>0)argument=argument[..^1];
+                if(argument.Length+typed.Length<=BlockScript.MaxText)argument+=typed;
+                if(f.Pressed(13))input=false;
+            }
+            else
+            {
+                if(f.Pressed(37) && caret>0)caret--;
+                if(f.Pressed(39) && caret<text.Length)caret++;
+                int start=text[..caret].LastIndexOf('\n')+1,end=text.IndexOf('\n',caret);
+                if(end<0)end=text.Length;
+                if(f.Pressed(36))caret=start;
+                else if(f.Pressed(35))caret=end;
+                else if(f.Pressed(38) && start>0)caret=Math.Min(start-1,text[..(start-1)].LastIndexOf('\n')+1+caret-start);
+                else if(f.Pressed(40) && end<text.Length)caret=end+1+Math.Min(caret-start,text[(end+1)..].Split('\n')[0].Length);
+                if(f.Pressed(8) && caret>0)text=text.Remove(--caret,1);
+                if(f.Pressed(46) && caret<text.Length)text=text.Remove(caret,1);
+                if(f.Pressed(13))typed+="\n";
+                if(text.Length+typed.Length<=BlockScript.MaxSource){text=text.Insert(caret,typed);caret+=typed.Length;}
+                else {failed=true;status="Source exceeds 4096 characters.";}
+            }
+            string[] lines=text.Split('\n');
+            int line=text[..caret].Count(c=>c=='\n'),column=caret-text[..caret].LastIndexOf('\n')-1;
+            int first=Math.Clamp(line-rows/2,0,Math.Max(0,lines.Length-rows));
+            for(int i=first;i<Math.Min(lines.Length,first+rows);i++)
+            {
+                float top=y+58+(i-first)*26;
+                HudRect row=new(x+16,top,w-32,26);
+                string value=lines[i];
+                int left=0;
+                if(i==line && !input)
+                {
+                    ui.Fill(row,Hover);
+                    left=Math.Max(0,column-cols+2);
+                    value=value.Insert(column,"|");
+                }
+                ui.Label(new(x+22,top+2),(i+1).ToString(),Aqua,.57f);
+                ui.Label(new(x+72,top+2),Short(value[left..],cols),HudColor.White,.61f);
+                if(Click(row))
+                {
+                    input=false;
+                    caret=lines.Take(i).Sum(s=>s.Length+1)+lines[i].Length;
+                }
+            }
+            ui.Fill(arg,input?Hover:Ink);
+            ui.Label(new(x+24,arg.Y+4),"Argument   "+argument[Math.Max(0,argument.Length-cols+12)..]+(input?"|":""),Aqua,.6f);
+            ui.Label(new(x+22,bottom-103),Short("Storage   "+station.Document.Storage.Replace('\n',' '),cols),HudColor.White,.58f);
+            ui.Label(new(x+22,bottom-72),Short(status,Math.Max(cols,(int)((w-52)/15))),failed?new(255,162,110):Aqua,.62f);
+            ui.Label(new(x+22,bottom-38),$"Block {station.Program.BlockId}    Ln {line+1}  Col {column+1}    {text.Length}/4096    Tab: argument",HudColor.White,.53f);
+        }
+    }
+}

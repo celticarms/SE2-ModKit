@@ -42,7 +42,7 @@ public sealed partial class BlockObserver
                 permissionBlocks[id]=(block,gridId);
                 ReadBlockAccess(block,id,sample,LocalIdentity());
             }
-            else OwnershipAccess.Blocks[id]=sample with { BlockId=id };
+            else OwnershipAccess.Blocks[id]=sample with { BlockId=id,BareBlock=true };
         }
         catch(Exception ex) { Report(ex); }
     }
@@ -170,7 +170,7 @@ public sealed partial class BlockObserver
             if(changed!=null)
                 foreach(var (block,id) in ids)
                     if(!permissionBlocks.ContainsKey(id) && grids.TryGetValue(block.Grid,out var key) && changed.Contains(key.Id))
-                        OwnershipAccess.Blocks[id]=gridDefaults[key.Id] with { BlockId=id };
+                        OwnershipAccess.Blocks[id]=gridDefaults[key.Id] with { BlockId=id,BareBlock=true };
             foreach(var (id,tracked) in permissionBlocks)
             {
                 try { ReadBlockAccess(tracked.Block,id,gridDefaults[tracked.Grid],viewer); }

@@ -8,6 +8,7 @@ namespace SE2ML;
 public sealed record BlockOwnership(long BlockId,long GridId,long OwnerId,long? ViewerId,
     bool? BasicUse,bool? AdvancedUse,bool? UnrestrictedUse)
 {
+    internal bool BareBlock { get; init; }
     public string? AccessGroup { get; init; }
     public string? AccessType { get; init; }
     public bool? Friendly { get; init; }

@@ -1,0 +1,241 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SE2ML;
+
+public enum BlockLanguage { CSharp, JavaScript, Python, FSharp }
+public sealed record ScriptInput(string Argument="",string Storage="",double PowerMW=0,string Grid="",string Trigger="Terminal");
+public sealed record ScriptResult(string Storage,string Output,int Steps);
+public sealed class BlockScriptError(int line,int column,string message)
+    : Exception($"Line {line}, column {column}: {message}")
+{
+    public int Line { get; }=line;
+    public int Column { get; }=column;
+}
+
+/// <summary>Restricted block languages. Only generated operations below can execute. No CLR member lookup.</summary>
+public sealed class BlockScript
+{
+    public const int MaxSource=4096, MaxText=1024, MaxSteps=4096;
+    private readonly Action<State> execute;
+    private BlockScript(Action<State> execute)=>this.execute=execute;
+    public static BlockScript Compile(string source,BlockLanguage language=BlockLanguage.CSharp)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if(!Enum.IsDefined(language))throw new ArgumentOutOfRangeException(nameof(language));
+        if(source.Length>MaxSource)throw new BlockScriptError(1,1,"Source exceeds 4096 characters.");
+        return new(new Compiler(source.ReplaceLineEndings("\n"),language).Body(0));
+    }
+    public ScriptResult Run(ScriptInput input,int budget=MaxSteps,CancellationToken token=default)
+    {
+        if(budget is <1 or >MaxSteps)throw new ArgumentOutOfRangeException(nameof(budget));
+        token.ThrowIfCancellationRequested();
+        if(input.Argument.Length>MaxText || input.Storage.Length>MaxText || input.Grid.Length>MaxText ||
+           input.Trigger.Length>MaxText || !double.IsFinite(input.PowerMW))throw new BlockScriptError(1,1,"Invalid input or input too long.");
+        var state=new State(input,budget,token);
+        execute(state);
+        return new((string)state.Values["Storage"],state.Output.ToString().TrimEnd('\n'),state.Steps);
+    }
+    private sealed record Token(string Text,int Line,int Column)
+    {
+        internal BlockScriptError Error(string message)=>new(Line,Column,message);
+    }
+    private sealed class State(ScriptInput input,int budget,CancellationToken token)
+    {
+        internal int Steps;
+        internal readonly StringBuilder Output=new();
+        internal readonly Dictionary<string,object> Values=new()
+        {
+            ["Storage"]=input.Storage,["Argument"]=input.Argument,["PowerMW"]=input.PowerMW,
+            ["Grid"]=input.Grid,["Trigger"]=input.Trigger
+        };
+        internal void Tick(Token location)
+        {
+            token.ThrowIfCancellationRequested();
+            if(++Steps>budget)throw location.Error("Execution limit reached.");
+        }
+    }
+    private enum Kind { Text, Number, Bool }
+    private sealed record Expr(Kind Type,Func<State,object> Eval);
+    private static string Show(object value)=>Convert.ToString(value,CultureInfo.InvariantCulture)!;
+    private static readonly Regex lexer=new(
+        """[ \t]+|\n|//[^\n]*|\#[^\n]*|"(?:[^"\\\n]|\\["\\nt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+(?:\.[0-9]+)?|==|!=|>=|<=|<-|.""",
+        RegexOptions.NonBacktracking|RegexOptions.CultureInvariant);
+    private sealed class Compiler
+    {
+        private readonly List<Token> tokens=[];
+        private readonly BlockLanguage lang;
+        private readonly Dictionary<string,Kind> names=new()
+        {
+            ["Storage"]=Kind.Text,["Argument"]=Kind.Text,["Grid"]=Kind.Text,["Trigger"]=Kind.Text,["PowerMW"]=Kind.Number
+        };
+        private int pos;
+        private Token Current=>tokens[pos];
+        private bool Take(string s)
+        {
+            if(Current.Text!=s)return false;
+            ++pos;
+            return true;
+        }
+        private void Need(string s)
+        {
+            if(!Take(s))throw Current.Error($"Expected '{s}'.");
+        }
+        private bool Lines=>lang is BlockLanguage.Python or BlockLanguage.FSharp;
+        internal Compiler(string text,BlockLanguage language)
+        {
+            lang=language;
+            int line=1,column=1;
+            foreach(Match m in lexer.Matches(text))
+            {
+                var word=m.Value;
+                if(word=="\n")
+                {
+                    if(Lines)tokens.Add(new("\n",line,column));
+                    line++;column=1;continue;
+                }
+                if(word[0] is not (' ' or '\t') && !word.StartsWith(lang==BlockLanguage.Python?"#":"//",StringComparison.Ordinal))
+                    tokens.Add(new(word,line,column));
+                column+=word.Length;
+            }
+            tokens.Add(new("",line,column));
+        }
+        internal Action<State> Body(int depth)
+        {
+            if(depth>12)throw Current.Error("Too many nested blocks.");
+            List<Action<State>> code=[];
+            // Declarations are confined to the top level.
+            while(Current.Text is not ("" or "}"))
+            {
+                if(Take("\n"))continue;
+                var start=Current;
+                if(!Lines && (Take("if") || Take("while")))
+                {
+                    Need("(");
+                    var test=Expression();
+                    if(test.Type!=Kind.Bool)throw start.Error("Expected a boolean condition.");
+                    Need(")");Need("{");
+                    var yes=Body(depth+1);
+                    if(start.Text=="while")
+                        code.Add(s=>{while((bool)test.Eval(s)){s.Tick(start);yes(s);}});
+                    else
+                    {
+                        Action<State>? no=null;
+                        if(Take("else")){Need("{");no=Body(depth+1);}
+                        code.Add(s=>{s.Tick(start);if((bool)test.Eval(s))yes(s);else no?.Invoke(s);});
+                    }
+                    continue;
+                }
+                bool print=lang switch
+                {
+                    BlockLanguage.JavaScript=>Take("console") && RequireLog(),
+                    BlockLanguage.Python=>Take("print"),
+                    BlockLanguage.FSharp=>Take("printfn"),
+                    _=>Take("Echo")
+                };
+                if(print)
+                {
+                    if(lang!=BlockLanguage.FSharp)Need("(");
+                    else Need("\"%s\"");
+                    var value=Expression();
+                    if(lang==BlockLanguage.FSharp && value.Type!=Kind.Text)throw start.Error("Expected text.");
+                    if(lang!=BlockLanguage.FSharp)Need(")");
+                    code.Add(s=>{
+                        s.Tick(start);
+                        var text=Show(value.Eval(s));
+                        if(s.Output.Length+text.Length+1>MaxText)throw start.Error("Output limit reached.");
+                        s.Output.Append(text).Append('\n');
+                    });
+                }
+                else
+                {
+                    bool declare=lang switch
+                    {
+                        BlockLanguage.CSharp=>Take("var")||Take("string")||Take("double")||Take("bool"),
+                        BlockLanguage.JavaScript or BlockLanguage.FSharp=>Take("let"),
+                        _=>!names.ContainsKey(start.Text)
+                    };
+                    string name=Current.Text;
+                    if(name.Length==0 || !(char.IsAsciiLetter(name[0]) || name[0]=='_') ||
+                       name is "true" or "false" or "True" or "False")throw Current.Error("Expected a variable.");
+                    pos++;
+                    if(declare && (depth>0 || names.ContainsKey(name) || names.Count>=37))
+                        throw start.Error("Declare up to 32 distinct variables at top level.");
+                    if(!declare && (!names.ContainsKey(name) || name is "Grid" or "PowerMW" or "Argument" or "Trigger" ||
+                        (lang==BlockLanguage.FSharp && name!="Storage")))throw start.Error("Unknown or read-only variable.");
+                    Need(!declare && lang==BlockLanguage.FSharp?"<-":"=");
+                    var value=Expression();
+                    if(!declare && names[name]!=value.Type || lang==BlockLanguage.CSharp &&
+                       (start.Text=="string" && value.Type!=Kind.Text || start.Text=="bool" && value.Type!=Kind.Bool ||
+                        start.Text=="double" && value.Type!=Kind.Number))throw start.Error("Assignment type mismatch.");
+                    names[name]=value.Type;
+                    code.Add(s=>{s.Tick(start);s.Values[name]=value.Eval(s);});
+                }
+                if(!Lines)Need(";");
+                else if(Current.Text!="")Need("\n");
+            }
+            if(depth>0)Need("}");
+            else if(Current.Text!="")throw Current.Error("Unexpected closing brace.");
+            return s=>{foreach(var step in code)step(s);};
+        }
+        private bool RequireLog(){Need(".");Need("log");return true;}
+        private int terms;
+        private Expr Expression(int min=1,int depth=0)
+        {
+            var t=Current;
+            if(depth>24)throw t.Error("Expression nesting limit.");
+            if(depth==0)terms=0;
+            if(++terms>64)throw t.Error("Expression too long.");
+            Expr left;
+            if(Take("(")){left=Expression(1,depth+1);Need(")");}
+            else
+            {
+                if(t.Text=="")throw t.Error("Missing expression.");
+                pos++;
+                if(t.Text.StartsWith('"'))
+                {
+                    if(t.Text.Length<2 || t.Text.Any(c=>c<' '))throw t.Error("Invalid string literal.");
+                    string str;
+                    try {str=System.Text.Json.JsonSerializer.Deserialize<string>(t.Text)!;}
+                    catch(System.Text.Json.JsonException){throw t.Error("Invalid string literal.");}
+                    left=new(Kind.Text,s=>{s.Tick(t);return str;});
+                }
+                else if(t.Text==(lang==BlockLanguage.Python?"True":"true") || t.Text==(lang==BlockLanguage.Python?"False":"false"))
+                    left=new(Kind.Bool,s=>{s.Tick(t);return t.Text is "true" or "True";});
+                else if(char.IsAsciiDigit(t.Text[0]) && double.TryParse(t.Text,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var n) && double.IsFinite(n))
+                    left=new(Kind.Number,s=>{s.Tick(t);return n;});
+                else if(names.TryGetValue(t.Text,out var type))left=new(type,s=>{s.Tick(t);return s.Values[t.Text];});
+                else throw t.Error("Unknown name or unsupported expression.");
+            }
+            while(true)
+            {
+                var op=Current;
+                int priority=op.Text switch {"==" or "!="=>1,">" or "<" or ">=" or "<="=>2,"+" or "-"=>3,"*" or "/"=>4,_=>0};
+                if(priority<min)return left;
+                pos++;
+                var right=Expression(priority+1,depth+1);
+                left=Binary(left,op,right,priority);
+            }
+        }
+        private static Expr Binary(Expr a,Token op,Expr b,int priority)
+        {
+            bool join=op.Text=="+" && (a.Type==Kind.Text || b.Type==Kind.Text);
+            if(!join && (a.Type!=b.Type || priority>1 && a.Type!=Kind.Number))throw op.Error("Incompatible operands.");
+            return new(join?Kind.Text:priority<=2?Kind.Bool:Kind.Number,s=>{
+                s.Tick(op);
+                var x=a.Eval(s);var y=b.Eval(s);
+                if(join)
+                {
+                    var text=Show(x)+Show(y);
+                    return text.Length<=MaxText?text:throw op.Error("Text limit reached.");
+                }
+                if(priority==1)return Equals(x,y)==(op.Text=="==");
+                double l=(double)x,r=(double)y;
+                if(priority==2)return op.Text switch {">"=>l>r,"<"=>l<r,">="=>l>=r,_=>l<=r};
+                double result=op.Text switch {"+"=>l+r,"-"=>l-r,"*"=>l*r,_=>l/r};
+                return double.IsFinite(result)?result:throw op.Error("Non-finite arithmetic.");
+            });
+        }
+    }
+}

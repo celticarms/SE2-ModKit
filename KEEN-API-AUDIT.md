@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.0
+
+ScriptDesk uses SE2ML's own bounded compiler, a live ordinary Control Panel, local block settings and the HUD cursor. The host checks unrestricted permission or, for terminals lacking a permission component, local grid ownership plus build rights. No native programmable block definition or general engine script compiler is required. The new syntax profiles do not establish support for full language runtimes.
+
 ## Follow-up in 0.34.1
 
 The exact inventory pull is now exposed through RequestItemsAsync on Keen's PersistentRequestProcessorComponent. RequestDesk demonstrates a bounded pull and item-specific conveyor diagnosis. RecipeChanged uses converter signals. ResourcesChanged compares sampled flow records. Remaining work includes observing requests created by the game, explaining why a native request is waiting, and correlating individual recipes to resource units.

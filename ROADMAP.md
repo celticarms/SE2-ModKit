@@ -39,7 +39,8 @@ Version numbers describe the proposed order. Dates depend on testing against the
 | 0.32 | Build a working cargo lift in Block Studio | Move a shared payload in Survival under gravity, then recover from a fault |
 | 0.33 | Run a co-op mod with host approval | Two live clients agree on state after a reconnect and a rejected request |
 | 0.34 | Automate production using the public C# API | Compare two refineries and reverse an upgrade without restarting |
-| 0.35 | Update a modded world safely | Roll back a broken update and recover the previous settings |
+| 0.35 | Program a terminal in Survival | Compile a short script, enforce its budget and reopen saved state |
+| Planned | Update a modded world safely | Roll back a broken update and recover the previous settings |
 | 0.36 | Share a complete custom machine | Another player installs its code and content without an SDK |
 | 0.37 | Diagnose slow or conflicting mods | Trace a slow callback and verify cleanup after repeated reloads |
 | 0.38 | Build and distribute a mod from the public guides alone | An independent author and player complete a clean end-to-end trial |
@@ -125,7 +126,11 @@ If live testing is unavailable, keep networking experimental, publish local test
 - [x] Build an example upgrade mod using only public references. Install and remove speed and efficiency modules during the same recipe.
 - [x] Compare elapsed time, input consumed, output and energy per item against an unchanged refinery. Verify that removal restores baseline behavior and leaves the control untouched.
 
-### 0.35 · Player recovery and saved worlds
+### 0.35 · Programmable terminals
+
+[0.35.0](releases/0.35.0-alpha.md) introduces ScriptDesk, a multiline editor and bounded language profiles. Next, explore opt-in terminal actions, scheduled scripts and better diagnostics. Player recovery remains planned.
+
+### Planned · Player recovery and saved worlds
 
 - [ ] Add per-world mod profiles, pinned versions, missing dependency explanations and a preview of update changes.
 - [ ] Back up settings before migration. Test a failed migration, a missing package and a disabled dependency against a copy of a save.
