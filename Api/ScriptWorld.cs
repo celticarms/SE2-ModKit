@@ -70,6 +70,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
         long id=Id(0);
         var block=Target(id);
         var device=api.GetDevice(id);
@@ -115,6 +116,12 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                     });
                     return Task.CompletedTask;
                 });
+            case "FlyTo":return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct,
+                align:new(new(N(5),N(6),N(7)),new(N(8),N(9),N(10))),combined:true));
+            case "FollowTerrain":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(5),false,ct));
+            case "Land":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct));
+            case "DockMoving":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true));
+
             case "Align":return Defer(ct=>Flight(id,default,1,ct,align:new(new(N(1),N(2),N(3)),new(N(4),N(5),N(6)))));
             case "Track":return Defer(ct=>Flight(id,new(N(2),N(3),N(4)),N(5),ct,track:Id(1),seconds:(int)Integer(6,1,60)));
             case "Navigate":

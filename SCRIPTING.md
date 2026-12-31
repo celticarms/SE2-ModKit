@@ -1,4 +1,4 @@
-# SE2ML 0.35.5 scripting guide
+# SE2ML 0.35.6 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.5.0 with 0.35.5 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.6.0 with 0.35.6 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.5.0 and API 0.35.5 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.6.0 and API 0.35.6 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,10 +2188,24 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
-Use ScriptDesk 1.5.0 with SE2API 0.35.5 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Surface flight uses the target's horizontal displacement in the local tangent plane. The vertical coordinate along gravity is replaced by measured clearance. Begin level in atmosphere, within 100 m of the surface and 100 m horizontally from the goal. Use a flat, unobstructed site with 1–32 bottom supports. Physical rays sample their centers and look up to 2 m ahead. Narrow obstacles, projections and gaps between samples may be missed. Commands time out after 120 seconds. Keep the pilot seat empty and dampeners enabled.
+
+```csharp
+var c = Find("Cockpit",0);
+FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
+```
+
+Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
+
+Use ScriptDesk 1.6.0 with SE2API 0.35.6 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|
+| FlyTo(c,x,y,z,speed,fx,fy,fz,ux,uy,uz) | Fly to world coordinates while aligning the grid to forward and up. Uses native movement and gyro pulses together. Low gravity only. Leave space for the entire turning hull. An obstructed approach aborts. |
+| DockMoving(c,port,peer) | Match peer velocity in low gravity and wait for a confirmed connector latch. Use prealigned facing ports on owned grids within 25 m, with the peer ahead along grid negative Z. Limit peer speed to 0.25 m/s and angular speed to 0.01 rad/s. Initial lateral error must stay within 18 cm. |
+| FollowTerrain(c,x,y,z,clearance,speed) | Fly short level legs above sampled ground or static pads. Choose 2–60 m clearance under the lowest blocks and up to 2 m/s. |
+| Land(c,x,y,z) | Approach at 3 m clearance and descend slowly over a level site. Requires low speed and repeated close surface readings. Leaves dampeners on. No gear lock. |
+| RouteResume() | Rebind the stored cockpit on the current terminal grid by cell and definition, then continue the first unfinished waypoint. Explicitly run RouteRun once to establish the binding. |
 | Align(c,fx,fy,fz,ux,uy,uz) | At rest in low gravity, rotate the grid to the specified world forward and up directions. Forward is grid negative Z and up is positive Y. Choose nonzero, nonparallel vectors. The controller orthogonalizes up and uses short gyro commands until angular error is within 0.012 radians. Allow room for the full rotation. |
 | Track(c,target,dx,dy,dz,speed,seconds) | Follow a block on another owned grid for 1–60 seconds, using an offset in world metres. Target speed must stay at or below 5 m/s. Stop with dampeners at the end. Choose a clear offset well outside both hulls. Tracking follows position updates and can lag. |
 | RouteAdd(c,x,y,z,speed) | Append a fixed waypoint to the terminal's route. Up to 32 points, speed above zero through 5 m/s. Limit each leg to 1 km. |

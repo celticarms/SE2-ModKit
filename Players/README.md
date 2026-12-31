@@ -1,6 +1,6 @@
 # Playing with SE2 mods
 
-[Player ZIP · 0.35.5-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.5-alpha/SE2-Player-0.35.5-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.35.6-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.6-alpha/SE2-Player-0.35.6-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
 For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 
@@ -28,7 +28,7 @@ Checks are manual by default. Tick **Check on open** before checking a repositor
 
 ## ScriptDesk
 
-Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.5-alpha/ScriptDesk-1.5.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
+Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.6-alpha/ScriptDesk-1.6.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
 
 1. Use **Edit block script** in the SE2ML terminal drawer on an eligible block, then return to gameplay. For the optional command interface, copy `Mods/DevConsole.mod.dll` from the matching SDK ZIP into the Player Mods folder before launch. Press F8, enter `ScriptDesk list`, then `ScriptDesk edit 123` with your actual ID. Close F8.
 2. Choose the language in the top left. Start with `Echo(Grid);` for C#. **Check** validates without saving. **Save** installs valid code. **Run** saves valid code and executes it once.
@@ -53,7 +53,7 @@ Enter `Timer 123` in Argument using the actual ID and select **Watch**. Activate
 
 ### Link two terminals
 
-Install ScriptDesk 1.5.0. Use two working Control Panels on your own grid. Open the sender and note its block ID at the bottom, then close the editor. On the receiver, enter `Storage = Trigger + " " + Argument;` in C# mode. Set Argument to `Message 123` with the sender ID and click **Watch**. Note the receiver ID and close its editor.
+Install ScriptDesk 1.6.0. Use two working Control Panels on your own grid. Open the sender and note its block ID at the bottom, then close the editor. On the receiver, enter `Storage = Trigger + " " + Argument;` in C# mode. Set Argument to `Message 123` with the sender ID and click **Watch**. Note the receiver ID and close its editor.
 
 Reopen the sender and enter `Send(456,"ready");` with the receiver ID. **Dbg** previews the draft. Click **Next** to review recorded lines without sending anything. **Run** sends the message. Reopen the receiver to see `Message ready` in Storage. Stop the listener when done. Switching panels drops unsaved drafts.
 
@@ -61,7 +61,7 @@ Use the [navigation and debugging reference](../SCRIPTING.md#flight-and-messages
 
 ### Pause a live script
 
-With ScriptDesk 1.5.0, enter these three lines on a working Control Panel in a saved single-player world.
+With ScriptDesk 1.6.0, enter these three lines on a working Control Panel in a saved single-player world.
 
 ```csharp
 var n = 2;
@@ -87,4 +87,8 @@ RouteAdd(c,x+1,y+1,z+1,0.5);
 RouteAdd(c,x,y,z,0.5);
 ```
 
-Choose Run to save the two points. Then replace the code with `RouteRun(Find("Cockpit",0));` and choose Run once to fly. Abort interrupts the trip. Running that same command resumes at the first unfinished point. After both legs, use RouteReset before replaying. See [routes and attitude control](../SCRIPTING.md#routes-and-attitude-control) for limits.
+Choose Run to save the two points. Then replace the code with `RouteRun(Find("Cockpit",0));` and choose Run once to fly. Abort interrupts the trip. Running that same command resumes at the first unfinished point. After both legs, use RouteReset before replaying.
+
+### Recover an interrupted route
+
+Save the world after starting a route. After reloading, open the same terminal and run `RouteResume();` in C# mode. The ship stays put until you run the command. Keep the grid name unique and the cockpit and terminal in their original cells. Local route settings are separate from the save. Restoring an older save can leave the local waypoint index ahead of the ship. Check RouteNext and the flight path before resuming. Use RouteRun with a newly selected cockpit to rebind it. See [routes and attitude control](../SCRIPTING.md#routes-and-attitude-control) for limits.

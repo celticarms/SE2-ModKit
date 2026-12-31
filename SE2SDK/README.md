@@ -1,14 +1,16 @@
-# SE2SDK 0.35.5-alpha
+# SE2SDK 0.35.6-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
-## ScriptDesk in 0.35.5
+## ScriptDesk in 0.35.6
+
+Use FlyTo for combined gyro and thrust commands, DockMoving for velocity matching, and FollowTerrain and Land for level atmospheric flight. ScriptRoute exposes CockpitCell and CockpitDefinition once RouteRun has bound the pilot seat. Run RouteResume() explicitly after a reload.
 
 See [routes and attitude control](../SCRIPTING.md#routes-and-attitude-control) for the new commands, route persistence and ScriptStation.SetRoute.
 
 Use [live breakpoints](../SCRIPTING.md#live-breakpoints) to pause an installed script, inspect locals, step and resume. [Powered flight](../SCRIPTING.md#powered-flight) replaces the experimental impulse assist. Existing scripts should issue Navigate once per waypoint and allow time for arrival.
 
-Build Examples/ScriptDesk or install ScriptDesk 1.5.0. Use RunAsync for device commands, Schedule for recurring evaluations and Listen for a single event source. [Event and ship scripts](../SCRIPTING.md#event-and-ship-scripts) includes the SDK example and command list. [Grid automation examples](../SCRIPTING.md#grid-automation-in-0351) cover sensor lighting and battery discovery. ScriptDesk keeps up to eight stations active with one editor. Use ListenMany for multiple sources and PreviewAsync to trace a draft without applying writes. See the [language reference and API walkthrough](../SCRIPTING.md#block-scripts) and [player steps](../Players/README.md#scriptdesk).
+Build Examples/ScriptDesk or install ScriptDesk 1.6.0. Use RunAsync for device commands, Schedule for recurring evaluations and Listen for a single event source. [Event and ship scripts](../SCRIPTING.md#event-and-ship-scripts) includes the SDK example and command list. [Grid automation examples](../SCRIPTING.md#grid-automation-in-0351) cover sensor lighting and battery discovery. ScriptDesk keeps up to eight stations active with one editor. Use ListenMany for multiple sources and PreviewAsync to trace a draft without applying writes. See the [language reference and API walkthrough](../SCRIPTING.md#block-scripts) and [player steps](../Players/README.md#scriptdesk).
 
 ## Factory examples in 0.34.1
 
@@ -218,7 +220,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.35.5-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.35.6-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -247,7 +249,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.35.5-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.35.6-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

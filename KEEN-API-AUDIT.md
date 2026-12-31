@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.6
+
+Combined flight sends movement and angular velocity in one native pilot lease. Surface guidance uses collision rays, atmospheric controller readings and effective thruster output. DockMoving uses point velocity and confirms the requested native connector pair. Recovery reuses the local station settings and rechecks cockpit access. No new engine hooks or game serialization patches are needed. Direct contact force readings, moving terrain and rotating docking targets remain outside this release.
+
 ## Follow-up in 0.35.5
 
 The script controller combines sampled linear velocity, effective thrust, mass, air density and gravity projected into grid axes. Align closes the orientation loop with gyro rate requests. Detours and tracking use local guidance logic with native pilot input. The test harness applies an initial impulse only to the separate target grid. Routes use existing mod settings on the programming terminal.

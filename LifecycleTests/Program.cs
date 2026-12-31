@@ -170,6 +170,17 @@ using SE2ML;
     BlockScript.Compile("Track(1,2,0,10,0,1,5);",BlockLanguage.JavaScript);
     BlockScript.Compile("print(RouteCount(1))\nRouteReset(1)",BlockLanguage.Python);
     Console.WriteLine("Orientation, lift margin, route validation and tracking signatures passed.");
+    BlockScript.Compile("FlyTo(1,3,2,1,0.5,0,0,-1,0,1,0);RouteResume();");
+    BlockScript.Compile("DockMoving(1,2,3)",BlockLanguage.FSharp);
+    BlockScript.Compile("FollowTerrain(1,2,3,4,6,1)\nLand(1,2,3,4)",BlockLanguage.Python);
+    BlockScript.Compile("RouteResume();",BlockLanguage.JavaScript);
+    var checkpoint=new ScriptRoute([new(default,1),new(new(1,0,0),1)],1)
+        {CockpitCell=new(-7,0,8),CockpitDefinition=Guid.NewGuid()};
+    var resumed=System.Text.Json.JsonSerializer.Deserialize<ScriptRoute>(
+        System.Text.Json.JsonSerializer.Serialize(checkpoint))!.Validate();
+    Check(resumed.Next==1 && resumed.CockpitCell==checkpoint.CockpitCell &&
+        resumed.CockpitDefinition==checkpoint.CockpitDefinition && resumed.Points.SequenceEqual(checkpoint.Points));
+    Console.WriteLine("Combined flight, surface commands, moving docking and route checkpoint round trip passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));
