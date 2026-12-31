@@ -80,6 +80,8 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 
 [0.32.8](releases/0.32.8-alpha.md) introduces a physical shoulder and elbow, rotating box sweeps, streamed block scans, spatial A* and parameterized nodes. Future work includes full-chain trajectory checking, dynamic obstacle prediction and tool interaction.
 
+[0.32.9](releases/0.32.9-alpha.md) adds three-axis pick-and-place control, custom end effectors, magnetic grip confirmation and predictive obstacle bounds. Automatic full-link replanning and tool changers remain open.
+
 ### 0.33 · Multiplayer
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.

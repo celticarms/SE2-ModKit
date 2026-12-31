@@ -7,6 +7,139 @@ using SE2ML;
 
 internal static class StudioDiagnostics
 {
+    // Example mod-defined wrist sensor. Read only, with no dependency on the magnet's lock state.
+    private sealed class RangeProbe(Block mount,Func<WorldPoint> tip,Func<long,WorldPoint> target):IArmTool
+    {
+        public Block Mount=>mount;
+        public double Distance {get;private set;}
+        public Task<bool> SetActiveAsync(bool active,long targetGrid,CancellationToken token){
+            token.ThrowIfCancellationRequested();
+            if(!active){Distance=0;return Task.FromResult(true);}
+            var a=tip();
+            var b=target(targetGrid);
+            Distance=double.Hypot(double.Hypot(a.X-b.X,a.Y-b.Y),a.Z-b.Z);
+            return Task.FromResult(double.IsFinite(Distance));
+        }
+    }
+    private static async Task<bool> ArmTransfer(ModContext api,ControlNode node,CancellationToken ct)
+    {
+        if(!Environment.GetCommandLineArgs().Contains("-se2transfer") || node.Argument!="6,3")
+            throw new InvalidOperationException("Transfer demo requires the 6,3 receiving pad");
+        Block Joint(string name,ConnectionKind kind)=>api.Blocks(grid:"Studio arm "+name).Single(b=>api.GetConnection(b.Id)?.Kind==kind);
+        var slide=Joint("slide",ConnectionKind.Piston);
+        var rig=new MechanicalRig(slide);
+        var shoulder=rig[Joint("base",ConnectionKind.Hinge).Id];
+        var elbow=rig[Joint("upper",ConnectionKind.Hinge).Id];
+        var plate=Joint("forearm",ConnectionKind.LandingGear);
+        long payload=api.Blocks(grid:"Studio arm payload").Single().Info.GridId;
+        long pad=api.Blocks(grid:"Studio arm drop").First().Info.GridId;
+        GridInfo Grid(long id)=>api.GetGrid(id)??throw new InvalidOperationException("Missing transfer grid");
+        var root=Grid(slide.Info.GridId);
+        var grip=new MagneticGripper(plate);
+        var tool=new ToolAttachment(rig,plate.Info.GridId,grip,new(2.625, .875, .125));
+        var robot=RobotArm.Scara(new("shoulder",shoulder,.2f,.003),new("elbow",elbow,.28f,.003),
+            new("lift",slide,.5f,.009),5,2.5,4);
+        WorldPoint Cargo()=>Grid(payload).CellToWorld(.5,.5,.5);
+        var sensor=new RangeProbe(plate,()=>tool.Tip,id=>Grid(id).CellToWorld(.5,.5,.5));
+        var probe=new ToolAttachment(rig,plate.Info.GridId,sensor,new(2.625,.875,.125));
+        if(!await probe.OperateAsync(true,payload,ct))throw new InvalidOperationException("Wrist probe failed");
+        double initial=sensor.Distance;
+        WorldPoint origin=Cargo();
+        double Along(WorldPoint p,WorldPoint axis)=>(p.X-origin.X)*axis.X+(p.Y-origin.Y)*axis.Y+(p.Z-origin.Z)*axis.Z;
+        WorldPoint Feedback()=>new(7.5+Along(Cargo(),root.Right),Along(Cargo(),root.Backward),Along(Cargo(),root.Up));
+        bool holding=false;
+        int samples=0,detour=0;
+        double speed=0;
+        var excluded=rig.Grids.Append(payload).Concat(api.Blocks(grid:"Studio arm pickup").Select(b=>b.Info.GridId)).Append(pad).ToArray();
+        var last=tool.Tip;
+        MachineFault Check(){
+            if(!tool.Connected || holding && grip.Payload!=payload)return MachineFault.MechanicalFailure;
+            var tip=tool.Tip;
+            // Test the tool neighbourhood against the next half second of external motion.
+            var region=new MotionBox(tip,new(9,9,9));
+            var moving=api.ScanMovingObstacles(region,excluded);
+            var envelope=new MotionBox(last,holding?new(3,3,3):new(1.5,1.5,1.5));
+            foreach(var item in moving){
+                var forecast=item.Forecast(.5);
+                if(envelope.Contact(tip,forecast,forecast.Center)!=null)return MachineFault.Obstruction;
+            }
+            last=tip;
+            samples++;
+            return MachineFault.None;
+        }
+        var controller=new ProtectedMachine(rig.Assembly,50000,()=>rig.Grids.Where(id=>id!=root.Id)
+            .Sum(id=>Grid(id).Physics?.Mass??float.NaN)+(holding?Grid(payload).Physics?.Mass??float.NaN:0),Check);
+        void TestReplan(){
+            var item=api.ScanMovingObstacles(new MotionBox(Cargo(),new(4,4,4)),rig.Grids).Single(o=>o.Source.GridId==payload);
+            var v=item.Velocity;
+            var b=item.Source.Bounds;
+            speed=Math.Max(speed,double.Hypot(double.Hypot(v.X,v.Y),v.Z));
+            var velocity=new[]{v.X,v.Y,v.Z};
+            int dominant=Enumerable.Range(0,3).MaxBy(i=>Math.Abs(velocity[i]));
+            if(Math.Abs(velocity[dominant])<.15)return;
+            var extents=new[]{b.Half.X,b.Half.Y,b.Half.Z};
+            WorldPoint Across(double side){
+                var p=new[]{b.Center.X,b.Center.Y,b.Center.Z};
+                p[dominant]+=Math.Sign(velocity[dominant])*(extents[dominant]+.1);
+                p[(dominant+1)%3]+=side*5;
+                return new(p[0],p[1],p[2]);
+            }
+            var a=Across(-1);
+            var z=Across(1);
+            var half=new WorldPoint(.04,.04,.04);
+            if(new MotionBox(a,half).Contact(z,b,b.Center)!=null)return;
+            var path=DynamicAvoidance.Replan(a,z,half,new MotionBox(b.Center,new(7,7,7)),new[]{item},1.5,14,ct);
+            var forecast=item.Forecast(1.5);
+            foreach(var end in path){
+                if(new MotionBox(a,half).Contact(end,forecast,forecast.Center)!=null)throw new InvalidOperationException("Unsafe detour");
+                a=end;
+            }
+            detour=path.Length;
+        }
+        async Task Move(string name,double x,double y,double z){
+            var task=controller.ExecuteAsync(new MachineProgram().Move(name,robot.Reach(new(x,y,z))),ct);
+            try{
+                while(!task.IsCompleted && name=="raise" && detour<2){
+                    await Task.Delay(150,ct);
+                    if(!task.IsCompleted)TestReplan();
+                }
+            }catch{
+                controller.EmergencyStop();
+                await task;
+                throw;
+            }
+            var result=await task;
+            await Task.Delay(400,ct);
+            var pos=Feedback();
+            api.Log($"Transfer {name} {result.Fault} payload {pos.X:F4} {pos.Y:F4} {pos.Z:F4} slide {api.GetDevice(slide.Id)?.Piston?.Position:F4} samples {samples}");
+            if(!result.Completed || holding && (grip.Payload!=payload || !(Math.Abs(pos.X-x)<.12 && Math.Abs(pos.Y-y)<.12 && Math.Abs(pos.Z-z)<.08)))
+                throw new InvalidOperationException($"Transfer failed at {name}");
+        }
+        if(Grid(payload).IsStatic!=false || !await slide.SetPistonForceAsync(1000000,ct))throw new InvalidOperationException("Invalid pickup rig");
+        if(await tool.OperateAsync(true,pad,ct) || !await tool.OperateAsync(true,payload,ct) || grip.Payload!=payload)
+            throw new InvalidOperationException($"Failed peer check {grip.State}");
+        holding=true;
+        api.Log($"Transfer grip PASS payload {payload} wrong peer refused");
+        await Move("raise",7.5,0,1.5);
+        if(detour<2)throw new InvalidOperationException($"Moving payload avoidance failed at {speed}");
+        api.Log($"Transfer avoidance segments {detour} speed {speed:F4}");
+        await Move("carry",6,3,1.5);
+        await Move("lower",6,3,.05);
+        if(!await tool.OperateAsync(false,payload,ct))throw new InvalidOperationException($"Release failed {grip.State}");
+        holding=false;
+        await Task.Delay(900,ct);
+        await Move("retreat",6,3,1.5);
+        if(!await probe.OperateAsync(true,payload,ct) || !(sensor.Distance>initial+1))
+            throw new InvalidOperationException("Wrist separation not confirmed");
+        api.Log($"Transfer tool PASS range {initial:F4} to {sensor.Distance:F4} m");
+        await Move("home",7.5,0,1.5);
+        var final=Feedback();
+        if(grip.State is not {Attached:false} || !(Math.Abs(final.X-6)<.15 && Math.Abs(final.Y-3)<.15 &&
+            Math.Abs(final.Z)<.1 && Grid(payload).Physics?.Speed<.05))
+            throw new InvalidOperationException($"Deposit unstable {final} {grip.State}");
+        api.Log($"Transfer deposit PASS {final.X:F4} {final.Y:F4} {final.Z:F4} released and settled");
+        return true;
+    }
     private static async Task<bool> ArmPick(ModContext api,ControlNode node,CancellationToken ct)
     {
         if(!Environment.GetCommandLineArgs().Contains("-se2arm"))throw new InvalidOperationException("Arm rig missing");
@@ -86,6 +219,7 @@ internal static class StudioDiagnostics
     private static async Task Lift(ModContext api,Block lead,Block head,Block[] axes,
         System.Text.Json.JsonElement cfg,System.Text.Json.JsonElement ids,CancellationToken ct)
     {
+
         var assembly=new AxisAssembly(axes);
         long deck=head.Info.GridId;
         GridInfo Platform()=>api.GetGrid(deck)??throw new InvalidOperationException("Missing platform");
@@ -411,6 +545,7 @@ internal static class StudioDiagnostics
                         };
                         var library=new NodeLibrary();
                         foreach(var item in actions)library.Register(item.Key,(_,token)=>item.Value(token));
+                        library.Register("ArmTransfer",(node,token)=>ArmTransfer(api,node,token));
                         library.Register("ArmPick",(node,token)=>ArmPick(api,node,token));
                         if(!await graph.RunNodesAsync(library,ct) || guard.Blocked)
                             throw new InvalidOperationException($"Robot graph stopped {controller.Fault}");
@@ -508,10 +643,12 @@ internal static class StudioDiagnostics
                 api.Log($"Service automatic damage {stress:F4} MPa {hp} to {remaining} HP shift {overloadHit?.Shape.AfterMetres}");
                 if(overloadHit==null || !(remaining<hp))throw new InvalidOperationException("No overload damage detected");
             }
-            if(!await api.RequestConnectionAsync(axes.Single(a=>a.Id!=lead.Id).Id,ConnectionCommand.Detach,ct))
+            long supportId=axes.Single(a=>a.Id!=lead.Id).Id;
+            if(!await api.RequestConnectionAsync(supportId,ConnectionCommand.Detach,ct))
                 throw new InvalidOperationException("Detach refused");
-            await Task.Delay(800,ct);
-            if(api.GetConnection(axes.Single(a=>a.Id!=lead.Id).Id)?.Attached!=false || await Jog(controller) ||
+            for(int poll=0;poll<50 && api.GetConnection(supportId)?.Attached!=false;poll++)await Task.Delay(100,ct);
+            if(api.GetConnection(supportId)?.Attached!=false)throw new InvalidOperationException("Support detach not confirmed");
+            if(await Jog(controller) ||
                 controller.Fault!=MachineFault.MechanicalFailure || controller.TryReset())
                 throw new InvalidOperationException($"Failure detection {controller.Fault}");
             api.Log("Lift mechanical failure PASS detached support blocked restart");

@@ -12,6 +12,22 @@ Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
 {
+    var moving329=new MovingObstacle(new WorldObstacle(4,5,new(new(0,2,0),new(.25,.25,.25))),new(0,-2,0),0);
+    var prediction329=moving329.Forecast(1);
+    Check(prediction329.Center==new WorldPoint(0,1,0) && prediction329.Half==new WorldPoint(.25,1.25,.25));
+    Check((moving329 with{RotationMetresPerSecond=2}).Forecast(.5).Half.Z==1.25);
+    var start329=new WorldPoint(-2,0,0);
+    var goal329=new WorldPoint(2,0,0);
+    var workspace329=new MotionBox(default,new(3,3,3));
+    Check(DynamicAvoidance.Replan(start329,goal329,default,workspace329,[moving329],.25).Length==1);
+    var route329=DynamicAvoidance.Replan(start329,goal329,default,workspace329,[moving329],1);
+    Check(route329.Length>1 && route329[^1]==goal329);
+    foreach(var dest in route329){
+        Check(new MotionBox(start329,default).Contact(dest,prediction329,prediction329.Center)==null);
+        start329=dest;
+    }
+    try{moving329.Forecast(double.NaN);throw new Exception("Nonfinite horizon accepted");}catch(ArgumentOutOfRangeException){}
+    Console.WriteLine("Velocity forecast, rotation padding and predictive detour passed");
     var rod328=new RotatingBox(new(2,0,0),new(.5,.1,.1));
     var q0=System.Numerics.Quaternion.Identity;
     var q90=System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ,MathF.PI/2);

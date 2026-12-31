@@ -117,7 +117,16 @@ public sealed partial class BlockObserver
                 block.Entity,block.Grid.Entity,viewer,permissionTypes.UnrestrictedUse)==true;
     }
 
-    // Some timers and lights have no individual permission component. Only the local grid owner can edit these.
+    // Some magnetic plates, timers and lights lack individual permission components. Require grid ownership.
+    private bool OwnsBareMagnet(CubeBlockComponent block,long identity)
+    {
+        var viewer=LocalIdentity();
+        return viewer.IsValid() && (long)viewer==identity && !block.IsDestroyed &&
+            block.Entity.TryGet<BlockPermissionsComponent>()==null &&
+            block.Grid.Entity.TryGet<OwnershipComponent>()?.Owner==viewer &&
+            Session.SessionComponents.TryGet<PermissionsSessionComponent>()?.CanPlaceBlock(block.Grid.Entity,viewer)==true;
+    }
+
     private bool OwnsTimerGrid(long id,long identity)=>OwnsUnrestrictedDeviceGrid(id,identity,false);
     private bool OwnsUnrestrictedDeviceGrid(long id,long identity,bool light)
     {

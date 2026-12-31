@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram,[switch]$RobotGraph,[switch]$ArmDemo)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram,[switch]$RobotGraph,[switch]$ArmDemo,[switch]$Transfer)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -23,6 +23,22 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
     $initialCount=[long]$Matches[1]
     $initialWear=[double]$Matches[2]
     $initialDistance=[double]$Matches[3]
+}
+if($Transfer){
+    foreach($check in 'grip PASS payload \d+ wrong peer refused','avoidance segments ([2-9]|[1-9]\d+) speed','tool PASS range','deposit PASS'){
+        if(@($lines -match "Transfer $check").Count -ne 1){throw "Missing transfer check $check"}
+    }
+    foreach($stage in 'raise','carry','lower','retreat','home'){
+        $reading=@($lines -match "Transfer $stage None payload ")
+        if($reading.Count -ne 1 -or $reading[0] -notmatch 'payload (\S+) (\S+) (\S+) slide (\S+) samples (\d+)'){throw "Missing $stage"}
+        $x=if($stage -eq 'raise'){7.5}else{6}
+        $y=if($stage -eq 'raise'){0}else{3}
+        $z=if($stage -in 'raise','carry'){1.5}elseif($stage -eq 'lower'){.05}else{0}
+        $lift=if($stage -eq 'lower'){.05}else{1.5}
+        if(!([Math]::Abs([double]$Matches[1]-$x) -lt .15 -and [Math]::Abs([double]$Matches[2]-$y) -lt .15 -and
+             [Math]::Abs([double]$Matches[3]-$z) -lt .10 -and [Math]::Abs([double]$Matches[4]-$lift) -lt .025 -and
+             [int]$Matches[5] -gt 1)){throw "Bad measured position at $stage"}
+    }
 }
 if($ArmDemo){
     foreach($pattern in 'Arm linked shoulder and elbow','Arm scan PASS obstacles [1-9]\d* 3D segments ([2-9]|[1-9]\d+)$','Arm custom PASS ArmPick 6,3$'){

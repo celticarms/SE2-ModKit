@@ -48,7 +48,8 @@ internal sealed class NodeEditor:Form
         }
         ButtonAt("+ Custom",450,606,126,()=>Custom(false));
         ButtonAt("Edit selected",585,606,140,()=>Custom(true));
-        ButtonAt("Arm demo",735,606,147,ArmDemo);
+        ButtonAt("Arm demo",735,606,147,()=>ArmDemo("ArmPick"));
+        ButtonAt("Transfer",453,550,140,()=>ArmDemo("ArmTransfer"));
         int x=18;
         foreach(var action in actions){
             ButtonAt("+ "+action,x,20,110,()=>{
@@ -117,8 +118,8 @@ internal sealed class NodeEditor:Form
             throw new ArgumentException("Invalid custom name or argument.");
         graph.Validate(graph.Nodes.Select(n=>n.Action));
     }
-    void ArmDemo()=>Reset(new(1,[new(1,"Loaded",56,158,5,4),new(2,"Reach",356,56,3),
-        new(3,"Home",640,56),new(4,"Halt",356,264),new(5,"ArmPick",290,160,2){Argument="6,3"}]));
+    void ArmDemo(string action)=>Reset(new(1,[new(1,"Loaded",56,158,5,4),new(2,"Reach",356,56,3),
+        new(3,"Home",640,56),new(4,"Halt",356,264),new(5,action,290,160,2){Argument="6,3"}]));
     void Reset(ControlGraph? graph){
         graph??=new(1,[new(1,"Loaded",56,158,2,4),new(2,"Reach",356,56,3),new(3,"Home",640,56),new(4,"Halt",356,264)]);
         ValidateFlow(graph);
@@ -162,7 +163,7 @@ internal sealed class NodeEditor:Form
         using var editor=new NodeEditor(null);
         editor.Wire(1,true,null);
         editor.Wire(1,true,2);
-        editor.ArmDemo();
+        editor.ArmDemo("ArmTransfer");
         var json=JsonSerializer.Serialize(editor.Graph);
         editor.Read(json);
         using var bmp=new Bitmap(864,400);

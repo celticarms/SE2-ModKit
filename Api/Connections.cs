@@ -30,6 +30,7 @@ public sealed record ConnectionInfo(long BlockId,long GridId,ConnectionKind Kind
     public long? VoxelMapId { get; init; }
     public bool? ConveyorConnected { get; init; }
     public bool Ready { get; init; }
+    public long? ReadyGridId { get; init; }
     public bool? AutoLock { get; init; }
     public bool? Parking { get; init; }
     public HingeReading? Hinge { get; init; }
@@ -100,7 +101,7 @@ internal static class ConnectionAccess
 {
     internal static volatile ConnectionSnapshot Current=new([],[],[]);
     internal static readonly ConcurrentDictionary<long,ConnectionKind> Kinds=[];
-    internal static Func<long,long,ConnectionCommand,CancellationToken,Task<bool>>? Request;
+    internal static Func<long,long,ConnectionCommand,long?,CancellationToken,Task<bool>>? Request;
     internal static void Reset()
     {
         Volatile.Write(ref Request,null);
@@ -127,19 +128,26 @@ public sealed partial class ModContext
             kind : GetConnection(blockId)?.Kind;
 
     public bool CanRequestConnection(long blockId,ConnectionCommand command) =>
-        Session is { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long } &&
-        OwnershipAccess.CanEdit(blockId) && GetConnection(blockId)?.Accepts(command)==true &&
+        Session is { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long viewer } &&
+        GetConnection(blockId) is {} link && link.Accepts(command) &&
+        (OwnershipAccess.CanEdit(blockId) || link.Kind==ConnectionKind.LandingGear &&
+         GetGridOwnership(link.GridId) is {CanBuild:true} grid && grid.OwnerId==viewer && grid.ViewerId==viewer) &&
         Volatile.Read(ref ConnectionAccess.Request)!=null;
 
     /// <summary>True means the native command was issued. Sample the endpoint again to confirm the outcome.</summary>
-    public async Task<bool> RequestConnectionAsync(long blockId,ConnectionCommand command,CancellationToken cancellationToken=default)
+    public Task<bool> RequestConnectionAsync(long blockId,ConnectionCommand command,CancellationToken cancellationToken=default)=>
+        RequestTargetAsync(blockId,command,null,cancellationToken);
+
+    internal async Task<bool> RequestTargetAsync(long blockId,ConnectionCommand command,long? target,CancellationToken cancellationToken)
     {
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,cancellationToken);
         linked.Token.ThrowIfCancellationRequested();
         if(Session is not { LocalOnly:true,IsServer:true,IsDedicated:false,LocalPlayerId:long identity } ||
-            !OwnershipAccess.CanEdit(blockId) || GetConnection(blockId)?.Accepts(command)!=true ||
+            GetConnection(blockId) is not {} link || !link.Accepts(command) ||
+            !OwnershipAccess.CanEdit(blockId) && !(link.Kind==ConnectionKind.LandingGear &&
+                GetGridOwnership(link.GridId) is {CanBuild:true} grid && grid.OwnerId==identity && grid.ViewerId==identity) ||
             Volatile.Read(ref ConnectionAccess.Request) is not { } request) return false;
-        return await request(blockId,identity,command,linked.Token).ConfigureAwait(false);
+        return await request(blockId,identity,command,target,linked.Token).ConfigureAwait(false);
     }
 
     /// <summary>Queue without blocking the client thread. Later refusals are logged.</summary>

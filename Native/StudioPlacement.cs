@@ -209,14 +209,17 @@ public sealed partial class BlockObserver
                     if(args.Contains("-se2arm")){
                         const string rotor="0eb843c0-f6f5-4d9e-8710-b550614a7760",top="6f7503e8-e58b-4ad4-9819-2e685fa1c8dc";
                         const string box="51e6d0e7-6f67-4d22-8204-7b45453dbd1b",battery="b22450b6-ad1d-4902-a768-f54adb49516f";
-                        var pivot=origin-side*17.5f+up*2.5f;
+                        bool transfer=args.Contains("-se2transfer");
+                        int gap=int.Parse(jointArg![10..]);
+                        var pivot=origin-side*(transfer?20f:17.5f)+up*(transfer?(gap+2)*.25f:2.5f);
+                        PistonComponent? slide=null;
                         string Part(string id,int x,int y)=>$"{id}|{x}|{y}|0|0|0|0.5|0|4|1|\n";
                         var joints=new List<HingeComponent>();
                         var heads=new List<MechanicalTopComponent>();
-                        void Link(string name,string data,int x,int y,bool fixedBase=false){
+                        void Link(string name,string data,int x,float y,bool fixedBase=false,int z=0){
                             var link=new GridBuilder(Session);
                             using var file=new StreamReader(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(data)));
-                            if(!LegacyBlueprintImporterComponent.ImportGridFromFile(link,pivot+side*(x*.25f)+up*(y*.25f),
+                            if(!LegacyBlueprintImporterComponent.ImportGridFromFile(link,pivot+side*(x*.25f)+up*(y*.25f)-forward*(z*.25f),
                                 Quaternion.CreateFromForwardUp(forward,up),fixedBase?BodyArgs.Motion.Static:BodyArgs.Motion.Dynamic,file))
                                 throw new InvalidOperationException($"Arm link rejected {name}");
                             link.SetName("Studio arm "+name);
@@ -225,14 +228,26 @@ public sealed partial class BlockObserver
                                 motor.AttachSpawnTopOnSpawn=false;
                             var body=link.BuildOne();
                             foreach(var e in connections.Values.Where(e=>e.Block.Grid.Entity==body)){
+                                if(e.Link is PistonComponent cylinder)slide=cylinder;
                                 if(e.Link is HingeComponent drive)joints.Add(drive);
                                 if(e.Link is MechanicalTopComponent head)heads.Add(head);
                             }
                             LoaderRuntime.Log($"Arm {name} blocks {ids.Keys.Count(b=>b.Grid.Entity==body)} drives {joints.Count} heads {heads.Count}");
                         }
-                        Link("base",Part(rotor,0,0)+Part(battery,0,-10)+Part(box,0,-20)+Part(box,0,-30),0,0,true);
+                        if(transfer){
+                            Link("slide",Part(prefab.ToString(),0,0)+Part(battery,0,-gap),0,-gap-2,true);
+                            Link("base",Part(cap.ToString(),0,0)+Part(rotor,0,6),0,-6);
+                            if(slide==null || !slide.TryConnect(heads.Single()))throw new InvalidOperationException("Shoulder lift coupling failed");
+                            heads.Clear();
+                        }else Link("base",Part(rotor,0,0)+Part(battery,0,-10)+Part(box,0,-20)+Part(box,0,-30),0,0,true);
                         Link("upper",Part(top,0,0)+Part(battery,0,10)+Part(box,10,10)+Part(rotor,20,10),0,0);
-                        Link("forearm",Part(top,0,0)+Part(box,0,10)+Part(box,10,10),20,10);
+                        Link("forearm",Part(top,0,0)+Part(box,0,10)+Part(box,10,10)+(transfer?Part("e92be08d-cf0a-481a-b25e-e0cff5b122d3",10,4):""),20,10);
+                        if(transfer){
+                            string pad=Part(box,0,0)+Part(box,0,-10)+Part(box,0,-20)+Part(box,0,-30)+Part(box,0,-40);
+                            Link("pickup",pad,30,-2.08f,true);
+                            Link("drop",pad,24,-2.08f,true,12);
+                            Link("payload",Part(box,0,0),30,7.98f);
+                        }
                         for(int i=0;i<2;i++)
                             if(!joints[i].TryConnect(heads[i]))throw new InvalidOperationException($"Arm coupling {i} refused");
                         LoaderRuntime.Log("Arm linked shoulder and elbow");

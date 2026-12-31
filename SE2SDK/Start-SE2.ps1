@@ -120,7 +120,16 @@ if($StudioWorld){
                 $station=foreach($part in 'PumpServer','ReservoirServer','PipeServer','ChamberServer'){[guid]$manifest.$part}
                 $start.ArgumentList.Add("-se2station:$($station -join ',')")
             }else{$start.ArgumentList.Add('-se2hydraulics')}
-            if($motion.Assembly -eq 'LiftRotor'){$start.ArgumentList.Add('-se2turntable');if($motion.PSObject.Properties['ArmTest'] -and $motion.ArmTest -eq $true){$start.ArgumentList.Add('-se2arm')}}
+            if($motion.Assembly -eq 'LiftRotor'){
+                $start.ArgumentList.Add('-se2turntable')
+                if($motion.PSObject.Properties['ArmTest'] -and $motion.ArmTest -eq $true){
+                    $start.ArgumentList.Add('-se2arm')
+                    if($motion.PSObject.Properties['TransferTest'] -and $motion.TransferTest -eq $true){
+                        if($layout.Height -ne 2 -or $motion.Range -lt 1.5){throw 'Transfer needs a 2 m body with at least 1.5 m of travel.'}
+                        $start.ArgumentList.Add('-se2transfer')
+                    }
+                }
+            }
             $head=Get-Content "$($project.DirectoryName)/HeadLayout.json" -Raw|ConvertFrom-Json
             if($motion.Kind -ne 'Piston' -or $motion.HeadShiftX -or $motion.HeadShiftZ -or $head.Height -ne .5 -or $head.Width -gt 2.5 -or $head.Depth -gt 2.5 -or $head.Mounts -notin 'All','Up'){
                 throw 'Select a centered piston head with top mounts, 0.5 m tall and up to 2.5 m wide and deep.'

@@ -44,6 +44,18 @@ public sealed class RobotArm
             var pose=Kinematics.SolveArm(first,second,p.X,p.Y,reverse);
             return [shoulder.At(pose.Shoulder),elbow.At(pose.Elbow)];
         });
+    /// <summary>Two parallel rotary axes in local XY plus an independent Z slide in metres.</summary>
+    public static RobotArm Scara(MachineAxis shoulder,MachineAxis elbow,MachineAxis slide,
+        double first,double second,double travel,bool reverse=false)
+    {
+        if(!(double.IsFinite(travel)&&travel>0))throw new ArgumentOutOfRangeException(nameof(travel));
+        return new(p=>{
+            if(!(p.Z>=0 && p.Z<=travel))throw new ArgumentOutOfRangeException(nameof(p));
+            var pose=Kinematics.SolveArm(first,second,p.X,p.Y,reverse);
+            return [shoulder.At(pose.Shoulder),elbow.At(pose.Elbow),slide.At(p.Z)];
+        });
+    }
+
     public static RobotArm LiftTurn(MachineAxis turn,double radius,double travel,params MachineAxis[] lifts)
     {
         if(lifts.Length==0)throw new ArgumentException("Missing lift");

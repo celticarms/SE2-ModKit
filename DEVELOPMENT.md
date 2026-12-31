@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.32.9-alpha](releases/0.32.9-alpha.md) | Three-axis arms, magnetic handling, custom tools and motion prediction | [v0.32.9-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.9-alpha) |
 | [0.32.8-alpha](releases/0.32.8-alpha.md) | Articulated arm, rotating sweeps, world obstacle scans, spatial planning and custom nodes | [v0.32.8-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.8-alpha) |
 | [0.32.7-alpha](releases/0.32.7-alpha.md) | Rig discovery, swept contact, robotic control, node graphs and automatic planning | [v0.32.7-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.7-alpha) |
 | [0.32.6-alpha](releases/0.32.6-alpha.md) | Sensors, conditional moves, collision checks, inverse kinematics and route editing | [v0.32.6-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.6-alpha) |

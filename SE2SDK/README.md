@@ -1,6 +1,12 @@
-# SE2SDK 0.32.8-alpha
+# SE2SDK 0.32.9-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Transfer demo in 0.32.9
+
+Use a fresh disposable Survival world. Select the 4 m lift preset, LiftRotor, full stroke, FaultTest On, a 60° turn, one cycle and 300 plates. Leave the body height at 2 m. Open **Node editor → Transfer → Apply flow**, then **Test in SE2**. The rig adds a vertical actuator, shoulder, elbow, magnetic plate, two pads and an independent cargo grid. ArmTransfer uses the fixed receiving pad at local (6, 3) m. Choose either Arm demo or Transfer per project.
+
+The gripper requests a specific grid by session ID. The transfer stops if grip is lost. The rig tests predictive routing separately with the raised payload as a moving obstacle. Fault testing disconnects a support and destroys a pipe.
 
 ## Articulated arm and custom nodes in 0.32.8
 
@@ -106,7 +112,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.8-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.9-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

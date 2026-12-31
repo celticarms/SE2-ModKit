@@ -1,4 +1,30 @@
-# SE2ML 0.32.8 scripting guide
+# SE2ML 0.32.9 scripting guide
+
+## Pick and place with native joints
+
+RobotArm.Scara binds two parallel rotary joints and a vertical slide. X and Y describe the local arm plane in metres. Z is the slide position in metres. Use the same handles that belong to the controller's MechanicalRig.
+
+```csharp
+var arm = RobotArm.Scara(shoulder, elbow, lift, 5, 2.5, 4);
+var grip = new MagneticGripper(plate);
+var tool = new ToolAttachment(rig, plate.Info.GridId, grip, localTip);
+if (!await tool.OperateAsync(true, payloadGrid, ct)) return;
+var program = new MachineProgram()
+    .Move("raise", arm.Reach(new WorldPoint(7.5, 0, 1.5)))
+    .Move("carry", arm.Reach(new WorldPoint(6, 3, 1.5)))
+    .Move("lower", arm.Reach(new WorldPoint(6, 3, .05)));
+var result = await controller.ExecuteAsync(program, ct);
+if (result.Completed && CanDeposit() && grip.Payload == payloadGrid)
+    await tool.OperateAsync(false, payloadGrid, ct);
+```
+
+Provide a controller interlock checking grip, load, clearance and tool connection throughout motion. Confirm the pad is clear and the payload supported before release. Verify the release result and settled position before retreat. Commands can time out or be cancelled after reaching the game. Re-read the live connection before retrying. The magnetic device disables auto-lock before release if enabled. The local server checks the requested peer again before issuing a command. Plates without individual permission data require the local grid owner and build permission.
+
+Implement IArmTool on a mod-defined end effector. Mount must be a live block on the selected wrist grid. The local tip offset is relative to the wrist grid origin in metres. ToolAttachment binds behavior to installed hardware. It does not spawn or exchange physical equipment. See the custom RangeProbe and ArmTransfer in StudioDiagnostics.cs.txt.
+
+## Moving obstacles
+
+ScanMovingObstacles returns current streamed bounds with grid velocity and a rotation allowance. MovingObstacle.Forecast expands the swept envelope for a chosen horizon up to five seconds. DynamicAvoidance.Replan searches for a route around those predicted bounds. Refresh from current measurements and stop if no route exists. Scan beyond the workspace to catch approaching objects. Acceleration, changing rotation rates, terrain and unstreamed objects require separate handling. The demo monitors tool clearance and plans a separate crossing path using the rising payload as an obstacle. It excludes its own grids and designated contact surfaces.
 
 ## Scanning and planning in three dimensions
 

@@ -121,6 +121,12 @@ public sealed partial class BlockObserver
         var ready=!attached && (gear?.ReadyToLockEntity!=null ||
             link is ConnectorComponent && endpoint.Block is PowerableBlockComponent { Functional:true,Enabled:true } &&
             endpoint.Detector?.TryGetCounterpart() is ConnectorComponent);
+        long? candidate=null;
+        if(ready && gear?.ReadyToLockEntity is {} detected)
+            foreach(var component in detected.Components){
+                var owner=component is CubeBlockComponent cube ? cube.Grid : component as CubeGridComponent;
+                if(owner!=null && grids.TryGetValue(owner,out var key))candidate=key.Id;
+            }
         var piston=link as PistonComponent;
         HingeReading? reading=null;
         if(link is HingeComponent hinge)
@@ -132,7 +138,7 @@ public sealed partial class BlockObserver
         return new(id,grid,endpoint.Kind,attached,blockId,gridId)
         {
             ConveyorConnected=endpoint.Block.Entity.TryGet<MechanicalConveyorComponent>()?.IsConnected,
-            VoxelMapId=voxel,Ready=ready,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
+            VoxelMapId=voxel,Ready=ready,ReadyGridId=candidate,AutoLock=gear?.AutoLock,Parking=gear?.ParkingControlEnabled,
             Hinge=reading,MinDistance=piston?.DistanceMin,MaxDistance=piston?.DistanceMax
         };
     }
@@ -198,7 +204,7 @@ public sealed partial class BlockObserver
         catch(Exception ex) { Report(ex); }
     }
 
-    private async Task<bool> RequestLink(long id,long identity,ConnectionCommand command,CancellationToken token)
+    private async Task<bool> RequestLink(long id,long identity,ConnectionCommand command,long? target,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if(closed) return false;
@@ -207,8 +213,10 @@ public sealed partial class BlockObserver
         token.ThrowIfCancellationRequested();
         if(closed || Session.IsUnloading || !scene.IsCurrentThreadDCS() ||
             ClientAccess.Current?.Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } session ||
-            session.LocalPlayerId!=identity || !MayUseUnrestricted(id,identity) ||
-            !connections.TryGetValue(id,out var endpoint) || !ReadConnection(id,endpoint).Accepts(command)) return false;
+            session.LocalPlayerId!=identity || !connections.TryGetValue(id,out var endpoint)) return false;
+        var live=ReadConnection(id,endpoint);
+        if(!live.Accepts(command) || target.HasValue && (command==ConnectionCommand.Lock?live.ReadyGridId:live.OtherGridId)!=target)return false;
+        if(!MayUseUnrestricted(id,identity) && !(endpoint.Magnet!=null && OwnsBareMagnet(endpoint.Block,identity)))return false;
         switch(command)
         {
             case ConnectionCommand.Attach: ((ToppedMechanicalBlockComponent)endpoint.Link!).RequestAttachTop(); break;
