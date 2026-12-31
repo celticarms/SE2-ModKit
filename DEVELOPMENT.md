@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.34.1-alpha](releases/0.34.1-alpha.md) | Native requests, events, physical mounts and saved upgrades | [v0.34.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.34.1-alpha) |
 | [0.34.0-alpha](releases/0.34.0-alpha.md) | Converter upgrades, resource readings and SDK audit | [v0.34.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.34.0-alpha) |
 | [0.33.8-alpha](releases/0.33.8-alpha.md) | Live docking, supplier failover, conveyor validation and save recovery | [v0.33.8-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.8-alpha) |
 | [0.33.7-alpha](releases/0.33.7-alpha.md) | Grounded Survival rig, native dashboard cursor and balanced supplier grids | [v0.33.7-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.7-alpha) |

@@ -102,6 +102,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.34 · Production and logistics
 
+[0.34.1](releases/0.34.1-alpha.md) adds native exact inventory pulls, recipe and flow events, upgrade mounts and profiles, conveyor diagnostics, thrust override and cockpit settings. Next, test item requests across a live grid split, expose native request failure details and verify save migration.
+
 [0.34.0](releases/0.34.0-alpha.md) adds removable speed, yield and power upgrades, stock planning by output, resource samples and UpgradeBench. The [native API audit](KEEN-API-AUDIT.md) prioritizes conversion events, item requests, contracts and survival.
 
 [0.33.8](releases/0.33.8-alpha.md) adds targeted docking requests, physical path diagnostics, supplier failover and production recovery after a save reload.

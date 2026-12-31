@@ -2,6 +2,12 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.34.1
+
+The exact inventory pull is now exposed through RequestItemsAsync on Keen's PersistentRequestProcessorComponent. RequestDesk demonstrates a bounded pull and item-specific conveyor diagnosis. RecipeChanged uses converter signals. ResourcesChanged compares sampled flow records. Remaining work includes observing requests created by the game, explaining why a native request is waiting, and correlating individual recipes to resource units.
+
+Installed metadata also exposes InGameScriptingComponent and distinct in-game and mod compilation descriptors. The local SDK has ProgrammableBlock250 model assets but a block definition and a usable in-game editor were not confirmed. RegisterProgrammableBlock continues to run trusted callbacks from a compiled mod. The counts below remain the 0.34.0 baseline.
+
 ## How to reproduce
 
 Build the native adapter in Release. From the repository root in PowerShell 7 run:

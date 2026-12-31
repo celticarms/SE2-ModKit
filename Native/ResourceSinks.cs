@@ -149,7 +149,11 @@ public sealed partial class BlockObserver
                 ResourceAccess.Inputs[id]=[..readings];
             if(!FlowAccess.Blocks.TryGetValue(id,out var old) || !old.Inputs.SequenceEqual(readings) ||
                (outputs==null ? !old.Outputs.IsEmpty : !old.Outputs.SequenceEqual(outputs)))
-                FlowAccess.Blocks[id]=new(id,ResourceAccess.Inputs.GetValueOrDefault(id,[]),outputs==null?[]:[..outputs]);
+            {
+                var next=new ResourceReadings(id,ResourceAccess.Inputs.GetValueOrDefault(id,[]),outputs==null?[]:[..outputs]);
+                FlowAccess.Blocks[id]=next;
+                if(old!=null)ModManager.Dispatch(c=>c.Publish(new ResourceChange(old,next)));
+            }
         }
         finally { buffer.Dispose(); }
     }

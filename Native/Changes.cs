@@ -41,6 +41,7 @@ public sealed partial class BlockObserver
                 PowerableBlockComponent.SuppliedProperty.Unsubscribe(entity, Supplied);
             };
         }
+        if(machines.TryGetValue(id,out var converter))WatchRecipes(id,converter);
         WatchWeapon(block,id);
         try { WatchDamage(block,id); } catch(Exception ex) { Report(ex); }
         if (entity.Components.OfType<InventoryComponent>().FirstOrDefault() is not { } inventory) return;

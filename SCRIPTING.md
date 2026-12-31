@@ -1,4 +1,28 @@
-# SE2ML 0.34.0 scripting guide
+# SE2ML 0.34.1 scripting guide
+
+## Factory services in 0.34.1
+
+```csharp
+api.RecipeChanged += e => api.Log($"Machine {e.BlockId} started={e.Started} recipe={e.Recipe}");
+api.ResourcesChanged += e => api.Log($"Block {e.After.BlockId} changed");
+var route = await api.DiagnoseConveyorAsync(source, destination, itemGuid, ct);
+var result = await api.RequestItemsAsync(new(destination, itemGuid, 40, TimeSpan.FromSeconds(8)), ct);
+```
+
+RecipeChanged reports native start and stop transitions. A stop can follow cancellation. ProductionCompleted remains an inference from matching inventory changes. ResourcesChanged compares consecutive native samples, usually about 200 ms apart. Changes between samples can be missed. Keep callbacks short and filter by block. Avoid waiting synchronously on game work from a callback.
+
+DiagnoseConveyorAsync checks the given pair, reports enabled graph nodes, the destination item filter, and native pull and push permissions. It distinguishes missing endpoints, denied access, unknown items, disconnected graphs, filters, direction, mass limits and missing stock. Connected is a snapshot. Item-specific capacity can still reject an operation.
+
+RequestItemsAsync asks Keen's persistent request processor to pull a quantity into an inventory. Keen chooses the source. A diagnostic check does not constrain this request to that source. Use RouteConnectorAsync for a particular bridge. The amount is additional units, not a stock target. Supply a positive game-representable quantity up to one million and a timeout from 200 ms to 60 s. Check Status, Remaining and NativeState. Cancellation disposes the outstanding request on the simulation thread. Delivered items remain. Overlapping requests for the same destination and item return AlreadyRequested. A session permits up to 64 pending pulls.
+
+```csharp
+if (await api.MountUpgradeAsync(machineId, moduleBlockId, new(UpgradeSlot.Speed, 1.5m), ct))
+    api.SaveUpgrade("press-speed", machineId, UpgradeSlot.Speed);
+```
+
+Use a distinct, enabled, functional powerable block on the same grid. Occupied cells must share a face. This uses the existing block as an attachment and leaves its original function in place. One physical block can back one slot. The adapter checks mounts during resource sampling. Disabling, destroying or separating the mount releases the upgrade. The saved profile survives. Call RestoreUpgradeAsync after StorageReady and device indexing. It resolves the named grid, definition and cell for both blocks. A missing or ambiguous match refuses restoration. ForgetUpgrade deletes the profile. RemoveUpgradeAsync clears the live slot. For permanent removal use both. Profiles are local to this mod and world.
+
+Block.TryToggleAsync uses a checked power write. Block.TrySetThrustOverrideAsync compares the expected live fraction before setting a 0 to 1 value. Thrusters without individual permissions require local grid ownership and build permission. Block.TrySetCockpitOptionsAsync compares both current options before changing target-based gyro or the stall warning. Read DeviceInfo.CockpitOptions for the expected snapshot. Test changes on a secured grid.
 
 ## Production upgrades and resource flows
 
@@ -727,7 +751,7 @@ The native server rechecks the local player's unrestricted permission and block 
 
 Use `api.GetShipController(id)` for control availability, parking, dampeners, wheel presence, grid-local input, mass and gravity. Combine it with `api.GetGrid(gridId)?.Physics` for velocities and center of mass. Mass describes the controller's grid. Check nullable fields before use. `api.GetGravityAt(position)` samples available natural and artificial fields at a world position.
 
-`api.GetThruster(id)` exposes rated and effective force in newtons. Current force is estimated from override or directional demand. `api.GetSuspension(id)` reports the wheel corner module, steering and extension. Level torque fraction assumes equal wheel loads on level ground. Dynamic friction describes the tire material before contact with terrain. Controller, thruster and wheel readings are read-only.
+`api.GetThruster(id)` exposes rated and effective force in newtons. Current force is estimated from override or directional demand. `api.GetSuspension(id)` reports the wheel corner module, steering and extension. Level torque fraction assumes equal wheel loads on level ground. Dynamic friction describes the tire material before contact with terrain. For cockpit options and thruster override writes, see [factory services](#factory-services-in-0341).
 
 ### Entity storage
 
@@ -781,7 +805,7 @@ A sound request uses an existing vanilla SE2 effect or supported UI event. Omit 
 
 ## Programmable blocks and jump drives
 
-No native programmable block runner or grid jump drive component was found in the tested retail build. SE2ML lets an installed mod provide the behavior on an explicitly chosen ordinary switch or terminal. Each block has one provider at a time. Specialized devices keep their existing interfaces. Registration requires a live local host world and unrestricted permission on the block. Register after the player and access sample are available.
+The installed simulation assembly includes InGameScriptingComponent with Script, Check, Run, Debug and Stop. We have not verified an editable in-game programmable block or a grid jump drive in this build. SE2ML lets an installed mod provide the behavior on an explicitly chosen ordinary switch or terminal. Each block has one provider at a time. Specialized devices keep their existing interfaces. Registration requires a live local host world and unrestricted permission on the block. Register after the player and access sample are available.
 
 ```csharp
 // The host mod supplies a trusted C# callback. Select a specific block ID in the loaded world.

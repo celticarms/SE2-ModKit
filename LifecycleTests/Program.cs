@@ -90,6 +90,24 @@ using SE2ML;
     ResourceReadings samples=new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)]);
     Check(samples.Same(new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)])));
     Check(!samples.Same(samples with { Outputs=[] }) && !samples.Same(samples with {Inputs=[]}));
+    CellBounds body=new(new(-5,-5,-5),new(4,4,4));
+    Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));
+    Check(ModContext.Touches(body,new(new(-6,-3,-3),new(-6,3,3))));
+    Check(!ModContext.Touches(body,body));
+    Check(!ModContext.Touches(body,new(new(5,5,0),new(6,7,8))));
+    Check(!ModContext.Touches(body,new(new(6,0,0),new(7,1,1))));
+    ItemPull pullTest=new(new(12,0),ore,10,TimeSpan.FromSeconds(1));
+    ModContext.ValidatePull(pullTest);
+    foreach(var bad in new[]{pullTest with {Amount=0},pullTest with {Timeout=TimeSpan.FromHours(1)},
+        pullTest with {Destination=new(10,-1)},pullTest with {Item=Guid.Empty}})
+    {
+        bool invalidPull=false;
+        try{ ModContext.ValidatePull(bad); }catch(ArgumentOutOfRangeException){ invalidPull=true; }
+        Check(invalidPull);
+    }
+    SavedUpgrade physical=new(Addr(0),Addr(2),new(UpgradeSlot.Speed,1.5m),1,1);
+    Check(System.Text.Json.JsonSerializer.Deserialize<SavedUpgrade>(System.Text.Json.JsonSerializer.Serialize(physical))==physical);
+    Console.WriteLine("Mount contact, saved profiles and item pull bounds passed.");
     Console.WriteLine("Upgrade factor limits and resource sample comparisons passed.");
     Console.WriteLine("Dock transitions, missing supplier isolation, saved pause and remapped machine IDs passed.");
     var restoredPlan=System.Text.Json.JsonSerializer.Deserialize<SavedSchedule>(System.Text.Json.JsonSerializer.Serialize(savedPlan))!;

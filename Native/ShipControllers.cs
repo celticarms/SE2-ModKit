@@ -57,7 +57,8 @@ public sealed partial class BlockObserver
     {
         return ()=>
         {
-            var state=read(DeviceKind.Cockpit) with { Occupied=seat?.HasPilot,PilotIdentityId=SeatIdentity(seat) };
+            var state=read(DeviceKind.Cockpit) with { Occupied=seat?.HasPilot,PilotIdentityId=SeatIdentity(seat),
+                CockpitOptions=new(cockpit.TargetBasedGyro,cockpit.StallWarningEnabled) };
             try
             {
                 var grid=block.Grid;

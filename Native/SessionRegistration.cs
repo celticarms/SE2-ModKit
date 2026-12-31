@@ -160,6 +160,10 @@ public sealed partial class BlockObserver : SessionComponent
         }
         LoaderRuntime.Log($"Native session observed {blocks.Count} blocks on {nextGrid} grids");
         Volatile.Write(ref ProductionAccess.Handler,Production);
+        Volatile.Write(ref FactoryAccess.Pull,Pull);
+        Volatile.Write(ref FactoryAccess.Diagnose,Diagnose);
+        Volatile.Write(ref FactoryAccess.Cockpit,SetCockpitOptions);
+        Volatile.Write(ref FactoryAccess.Thrust,SetThrust);
         Volatile.Write(ref UpgradeAccess.Change,ChangeUpgrade);
         Volatile.Write(ref PowerAccess.Dispatch,Dispatch);
         Volatile.Write(ref PowerAccess.Edit,EditEnabled);
@@ -274,6 +278,7 @@ public sealed partial class BlockObserver : SessionComponent
             InteractionPairs.Server.Remove(entity);
             Unwatch(id);
             DetachCondition(block);
+            foreach(var key in pulls.Keys.Where(k=>k.Item1.BlockId==id).ToArray())ReleasePull(key);
             ForgetInventories(id);
             ForgetOwner(block,id);
             ForgetTextSurfaces(id);
@@ -305,6 +310,11 @@ public sealed partial class BlockObserver : SessionComponent
     {
         Interlocked.CompareExchange(ref ActivePeers,null,peers);
         Volatile.Write(ref UpgradeAccess.Change,null);
+        Volatile.Write(ref FactoryAccess.Pull,null);
+        Volatile.Write(ref FactoryAccess.Diagnose,null);
+        Volatile.Write(ref FactoryAccess.Cockpit,null);
+        Volatile.Write(ref FactoryAccess.Thrust,null);
+        foreach(var key in pulls.Keys.ToArray())ReleasePull(key);
         RefreshUpgrades(true);
         CloseMassEdits();
         CloseTextSurfaces();
