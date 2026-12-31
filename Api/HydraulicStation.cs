@@ -1,5 +1,18 @@
 namespace SE2ML;
 
+/// <summary>Orifice estimate for the SDK fluid (1000 kg/m³). Area in square millimetres.
+/// Each simulation interval is at most 60 seconds, rounded to the nearest millilitre.</summary>
+public readonly record struct HydraulicLeak(double AreaMm2,double DischargeCoefficient=.62)
+{
+    public decimal Litres(double pressureMPa,TimeSpan elapsed)
+    {
+        if(!(AreaMm2 is >=0 and <=10000 && DischargeCoefficient is >0 and <=1 &&
+            pressureMPa is >=0 and <=100 && elapsed.TotalSeconds is >=0 and <=60))
+            throw new ArgumentOutOfRangeException();
+        return Math.Round((decimal)(.001*AreaMm2*DischargeCoefficient*Math.Sqrt(2000*pressureMPa)*elapsed.TotalSeconds),3);
+    }
+}
+
 /// <summary>Project-specific definition IDs emitted by Block Studio for the five hydraulic assets.</summary>
 public sealed record HydraulicParts(Guid Pump,Guid Reservoir,Guid Chamber,Guid Pipe,Guid Fluid)
 {
@@ -66,6 +79,31 @@ public sealed class HydraulicStation
         var b=ChamberLitres;
         return a>=0 && b>=0 && Math.Abs(a+b-total)<=.001m && api.GetInventory(supply)?.Connected.Contains(returnLine)==true
             ? MachineFault.None : MachineFault.FluidLoss;
+    }
+
+    /// <summary>Consume fluid from the reservoir for one simulated leak interval.
+    /// Use the mod scheduler. Return the quantity SE2 removed in litres.</summary>
+    public async Task<decimal> LeakAsync(HydraulicLeak leak,double pressureMPa,TimeSpan elapsed,CancellationToken token=default)
+    {
+        decimal request=leak.Litres(pressureMPa,elapsed);
+        if(Interlocked.Exchange(ref transferring,1)!=0)throw new InvalidOperationException("Station busy.");
+        try{
+            var available=ReservoirLitres;
+            if(available<=0 || request==0)return 0;
+            return await api.RemoveItemsAsync(supply,fluid,Math.Min(available,request),token).ConfigureAwait(false);
+        }finally{Volatile.Write(ref transferring,0);}
+    }
+
+    /// <summary>Move replacement fluid from connected stock, limited by the measured deficit.</summary>
+    public async Task<decimal> RefillAsync(InventoryKey source,CancellationToken token=default)
+    {
+        if(source==supply || source==returnLine)throw new ArgumentException("Use a separate stock inventory.");
+        if(Interlocked.Exchange(ref transferring,1)!=0)throw new InvalidOperationException("Station busy.");
+        try{
+            decimal a=ReservoirLitres,b=ChamberLitres;
+            if(a<0 || b<0 || a+b>=total)return 0;
+            return (await api.RouteAsync(source,[supply],fluid,total-a-b,false,token).ConfigureAwait(false)).Moved;
+        }finally{Volatile.Write(ref transferring,0);}
     }
 
     /// <summary>Advance the physical inventory balance after a verified stroke. On failure inspect both

@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 celticarms</Copyright>
     <PackageId>SE2ML.SE2SDK</PackageId>
     <PackageType>Template</PackageType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -13,6 +15,7 @@
     <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../LICENSE" Pack="true" PackagePath="/" />
     <ProjectReference Include="../Api/SE2ML.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="Pack-SE2Mod.ps1" Pack="true" PackagePath="content/SE2Mod/" />

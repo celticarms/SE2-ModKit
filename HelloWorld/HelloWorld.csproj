@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Api/SE2ML.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><EmbeddedResource Include="../LICENSE" LogicalName="LICENSE" /><ProjectReference Include="../Api/SE2ML.csproj" /></ItemGroup></Project>

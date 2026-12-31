@@ -237,6 +237,16 @@ var selected = testMod.Blocks("refinery","demo").Single();
 Check(testMod.Block(selected.Id)?.Name == "Refinery");
 var retained = selected.Settings;
 retained.Write("limit", 41);
+var service=new MaintenanceLog(selected);
+var usedRod=new RodLife(.2,.6,400);
+service.Record(ServiceAction.Stroke,usedRod);
+var spill=new HydraulicLeak(10).Litres(20,TimeSpan.FromSeconds(1));
+Check(spill==1.24m && new HydraulicLeak(10).Litres(0,TimeSpan.FromSeconds(1))==0);
+service.Record(ServiceAction.Leak,litres:spill);
+try{service.Record(ServiceAction.Stroke,new RodLife());throw new Exception("Wear rollback accepted");}
+catch(ArgumentException){}
+try{new HydraulicLeak(-1).Litres(20,TimeSpan.FromSeconds(1));throw new Exception("Negative leak accepted");}
+catch(ArgumentOutOfRangeException){}
 testMod.Settings.Write("limit", 12);
 Check(retained.Read("limit", -1) == 41 && testMod.Settings.Read("limit", -1) == 12);
 var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -261,6 +271,16 @@ var laterWorld = Bridge.SetSession([settingsBlock])! with { StorageId = settings
 testMod.Transition(laterWorld, true);
 var later = testMod.Blocks().Single();
 Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
+var reopened=new MaintenanceLog(later);
+Check(new MaintenanceLog(later,Guid.NewGuid()).Read().Sequence==0);
+var recovered=reopened.Read();
+Check(recovered.Sequence==2 && recovered.Leaking && recovered.Life==usedRod && recovered.LostLitres==1.24m);
+Check(!reopened.Record(ServiceAction.SealReplaced).Leaking);
+var serviced=reopened.Record(ServiceAction.RodReplaced);
+Check(serviced.Life==default && serviced.History[^1].Life==usedRod && serviced.LostLitres==1.24m);
+try{service.Record(ServiceAction.Welded);throw new Exception("Stale service log accepted");}
+catch(OperationCanceledException){}
+Console.WriteLine("Service history, rod life and leak restored across session unload with a new block ID");
 later.Settings.Delete("limit");
 testMod.Settings.Delete("limit");
 testMod.Transition(laterWorld, false);

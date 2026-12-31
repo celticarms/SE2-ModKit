@@ -4,16 +4,20 @@ Native C# modding API, SDK and Block Studio for Space Engineers 2. This independ
 
 [Project roadmap](ROADMAP.md) · [Release history](DEVELOPMENT.md) · [Report an issue](https://github.com/celticarms/SE2-ModKit/issues)
 
+## License
+
+Original SE2-ModKit code and documentation are available under the [MIT License](LICENSE). Copyright (c) 2026 celticarms. Keen Software House game assets, SDK files and third-party dependencies remain under their own terms. Mod authors retain the rights to their own contributions and projects.
+
 ## Choose your download
 
 | What you want to do | Download for Windows | Start here |
 | --- | --- | --- |
-| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.2-alpha/SE2-Player-0.32.2-alpha.zip) | [Install and run mods](Players/README.md) |
-| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.2-alpha/SE2SDK-0.32.2-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
+| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.3-alpha/SE2-Player-0.32.3-alpha.zip) | [Install and run mods](Players/README.md) |
+| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.3-alpha/SE2SDK-0.32.3-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
 
-**Single-player developer alpha.** Only use trusted mods. Back up saves first. Start with ModManager.exe or press F7 in a managed game. The [HelloWorld sample](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.2-alpha/HelloWorld-0.32.2.se2mod) logs a greeting and registers a command. Neither ZIP includes game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
+**Single-player developer alpha.** Only use trusted mods. Back up saves first. Start with ModManager.exe or press F7 in a managed game. The [HelloWorld sample](https://github.com/celticarms/SE2-ModKit/releases/download/v0.32.3-alpha/HelloWorld-0.32.3.se2mod) logs a greeting and registers a command. Neither ZIP includes game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
 
-**0.32.2-alpha** · [Build a Survival cargo lift](SE2SDK/README.md#survival-cargo-lift-in-032) · [Live debugging and examples](SE2SDK/README.md#live-development-in-031) · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
+**0.32.3-alpha** · [Build a Survival cargo lift](SE2SDK/README.md#survival-cargo-lift-in-032) · [Live debugging and examples](SE2SDK/README.md#live-development-in-031) · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
 
 ## Start developing
 

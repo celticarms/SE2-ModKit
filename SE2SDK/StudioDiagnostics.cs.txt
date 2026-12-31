@@ -84,7 +84,13 @@ internal static class StudioDiagnostics
         var rating=new RodRating(cylinder.RodMm,Setting("YieldMPa",250),Setting("ReferenceMPa",80),
             Setting("FatigueCycles",100000),Setting("WearMetres",50000),cylinder.PressureMPa);
         var model=new StructuralLife(rating);
-        RodLife life=default;
+        var serial=cfg.TryGetProperty("ServiceId",out var serviceId)?serviceId.GetGuid():Guid.NewGuid();
+        var journal=new MaintenanceLog(lead,serial);
+        var previous=journal.Read();
+        RodLife life=previous.Life;
+        bool leaking=previous.Leaking;
+        api.Log($"Service start {serial} records {previous.Sequence} wear {life.Wear:E8} travel {life.TravelMetres:F4}");
+        if(leaking)throw new InvalidOperationException("Unresolved leak in saved service record.");
         double Force()=>Mass()*Gravity()/axes.Length;
         double peak=0,peakSpeed=0;
         MachineFault Inspect(){
@@ -102,6 +108,45 @@ internal static class StudioDiagnostics
         var controller=new ProtectedMachine(mechanism,maxKg,Mass,Inspect);
         var jog=axes.Select(a=>new AxisDrive(a,.1f)).ToArray();
         Task<bool> Jog(ProtectedMachine m)=>m.DriveAsync(jog,TimeSpan.FromMilliseconds(300),ct);
+        if(faults && pipe!=null){
+            float depth=(float)Setting("DentMetres",.04);
+            var leak=new HydraulicLeak(Setting("LeakAreaMm2",10));
+            var dent=await pipe.DentAsync(depth,ct);
+            await Task.Delay(600,ct);
+            float shift=(await pipe.InspectDeformationAsync(ct)).AfterMetres;
+            if(!(shift>.00001f && dent.BeforeMetres<.00001f))throw new InvalidOperationException($"No measured dent {dent}");
+            journal.Record(ServiceAction.Dent,dentMetres:shift);
+            api.Log($"Service dent {shift:F8} m");
+            decimal loss=await station.LeakAsync(leak,cylinder.PressureMPa,TimeSpan.FromSeconds(1),ct);
+            await Task.Delay(600,ct);
+            if(loss<=0 || station.ReservoirLitres!=fill-loss)throw new InvalidOperationException("Leak inventory mismatch");
+            journal.Record(ServiceAction.Leak,litres:loss);
+            if(await Jog(controller) || controller.Fault!=MachineFault.FluidLoss || controller.TryReset())
+                throw new InvalidOperationException($"Leak interlock {controller.Fault}");
+            api.Log($"Service leak PASS lost {loss:F3} L remaining {station.ReservoirLitres:F3} L blocked");
+            var grind=await pipe.GrindAsync(from,.15f,false,ct);
+            if(grind.Status!="Ground" || grind.Components.Length==0)throw new InvalidOperationException($"Service grind {grind}");
+            var welded=await pipe.WeldAsync(from,grind.Before-grind.After,false,ct);
+            if(welded.Status!="Welded" || welded.After!=1)throw new InvalidOperationException($"Service weld {welded}");
+            journal.Record(ServiceAction.Welded);
+            var fixedShape=await pipe.StraightenAsync(ct);
+            await Task.Delay(500,ct);
+            float residual=(await pipe.InspectDeformationAsync(ct)).AfterMetres;
+            if(!(residual<=.00001f))throw new InvalidOperationException($"Service dent remains {fixedShape} {residual}");
+            journal.Record(ServiceAction.Straightened);
+            api.Log($"Service repair PASS welded {grind.After:F3} to {welded.After:F3} residual {residual:F8} m");
+            // Seed the disposable rig with one spare and enough replacement fluid.
+            if(await api.AddItemsAsync(from,plate,1,ct)!=1 || await api.AddItemsAsync(from,fluid,loss,ct)!=loss)
+                throw new InvalidOperationException("Missing service stock");
+            await Task.Delay(600,ct);
+            if(!await journal.ReplaceSealAsync(from,plate,ct))throw new InvalidOperationException("Seal material unavailable");
+            if(await station.RefillAsync(from,ct)!=loss)throw new InvalidOperationException("Refill failed");
+            await Task.Delay(600,ct);
+            journal.Record(ServiceAction.Refilled,litres:loss);
+            if(station.ReservoirLitres!=fill || station.Inspect()!=MachineFault.None || !controller.TryReset())
+                throw new InvalidOperationException($"Station restart refused {Inspect()}");
+            api.Log($"Service refill PASS {station.ReservoirLitres:F3} L seal replaced");
+        }
         if(faults){
             async Task VerifyTrip(StressReading sample,MachineFault expected){
                 var test=new ProtectedMachine(mechanism,maxKg,Mass,()=>sample.Fault);
@@ -190,6 +235,7 @@ internal static class StudioDiagnostics
                 double dynamicForce=Mass()*peakSpeed/(.5*axes.Length);
                 var reading=model.Advance(life,Force()-dynamicForce,Force()+dynamicForce,1,Math.Abs(rise),plan.PressureMPa);
                 life=reading.Life;
+                journal.Record(ServiceAction.Stroke,life);
                 api.Log($"Lift rod {reading.AxialMPa:F5} MPa speed {peakSpeed:F5} m/s fatigue {life.Fatigue:E8} wear {life.Wear:E8} travel {life.TravelMetres:F5} m");
                 if(reading.Fault!=MachineFault.None){
                     controller.Trip(reading.Fault);
@@ -223,6 +269,10 @@ internal static class StudioDiagnostics
                 api.Log("Lift pipe rupture PASS disconnected vessels");
             }
         }
+        var reopened=new MaintenanceLog(lead,serial).Read();
+        if(reopened.Life!=life || reopened.Leaking || reopened.Sequence!=previous.Sequence+cycles*2+(faults && dedicated?6:0))
+            throw new InvalidOperationException("Maintenance journal mismatch.");
+        api.Log($"Service history PASS records {reopened.Sequence} wear {life.Wear:E8} travel {life.TravelMetres:F4} m lost {reopened.LostLitres:F3} L");
         api.Log($"Lift PASS {cycles} cycles, peak {peak:F6} m, returned {Stock(from)} plates, mass {Mass():F3} kg");
     }
 

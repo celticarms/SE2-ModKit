@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.32.3-alpha](releases/0.32.3-alpha.md) | Deformation, leak recovery, wear history and MIT licensing | [v0.32.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.3-alpha) |
 | [0.32.2-alpha](releases/0.32.2-alpha.md) | Dedicated hydraulic parts, rod stress, fatigue and wear | [v0.32.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.2-alpha) |
 | [0.32.1-alpha](releases/0.32.1-alpha.md) | Angular positioning, hydraulic station, overload and stop tests | [v0.32.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.1-alpha) |
 | [0.32.0-alpha](releases/0.32.0-alpha.md) | Shared platforms, multi-axis controls, hydraulic networks and loaded Survival trials | [v0.32.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.0-alpha) |

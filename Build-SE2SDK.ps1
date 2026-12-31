@@ -82,6 +82,7 @@ try {
        [Math]::Abs($extend.Item2-.63662) -gt .001 -or [Math]::Abs($retract.Item2+.75788) -gt .001){throw 'Cylinder conversion mismatch'}
     & "$PSScriptRoot/Players/Package.ps1" -GameDir $game
     Copy-Item Manager/bin/Release/net9.0-windows/ModManager.* -Exclude *.pdb -Destination $out
+    Copy-Item LICENSE $out
     Copy-Item SE2SDK/Pack-SE2Mod.ps1 $out
     dotnet build HelloWorld -c Release
     if($LASTEXITCODE){throw 'Sample build failed'}

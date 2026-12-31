@@ -13,6 +13,7 @@ try {
     dotnet build Manager -c Release
     if($LASTEXITCODE){throw 'Manager build failed'}
     Copy-Item Manager/bin/Release/net9.0-windows/ModManager.* -Exclude *.pdb -Destination $stage
+    Copy-Item LICENSE $stage
     Copy-Item Players/README.md "$stage/Readme.txt"
     foreach($project in 'Api','Loader','Native'){
         $dll=@{Api='SE2ML';Loader='SE2ML.Loader';Native='SE2ML.Native'}[$project]

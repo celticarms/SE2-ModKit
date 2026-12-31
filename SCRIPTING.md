@@ -1,4 +1,23 @@
-# SE2ML 0.32.2 scripting guide
+# SE2ML 0.32.3 scripting guide
+
+## Deformation, service history and leaks
+
+Use one MaintenanceLog per machine in a saved world. Supply a stable serial when two builds might occupy the same location. Storage is scoped by mod, world, grid name, minimum cell, definition and serial. Renaming or moving a grid's block can change its key. Save rollback does not roll back the external journal. Keep the settings folder with your save backups.
+
+```csharp
+var log = new MaintenanceLog(lead, serial);
+var prior = log.Read();
+var life = prior.Life;
+var leak = new HydraulicLeak(10); // opening in mm²
+var lost = await station.LeakAsync(leak, 20, TimeSpan.FromSeconds(1), token);
+if (lost > 0) log.Record(ServiceAction.Leak, litres: lost);
+```
+
+Call LeakAsync for each simulated interval while a fault is active. It consumes measured reservoir stock. Use the scheduler, account for elapsed time, and combine small increments before rounding to millilitres. Inspect the station and the journal's Leaking flag before moving. After isolating the machine, repair the component and use ReplaceSealAsync with a stocked inventory and spare item ID. A successful call consumes one spare and records the replacement. RefillAsync draws from connected stock. Verify the balance before resetting a controller. Inventory edits and journal writes are separate. Reconcile both after interruption.
+
+Log completed strokes with `log.Record(ServiceAction.Stroke, sample.Life)`. Values must be cumulative. Record RodReplaced only after a real replacement. This archives the retired rod and clears its counters. The journal keeps the most recent 128 entries and cumulative fluid loss.
+
+DentAsync moves interior grid bones down the grid's Y axis by at most 50 mm. Use InspectDeformationAsync to read the centroid shift. StraightenAsync reverses a matching recorded dent in the same session or requests the native block reset. Always check residual offset after simulation updates. Native reset may leave deformation behind. Shared bones can affect neighbouring geometry. Use GrindAsync and WeldAsync separately for construction changes. Straightening does not restore hit points.
 
 ## Dedicated hydraulic parts and rod service life
 
@@ -14,7 +33,7 @@ life = sample.Life;
 if (sample.Fault != MachineFault.None) controller.Trip(sample.Fault);
 ```
 
-Keep a separate RodLife per actuator. Save that value with your mod's per-block settings if it should survive reloads. The API has no automatic damage or repair side effects. Use Evaluate(life, forceN) during motion. Call Advance once for each measured segment with minimum and maximum signed axial force in N, cycle count, absolute sliding distance in m and pressure in MPa. Pass zero cycles when measuring wear alone.
+Keep a separate RodLife per actuator. Save that value with your mod's per-block settings if it should survive reloads. StructuralLife has no automatic damage or repair side effects. Use Evaluate(life, forceN) during motion. Call Advance once for each measured segment with minimum and maximum signed axial force in N, cycle count, absolute sliding distance in m and pressure in MPa. Pass zero cycles when measuring wear alone.
 
 Axial stress is absolute force divided by cross-sectional area in mm². Fatigue accumulates cycle count divided by reference life, multiplied by the stress range ratio raised to the fatigue exponent (default 3). Wear accumulates distance divided by rated travel, multiplied by pressure divided by rated pressure. Fractions reaching one trip the controller when returned by the inspection callback. Ratings are illustrative mod parameters. This model omits buckling, bending, heat, impact and uneven load sharing.
 

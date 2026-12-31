@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -15,6 +15,29 @@ if(!($lines -match 'Lift creative=False') -or !($lines -match 'Lift Survival dec
 if($FaultTest){
     foreach($check in 'overload','power loss','emergency','mechanical failure'){
         if(@($lines -match "Lift $check PASS ").Count + @($lines -match "Lift $check PASS$").Count -ne 1){throw "Failed $check check"}
+    }
+}
+$initialDistance=0
+$startRecord=@($lines -match 'Service start ')
+if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+) travel (\S+)'){
+    $initialCount=[long]$Matches[1]
+    $initialWear=[double]$Matches[2]
+    $initialDistance=[double]$Matches[3]
+}
+if($Service){
+    if($null -eq $initialCount){throw 'Missing initial service record.'}
+    $final=@($lines -match 'Service history PASS')
+    if($final.Count -ne 1 -or $final[0] -notmatch 'records (\d+) wear (\S+) travel (\S+) m lost (\S+) L'){throw 'Missing history check.'}
+    if([long]$Matches[1] -ne ($initialCount+2*$Cycles+6*[int][bool]$FaultTest) -or
+        [double]$Matches[2] -lt $initialWear -or
+        [Math]::Abs([double]$Matches[3]-$initialDistance-2*$Cycles*$Travel) -gt .05*$Cycles){throw 'Unexpected service totals.'}
+    if($FaultTest){
+        foreach($name in 'leak','repair','refill'){
+            if(@($lines -match "Service $name PASS ").Count -ne 1){throw "Missing $name check."}
+        }
+        if(!($lines -match 'Service dent 0\.\d*[1-9]') -or !($lines -match 'Service repair PASS .* residual 0\.00000')){
+            throw 'Missing dent or straightening result.'
+        }
     }
 }
 if($Hydraulics){
@@ -68,7 +91,7 @@ for($i=0;$i -lt $rows.Count;$i++){
         $distance=[double]$Matches[5]
         if(![double]::IsFinite($stress+$speed+$damage+$loss+$distance) -or $stress -le 0 -or $speed -le 0 -or
             $damage -lt $fatigue -or $loss -lt $wear -or $damage -ge 1 -or $loss -ge 1 -or
-            [Math]::Abs($distance-($i+1)*$Travel) -gt .05*($i+1)){throw "Unexpected rod sample at stroke $($i+1)"}
+            [Math]::Abs($distance-$initialDistance-($i+1)*$Travel) -gt .05*($i+1)){throw "Unexpected rod sample at stroke $($i+1)"}
         $fatigue=$damage
         $wear=$loss
         $r|Add-Member -NotePropertyMembers @{RodMPa=$stress;SpeedMS=$speed;FatigueFraction=$damage;WearFraction=$loss;TravelTotalM=$distance;ReservoirFluidKg=$fill;ChamberFluidKg=$chamber}

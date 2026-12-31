@@ -20,6 +20,8 @@ param(
     [ValidateRange(0.01,100000)][double]$ReservoirL=100,
     [ValidateRange(0.01,100000)][double]$PumpKW=250,
     [ValidateRange(1,20)][int]$LiftCycles=1,
+    [ValidateRange(0.001,0.05)][double]$DentMetres=.04,
+    [ValidateRange(0.1,100)][double]$LeakAreaMm2=10,
     [ValidateRange(0.01,100000)][double]$YieldMPa=250,
     [ValidateRange(0.01,100000)][double]$ReferenceMPa=80,
     [ValidateRange(1,1000000000)][double]$FatigueCycles=100000,
@@ -295,7 +297,7 @@ Write-Asset Unlock (Read-Base 'System/Configurations/ProgressionInitialUnlockCon
     Blocks=New-SetChange $unlocks;BlockKinds=New-SetChange $kinds
 } Override
 Save-Json "$out/ContentIds.json" $ids
-if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;YieldMPa=$YieldMPa;ReferenceMPa=$ReferenceMPa;FatigueCycles=$FatigueCycles;WearMetres=$WearMetres;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
+if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;ServiceId=[guid]::NewGuid();DentMetres=$DentMetres;LeakAreaMm2=$LeakAreaMm2;YieldMPa=$YieldMPa;ReferenceMPa=$ReferenceMPa;FatigueCycles=$FatigueCycles;WearMetres=$WearMetres;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
 $helper=@'
 using System;
 using System.Linq;

@@ -91,6 +91,7 @@ public sealed partial class BlockObserver
         void Detach()
         {
             damageTargets.Remove(id);
+            appliedDents.Remove(id);
             try { CubeBlockComponent.OnBeforeTakingDamageSignal.Unsubscribe(entity,Before); }
             catch(Exception ex) { Report(ex); }
             try { CubeBlockComponent.OnAfterTakingDamageSignal.Unsubscribe(entity,After); }

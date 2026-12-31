@@ -1,4 +1,4 @@
-# SE2SDK 0.32.2-alpha
+# SE2SDK 0.32.3-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -17,7 +17,7 @@ For command-line generation use a custom Piston with centered pivots, large conv
 -BlockType Piston -CustomBody -JointRange 4 -ShaftWidth 0.75 -JointPorts Large -Assembly Lift -PressureMPa 20 -BoreMm 100 -RodMm 40 -FlowLpm 1200 -PumpKW 250 -ReservoirL 100 -LoadPlates 300 -LiftCycles 10 -TestInGame
 ```
 
-### Protected lifts in 0.32.2
+### Protected lifts in 0.32.3
 
 Use **LiftRotor** with **Rotor target** in degrees relative to home and a **Deck limit** in kg including the empty deck. Defaults are 60° and 20,000 kg. The SDK uses timed rotation during each stroke and corrects the final angle from encoder readings. A failed check stops the sequence.
 
@@ -25,7 +25,9 @@ New Lift and LiftRotor projects generate a hydraulic pump, reservoir, straight p
 
 **Rod yield**, **Stress range**, **Cycles at range** and **Rated travel** are configurable on Actuator. The defaults are 250 MPa, 80 MPa, 100,000 cycles and 50,000 m. The model assumes equal loading and a half-second acceleration ramp. Each completed stroke counts as one stress cycle. Pressure scales sliding wear. The disposable test starts with fresh rods. A trip stops the sequence and may leave cargo on the deck. For an accelerated wear test use the preset with three cycles, 300 plates, rated travel 3 m and fault testing Off. Look for a Wear trip after the first round trip.
 
-**Trip + detach tests** defaults to Off. To exercise faults in a disposable world use On or add `-FaultTest On -Assembly LiftRotor -MaximumKg 20000 -TargetDegrees 60` in place of the Assembly argument above. The test lowers a separate controller's limit, disables and restores the motor, emergency-stops a loaded jog, resets and homes the lift. It also checks synthetic yield, fatigue and wear limits. After unloading, it detaches a support and destroys the generated pipe. Discard the rig after that test. From the kit folder, run `pwsh ./Verify-Lift.ps1 -LogPath <log> -Cycles 3 -Turntable -FaultTest -Hydraulics` for a three-cycle LiftRotor fault run.
+**Repair + rupture tests** defaults to Off. To exercise faults in a disposable world use On or add `-FaultTest On -Assembly LiftRotor -MaximumKg 20000 -TargetDegrees 60` in place of the Assembly argument above. The test lowers a separate controller's limit, disables and restores the motor, emergency-stops a loaded jog, resets and homes the lift. It dents a real pipe, drains the reservoir for a simulated one-second leak, checks the interlock, grinds and rewelds the pipe, straightens the dent and consumes a spare steel plate for a seal before refilling from test stock. The default dent command is 0.04 m and the default opening is 10 mm². The centroid offset logged by SE2 differs from the displacement command. It also checks synthetic yield, fatigue and wear limits. After unloading, it detaches a support and destroys the generated pipe. Discard the rig after that test. From the kit folder, run `pwsh ./Verify-Lift.ps1 -LogPath <log> -Cycles 3 -Turntable -FaultTest -Hydraulics -Service` for a three-cycle LiftRotor fault run.
+
+The generated Motion.json stores a ServiceId. Use the same project, mod ID, saved world, grid name, block type, position and serial to continue its history. A freshly generated project gets a new serial. Legacy projects without a serial start a fresh test record each launch. Save data lives in the mod settings folder outside the SE2 save. The last 128 events are retained. Back up both locations together.
 
 ## Live development in 0.31
 
@@ -74,7 +76,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.2-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.3-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
