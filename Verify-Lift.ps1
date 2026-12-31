@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -23,6 +23,13 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
     $initialCount=[long]$Matches[1]
     $initialWear=[double]$Matches[2]
     $initialDistance=[double]$Matches[3]
+}
+if($RestoredDent -and !($lines -match 'Service restored dent PASS 0\.0*[1-9]')){throw 'Missing restored shape.'}
+if($StressTest){
+    if(!($lines -match 'Maintenance terminal PASS .* stop/reset') -or !($lines -match 'Service spray [1-9]\d* frames')){throw 'Missing terminal or spray.'}
+    $hit=@($lines -match 'Service automatic damage')
+    if($hit.Count -ne 1 -or $hit[0] -notmatch 'damage (\S+) MPa (\S+) to (\S+) HP shift (\S+)'){throw 'Missing damage sample.'}
+    if(!([double]$Matches[1] -ge 10 -and [double]$Matches[2] -gt [double]$Matches[3] -and [double]$Matches[4] -gt .00001)){throw 'No overload damage.'}
 }
 if($Service){
     if($null -eq $initialCount){throw 'Missing initial service record.'}

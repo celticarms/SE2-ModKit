@@ -128,11 +128,15 @@ public sealed partial class BlockObserver
                     LoaderRuntime.Log($"Lift planet {planet.Name} radius {planet.MaximumRadius} camera distance {Vector3D.Distance(center,origin)}");
                     up=(Vector3)radial;
                     forward=Vector3.Normalize(Vector3.Cross(up,Math.Abs(up.Y)<.95?Vector3.UnitY:Vector3.UnitX));
+                    var sight=(Vector3)aim.direction;
+                    var horizontal=sight-up*Vector3.Dot(sight,up);
+                    if(horizontal.LengthSquared()>.01f)forward=Vector3.Normalize(horizontal);
                     var across=Vector3.Normalize(Vector3.Cross(forward,up));
                     var physics=Session.SessionComponents.Components.OfType<Keen.VRage.Physics.IPhysics>().First();
                     bool suitable=false;
                     for(int sample=0;sample<32;sample++){
-                        var spot=aim.origin+forward*(float)(32*Math.Cos(sample*Math.PI/16))+across*(float)(32*Math.Sin(sample*Math.PI/16));
+                        var spot=sample<5?aim.origin+forward*(16+sample*3)-across*2.5f:
+                            aim.origin+forward*(float)(32*Math.Cos(sample*Math.PI/16))+across*(float)(32*Math.Sin(sample*Math.PI/16));
                         double Height(double offset){
                             var from=spot+radial*30+across*(float)offset;
                             var hits=QueryPhysics(physics,Point(from),Point(from-radial*350));

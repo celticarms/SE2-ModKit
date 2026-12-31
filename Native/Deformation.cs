@@ -33,7 +33,7 @@ public sealed partial class BlockObserver
         var margin=new Vector3(.25f);
         var interior=new BoundingBox(box.Min+margin,box.Max-margin);
         float before=Read();
-        if(offset==null)return new(before,before);
+        if(offset==null)return new(before,before){HitPoints=block.AbsoluteHealth};
         if(offset==0){
             if(appliedDents.Remove(id,out var dent) && (dent.Offset-Offset()).Length()<.000001f){
                 DeformationsHelper.DeformBonesInBoxInGivenDirection(interior,bones,new Vector3(0,dent.Distance,0));
@@ -46,6 +46,6 @@ public sealed partial class BlockObserver
                 new Vector3(0,-offset.Value,0));
             appliedDents[id]=(offset.Value,Offset());
         }
-        return new(before,Read());
+        return new(before,Read()){HitPoints=block.AbsoluteHealth};
     }
 }

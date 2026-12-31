@@ -1,6 +1,9 @@
 namespace SE2ML;
 
-public readonly record struct DeformationReading(float BeforeMetres,float AfterMetres);
+public readonly record struct DeformationReading(float BeforeMetres,float AfterMetres)
+{
+    public float HitPoints { get; init; }
+}
 internal static class DeformationAccess
 {
     internal static Func<long,long,float?,CancellationToken,Task<DeformationReading>>? Change;

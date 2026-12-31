@@ -108,15 +108,39 @@ internal static class StudioDiagnostics
         var controller=new ProtectedMachine(mechanism,maxKg,Mass,Inspect);
         var jog=axes.Select(a=>new AxisDrive(a,.1f)).ToArray();
         Task<bool> Jog(ProtectedMachine m)=>m.DriveAsync(jog,TimeSpan.FromMilliseconds(300),ct);
+        var damage=new ServiceDamage(pipe??lead,serial);
+        var rodDamage=new ServiceDamage(lead,serial);
+        var panel=new MaintenanceTerminal(lead,journal,station,damage,controller,from,plate,rodDamage);
+        ct.Register(panel.Dispose);
+        if(rodDamage.Saved!=null){
+            var restored=await rodDamage.RestoreAsync(ct);
+            if(!(restored.AfterMetres>.00001f))throw new InvalidOperationException("Rod deformation missing");
+            api.Log($"Service restored dent PASS {restored.AfterMetres:F8} m");
+            if(!faults)throw new InvalidOperationException("Inspect and straighten the saved rod using Maintenance before retesting.");
+            if((await rodDamage.RepairAsync(ct)).AfterMetres>.00001f)throw new InvalidOperationException("Rod repair failed");
+        }
+        if(faults){
+            var fields=panel.Controls(lead);
+            fields.Single(x=>x.Field.Id=="stop").Write!(new());
+            if(controller.Fault!=MachineFault.EmergencyStop)throw new InvalidOperationException("Maintenance stop failed");
+            fields.Single(x=>x.Field.Id=="reset").Write!(new());
+            if(controller.Fault!=MachineFault.None)throw new InvalidOperationException("Maintenance reset failed");
+            api.Log($"Maintenance terminal PASS {fields.Count} fields stop/reset");
+        }
         if(faults && pipe!=null){
             float depth=(float)Setting("DentMetres",.04);
             var leak=new HydraulicLeak(Setting("LeakAreaMm2",10));
-            var dent=await pipe.DentAsync(depth,ct);
+            // The disposable test section has a deliberately low rating. Thin-wall hoop stress p*r/t.
+            double hoop=Force()/(Math.PI*cylinder.BoreMm*cylinder.BoreMm*.25)*10;
+            var sample=await damage.ObserveAsync(hoop,hoop*.95,depth,token:ct);
+            var dent=sample?.Shape??await damage.RestoreAsync(ct);
+            api.Log($"Service hoop stress {hoop:F3} MPa");
             await Task.Delay(600,ct);
             float shift=(await pipe.InspectDeformationAsync(ct)).AfterMetres;
-            if(!(shift>.00001f && dent.BeforeMetres<.00001f))throw new InvalidOperationException($"No measured dent {dent}");
+            if(!(shift>.00001f && (sample==null || dent.BeforeMetres<.00001f)))throw new InvalidOperationException($"No measured dent {dent}");
             journal.Record(ServiceAction.Dent,dentMetres:shift);
             api.Log($"Service dent {shift:F8} m");
+            using var spray=new LeakSpray(pipe,leak.AreaMm2);
             decimal loss=await station.LeakAsync(leak,cylinder.PressureMPa,TimeSpan.FromSeconds(1),ct);
             await Task.Delay(600,ct);
             if(loss<=0 || station.ReservoirLitres!=fill-loss)throw new InvalidOperationException("Leak inventory mismatch");
@@ -124,12 +148,16 @@ internal static class StudioDiagnostics
             if(await Jog(controller) || controller.Fault!=MachineFault.FluidLoss || controller.TryReset())
                 throw new InvalidOperationException($"Leak interlock {controller.Fault}");
             api.Log($"Service leak PASS lost {loss:F3} L remaining {station.ReservoirLitres:F3} L blocked");
+            await Task.Delay((int)Math.Clamp(Setting("ViewMs",2500),0,30000),ct);
+            api.Log($"Service spray {spray.Frames} frames");
+            if(spray.Frames<1)throw new InvalidOperationException("No spray frames");
+            spray.Dispose();
             var grind=await pipe.GrindAsync(from,.15f,false,ct);
             if(grind.Status!="Ground" || grind.Components.Length==0)throw new InvalidOperationException($"Service grind {grind}");
             var welded=await pipe.WeldAsync(from,grind.Before-grind.After,false,ct);
             if(welded.Status!="Welded" || welded.After!=1)throw new InvalidOperationException($"Service weld {welded}");
             journal.Record(ServiceAction.Welded);
-            var fixedShape=await pipe.StraightenAsync(ct);
+            var fixedShape=await damage.RepairAsync(ct);
             await Task.Delay(500,ct);
             float residual=(await pipe.InspectDeformationAsync(ct)).AfterMetres;
             if(!(residual<=.00001f))throw new InvalidOperationException($"Service dent remains {fixedShape} {residual}");
@@ -202,8 +230,11 @@ internal static class StudioDiagnostics
                 float initial=Angle();
                 if(rotor!=null && target!=0)cmd=cmd.Append(new AxisDrive(rotor,(float)(sign*target/(plan.Seconds+1))));
                 var started=Environment.TickCount64;
-                if(!await controller.DriveAsync(cmd,TimeSpan.FromSeconds(plan.Seconds+1),ct))
+                if(!await controller.DriveAsync(cmd,TimeSpan.FromSeconds(plan.Seconds+1),ct)){
+                    if(controller.Fault==MachineFault.Yield)
+                        await rodDamage.ObserveAsync(model.Evaluate(life,Force()).AxialMPa,rating.YieldMPa,.02f,.02f,ct);
                     throw new InvalidOperationException($"Lift stopped {controller.Fault}. Separation {peak:F4}.");
+                }
                 await Task.Delay(400,ct);
                 if(rotor!=null){
                     double goal=home+(sign>0?target:0);
@@ -215,6 +246,10 @@ internal static class StudioDiagnostics
                     double delta=Math.IEEERemainder(Angle()-initial,2*Math.PI);
                     api.Log($"Lift turntable delta {delta:F4} rad");
                     if(Math.Abs(target)>.11 && !(Math.Abs(delta)>.1))throw new InvalidOperationException("Turntable did not move");
+                }
+                if(sign>0 && cycle==1){
+                    api.Log("Lift extended inspection");
+                    await Task.Delay((int)Math.Clamp(Setting("ViewMs",2500),0,30000),ct);
                 }
                 var end=Platform().Origin;
                 var start=before.Origin;
@@ -237,6 +272,8 @@ internal static class StudioDiagnostics
                 life=reading.Life;
                 journal.Record(ServiceAction.Stroke,life);
                 api.Log($"Lift rod {reading.AxialMPa:F5} MPa speed {peakSpeed:F5} m/s fatigue {life.Fatigue:E8} wear {life.Wear:E8} travel {life.TravelMetres:F5} m");
+                if(await rodDamage.ObserveAsync(reading.AxialMPa,rating.YieldMPa,.02f,.02f,ct) is {} hit)
+                    api.Log($"Rod overload {hit.HitPoints} HP");
                 if(reading.Fault!=MachineFault.None){
                     controller.Trip(reading.Fault);
                     if(await Jog(controller))throw new InvalidOperationException("Rod trip bypass");
@@ -252,6 +289,18 @@ internal static class StudioDiagnostics
         if(Stock(from)!=plates || Stock(to)!=0 || Math.Abs(Mass()-empty)>1 || Math.Abs(tank.Litres-tank.Capacity)>.0001)
             throw new InvalidOperationException("Final cargo, mass or fluid mismatch.");
         if(faults){
+            if(pipe!=null){
+                double stress=model.Evaluate(life,Force()).AxialMPa;
+                float hp=(await lead.InspectDeformationAsync(ct)).HitPoints;
+                const double testYield=10;
+                if(await rodDamage.ObserveAsync(5,testYield,.03f,.02f,ct)!=null)throw new InvalidOperationException("Premature damage");
+                var overloadHit=await rodDamage.ObserveAsync(stress,testYield,.03f,.02f,ct);
+                if(await rodDamage.ObserveAsync(stress,testYield,.03f,.02f,ct)!=null)throw new InvalidOperationException("Repeated damage");
+                await Task.Delay(800,ct);
+                float remaining=(await lead.InspectDeformationAsync(ct)).HitPoints;
+                api.Log($"Service automatic damage {stress:F4} MPa {hp} to {remaining} HP shift {overloadHit?.Shape.AfterMetres}");
+                if(overloadHit==null || !(remaining<hp))throw new InvalidOperationException("No overload damage detected");
+            }
             if(!await api.RequestConnectionAsync(axes.Single(a=>a.Id!=lead.Id).Id,ConnectionCommand.Detach,ct))
                 throw new InvalidOperationException("Detach refused");
             await Task.Delay(800,ct);

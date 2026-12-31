@@ -1,4 +1,22 @@
-# SE2ML 0.32.3 scripting guide
+# SE2ML 0.32.4 scripting guide
+
+## Serviceable machinery
+
+Keep one ServiceDamage instance per component. Supply a stable, nonempty service serial and call RestoreAsync once when binding the owned block. The saved command is replayed only on a clean shape. Read HitPoints on the returned DeformationReading for the live native health sample.
+
+```csharp
+var rod = new ServiceDamage(piston, serial);
+await rod.RestoreAsync(ct);
+// Run this part for each load sample from your machine.
+var hit = await rod.ObserveAsync(stressMPa, yieldMPa, .03f, .02f, ct);
+if (hit != null) api.Log($"Overload requested {hit.HitPoints} HP damage");
+```
+
+The first sample at or above yield requests a dent (up to 50 mm) and optionally up to 10% of current health. Actual health loss depends on the game and damage filters. A recorded dent suppresses repeat hits until RepairAsync confirms residual displacement within 0.01 mm. Straightening does not replace lost HP. Inspect a mismatched shape before continuing. Serialize calls on each instance.
+
+Create `new LeakSpray(pipe, leak.AreaMm2)` during discharge. Dispose it when the leak ends. The animated client overlay draws through geometry. Fluid loss comes from a separate call to HydraulicStation.LeakAsync.
+
+Register `new MaintenanceTerminal(lead, journal, station, pipeDamage, controller, stock, spareId, rod)` for the selected lead block. The optional rod takes priority for straightening. Refresh readings after a repair. Keep the registration until teardown and dispose it on world unload. See the working bindings in SE2SDK/StudioDiagnostics.cs.txt.
 
 ## Deformation, service history and leaks
 

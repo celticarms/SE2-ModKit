@@ -1,6 +1,10 @@
-# SE2SDK 0.32.3-alpha
+# SE2SDK 0.32.4-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Piston inspection in 0.32.4
+
+Generate a fresh piston body to include the overlapping guide. Existing exported models stay unchanged. Set **Inspection pause (ms)** between 0 and 30000 to hold at full extension on the first cycle and during the fault-test spray. The default is 2500. Select the lead piston to use the Maintenance tab. Stop motion before servicing. The destructive fault sequence automates repairs, then detaches a support and ruptures a pipe. Use a disposable test world. Repeat with the same project and ServiceId to check dent recovery.
 
 ## Survival cargo lift in 0.32
 
@@ -17,7 +21,7 @@ For command-line generation use a custom Piston with centered pivots, large conv
 -BlockType Piston -CustomBody -JointRange 4 -ShaftWidth 0.75 -JointPorts Large -Assembly Lift -PressureMPa 20 -BoreMm 100 -RodMm 40 -FlowLpm 1200 -PumpKW 250 -ReservoirL 100 -LoadPlates 300 -LiftCycles 10 -TestInGame
 ```
 
-### Protected lifts in 0.32.3
+### Protected lifts in 0.32.4
 
 Use **LiftRotor** with **Rotor target** in degrees relative to home and a **Deck limit** in kg including the empty deck. Defaults are 60° and 20,000 kg. The SDK uses timed rotation during each stroke and corrects the final angle from encoder readings. A failed check stops the sequence.
 
@@ -76,7 +80,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.3-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.4-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

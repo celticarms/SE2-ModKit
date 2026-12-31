@@ -67,6 +67,7 @@ internal sealed partial class Studio
         Field("MaximumKg","Deck limit (kg)","20000");
         Field("DentMetres","Test dent (m)","0.04");
         Field("LeakAreaMm2","Test leak (mm²)","10");
+        Field("ViewMs","Inspection pause (ms)","2500");
         Field("YieldMPa","Rod yield (MPa)","250");
         Field("ReferenceMPa","Stress range (MPa)","80");
         Field("FatigueCycles","Cycles at range","100000");
@@ -141,7 +142,7 @@ internal sealed partial class Studio
                 ["HeadShiftX"]="0",["HeadShiftZ"]="0",["JointPorts"]="Large",["Sweep"]="Full stroke",
                 ["JointRange"]="4",["ShaftWidth"]="0.75",["BoreMm"]="100",["RodMm"]="40",
                 ["PressureMPa"]="20",["FlowLpm"]="1200",["PumpKW"]="250",["ReservoirL"]="100",
-                ["LoadPlates"]="300",["LiftCycles"]="10",["MaximumKg"]="20000",["TargetDegrees"]="60",["FaultTest"]="Off",["DentMetres"]="0.04",["LeakAreaMm2"]="10",["YieldMPa"]="250",["ReferenceMPa"]="80",["FatigueCycles"]="100000",["WearMetres"]="50000"
+                ["LoadPlates"]="300",["LiftCycles"]="10",["MaximumKg"]="20000",["TargetDegrees"]="60",["FaultTest"]="Off",["DentMetres"]="0.04",["LeakAreaMm2"]="10",["ViewMs"]="2500",["YieldMPa"]="250",["ReferenceMPa"]="80",["FatigueCycles"]="100000",["WearMetres"]="50000"
             })inputs[key].Text=value;
             status.Text="Lift preset applied. Choose a fresh project name before testing.";
     }

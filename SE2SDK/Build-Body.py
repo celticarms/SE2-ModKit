@@ -17,9 +17,10 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     def box(name,loc,size,mat=steel,tilt=0):
         if lod==last:
-            if name!='Base' or loc[1]<0: return
-            loc=(0,0,0)
-            size=(2.48,4.98,4.98)
+            if name=='Base' and loc[1]>0:
+                loc=(0,0,0)
+                size=(2.48,4.98,4.98)
+            elif name!='Guide': return
         if lod==2 and name in ("Stripe","Rim","Rib","Status","Spindle"): return
         if lod>=2: mat=steel
         if lod==1 and mat in ("Chrome","EmissiveGreen"): mat=dark
@@ -35,6 +36,18 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
         bevel=obj.modifiers.new('Machined edge','BEVEL')
         bevel.width=min(0.035,min(size)*0.18)
         bevel.segments=2
+    # A fixed gland overlaps the first telescoping stage. Use metres independent
+    # of the base scaling. At rest the gland nests within the lift head.
+    if '--shaft' in sys.argv:
+        shaft=float(sys.argv[sys.argv.index('--shaft')+1])
+        width=min(min(dims[0],dims[2])*.90,shaft*1.28)
+        reach=min(.36,dims[1]*.2)
+        def gland(name,offset,height,w,mat):
+            box(name,(0,2.5+offset/scale[1],0),(w/scale[0],height/scale[1],w/scale[2]),mat)
+        gland('Guide',(reach-.08)/2,reach+.08,width,dark)
+        if lod<last:
+            gland('Gland',.047,.094,width*1.09,steel)
+            gland('Seal',reach-.055,.06,width*1.04,accent)
     broken=stage in ['Damaged','Fracture']
     for side in [-1,1]:
         box('Base',(0,side*2.33,0),(2.46,.32,4.97),dark)
@@ -81,6 +94,7 @@ for stage in ['Frame','Assembly','Body','Damaged','Fracture']:
         import bmesh
         points=[]
         for ob in objects:
+            if ob.name in ('Guide','Gland','Seal'): continue  # visual overlap only
             for vert in ob.data.vertices:
                 x,y,z=ob.matrix_world@vert.co
                 points.append((x-.125,z-.125,-y-.125))

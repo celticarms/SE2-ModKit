@@ -70,6 +70,8 @@ The [0.32 test report](releases/0.32.0-alpha.md) and [20 stroke measurements](re
 
 The working design uses separate static supports embedded in terrain. Earlier runs with airborne supports failed when Survival converted a base to a dynamic body. [0.32.1](releases/0.32.1-alpha.md) adds absolute angle feedback, a powered motor and inventory-backed hydraulic vessels. The Survival test covers power loss, overload refusal, an emergency stop with recovery and a detached support. [0.32.2](releases/0.32.2-alpha.md) adds dedicated hydraulic definitions, pipe rupture tests, axial rod stress, fatigue and wear. [0.32.3](releases/0.32.3-alpha.md) adds grid bone deformation, component repair, pressure-based leaks and service journals. Obstruction, asymmetric structural loads, fatigue calibration and restoring deformation across archived save rollbacks remain open.
 
+[0.32.4](releases/0.32.4-alpha.md) adds a generated piston guide, persistent deformation, leak spray, sampled stress damage and a Maintenance tab. Remaining machinery checks include alternate shaft sizes, native save reloads and manual terminal interaction.
+
 ### 0.33 · Multiplayer
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.
