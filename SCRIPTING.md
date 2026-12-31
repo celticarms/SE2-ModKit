@@ -1,4 +1,24 @@
-# SE2ML 0.33.4 scripting guide
+# SE2ML 0.33.5 scripting guide
+
+## Production scheduling
+
+Call `api.GetConnectorPair(localConnectorId)` to inspect an attached, reciprocal pair. Pass it to `await api.RouteConnectorAsync(pair, source, destination, item, amount, preview: true, token: ct)`. Repeat with preview false to move. Both grids must be editable. The simulation checks the pair again and looks for a directed physical path through those exact blocks. Reacquire the pair after undocking. A changed pair can return DockChanged, lost endpoints can be unavailable and a lost source can throw InvalidOperationException. This API leaves connector state alone.
+
+```csharp
+ProductionSchedule plan = new(gridId, buffer, destination,
+    [new(smelterId, steelRecipe, steelPlate, 8),
+     new(assemblerId, heavyRecipe, heavyPlate, 2)],
+    [new("Heavy plate", heavyPlate, 6, 80)], ReserveMW: 1);
+var preview = await api.RunScheduleAsync(plan, token: ct);
+// Inside WorldLoaded, with a ProductionReport? field named latest
+var hud = api.AddProductionDashboard(() => Volatile.Read(ref latest));
+var job = api.ScheduleProduction(plan, TimeSpan.FromSeconds(2),
+    report => Volatile.Write(ref latest, report));
+```
+
+Use item and recipe GUIDs from RecipeCatalog. Bind one recipe per product and up to 64 stages and 64 distinct orders on one grid. The buffer holds raw materials and intermediate stock. Supply imported ore separately via connector routing. Set RequirePhysicalPath for strict conveyor checks. Each pass follows missing inputs down to the first actionable stage. Higher numbers run first, ties follow declaration order, and a blocked order yields to other work. The scheduler performs at most one feed, enqueue or delivery per pass. Preview reports that next action. A busy machine keeps its queue. Outputs can drain while power is low.
+
+ReserveMW protects measured electrical headroom after allowing for the selected machine's additional demand. Missing samples, unmet required inputs and insufficient headroom hold new work. This is a snapshot, with no exclusive claim over power or stock. Monitor OrderReport for the selected machine, missing item and shortage. The HUD shows the first five orders. Dispose the job and HUD when finished. Rebind after a topology change or world load. See [ProductionDesk](SE2SDK/Examples/ProductionDesk.cs) for command handling.
 
 ## Production fleets and network routes
 

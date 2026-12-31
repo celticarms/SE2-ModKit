@@ -137,8 +137,10 @@ public sealed partial class BlockObserver
             if(left==0) break;
             if(!CanWrite(key.BlockId,request.Player) || !map.TryGetValue(key,out var target))
                 steps.Add(new(key,0,"Unavailable"));
+            else if(request.Dock is {} dock && !DockMatches(dock,request.Player))
+                steps.Add(new(key,0,"DockChanged"));
             else if(request.RequirePath && request.Expected==null &&
-                PhysicalPath(0,request.Source,key,source,target,token)==null)
+                PhysicalPath(0,request.Source,key,source,target,token,request.Dock)==null)
                 steps.Add(new(key,0,"NoPath"));
             else if(!related.Contains(target) || !target.GetAllRelatedInventories().Contains(source))
                 steps.Add(new(key,0,"Disconnected"));

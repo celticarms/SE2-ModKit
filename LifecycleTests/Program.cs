@@ -9,9 +9,28 @@ using SE2ML;
     Check(ModContext.DivideBatches(9,2,3,5).SequenceEqual([2,2,1]));
     Check(ModContext.DivideBatches(100,1,2,3).SequenceEqual([3,3]));
     Check(ModContext.DivideBatches(-1,1,2,3).SequenceEqual([0,0]));
+    ConnectionInfo left=new(1,2,ConnectionKind.Connector,true,3,4);
+    ConnectionInfo right=new(3,4,ConnectionKind.Connector,true,1,2);
+    Check(ConnectorPair.Match(left,right)==new ConnectorPair(1,3,2,4));
+    Check(ConnectorPair.Match(left,right with {OtherBlockId=99})==null);
+    Check(ConnectorPair.Match(left,right with {Attached=false})==null);
+    Check(ConnectorPair.Match(left,right with {GridId=2})==null);
+    ResourceInput load=new("Electricity",4,1,1);
+    Check(ModContext.ResourceHold(4,1,[load])==null);
+    Check(ModContext.ResourceHold(3,1,[load])=="PowerReserve");
+    Check(ModContext.ResourceHold(null,1,[load])=="NoPowerSample");
+    Check(ModContext.ResourceHold(9,1,[load with {Current=0}])=="UnderSupplied");
+    Check(ModContext.ResourceHold(9,1,[new("Electricity",4,0,0,false)])=="UnderSupplied");
     var ore=Guid.NewGuid();
     var bar=Guid.NewGuid();
     var part=Guid.NewGuid();
+    ProductionSchedule testPlan=new(1,new(2,0),new(3,0),[new(4,Guid.NewGuid(),part),new(5,Guid.NewGuid(),bar)],
+        [new("part",part,1,10),new("bar",bar,1,80)]);
+    Check(testPlan.Ranked()[0].Product==bar);
+    bool invalid=false;
+    try { (testPlan with {ReserveMW=float.NaN}).Ranked(); }
+    catch(ArgumentException) { invalid=true; }
+    Check(invalid);
     var smelt=new RecipeDefinitionInfo(Guid.NewGuid(),"s","s",TimeSpan.Zero,[new(ore,3)],[new(bar,2)]);
     var build=new RecipeDefinitionInfo(Guid.NewGuid(),"b","b",TimeSpan.Zero,[new(bar,3)],[new(part,1)]);
     var recipes=new RecipeCatalog([], [smelt,build],[],[]);

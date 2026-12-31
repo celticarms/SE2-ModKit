@@ -11,10 +11,16 @@ public sealed partial class BlockObserver
             map.TryGetValue(source,out var a) && map.TryGetValue(destination,out var b)
                 ? PhysicalPath(gridId,source,destination,a,b,token) : null,gridId==0?null:gridId,token);
 
+    private bool DockMatches(ConnectorPair dock,long player) =>
+        connections.TryGetValue(dock.LocalBlock,out var local) &&
+        connections.TryGetValue(dock.RemoteBlock,out var remote) &&
+        CanWrite(dock.LocalBlock,player) && CanWrite(dock.RemoteBlock,player) &&
+        ConnectorPair.Match(ReadConnection(dock.LocalBlock,local),ReadConnection(dock.RemoteBlock,remote))==dock;
+
     private readonly record struct Vertex(ConveyorSystemComponent System,int Index);
 
     private ConveyorPath? PhysicalPath(long gridId,InventoryKey source,InventoryKey destination,
-        InventoryComponent a,InventoryComponent b,CancellationToken token)
+        InventoryComponent a,InventoryComponent b,CancellationToken token,ConnectorPair? dock=null)
     {
         var systems=new Dictionary<ConveyorSystemComponent,long>();
         ConveyorSystemComponent? SystemFor(long blockId)
@@ -29,6 +35,7 @@ public sealed partial class BlockObserver
         var last=SystemFor(destination.BlockId);
         if(first==null || last==null || !first.ConveyorGraph.IsInventoryRegistered(a) ||
             !last.ConveyorGraph.IsInventoryRegistered(b)) return null;
+        if(dock!=null && (systems[first]!=dock.LocalGrid || systems[last]!=dock.RemoteGrid)) return null;
         var start=new Vertex(first,first.ConveyorGraph.GetNodeByInventory(a));
         var end=new Vertex(last,last.ConveyorGraph.GetNodeByInventory(b));
         if(!first.ConveyorGraph.GetNode(start.Index).IsEnabled || !last.ConveyorGraph.GetNode(end.Index).IsEnabled) return null;
@@ -50,6 +57,8 @@ public sealed partial class BlockObserver
             if(!peer.IsEnabled || peer.LinkDecoration is not int reverse) yield break;
             var back=other.ConveyorGraph.GetLink(reverse);
             if(back.OtherSystem!=current.System || back.OtherNodeId!=current.Index) yield break;
+            if(dock!=null && (RayEntity(node.Owner)!=dock.LocalBlock || RayEntity(peer.Owner)!=dock.RemoteBlock))
+                yield break;
             systems[other]=key.Id;
             yield return new(other,link.OtherNodeId);
         }

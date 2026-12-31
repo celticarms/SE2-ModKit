@@ -102,6 +102,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.34 · Production and logistics
 
+[0.33.5](releases/0.33.5-alpha.md) adds connector-specific routing, automatic intermediate production, priority and power checks, and the ProductionDesk HUD.
+
 [0.33.4](releases/0.33.4-alpha.md) adds linked-grid route checks, cooperative inventory reservations, dependency planning and persistent single-grid production fleets. The SDK includes FleetManager.
 
 [0.33.3](releases/0.33.3-alpha.md) adds conveyor graph searches, inventory batches, configurable production rules and grid change invalidation. StockPlanner demonstrates one step at a time.
