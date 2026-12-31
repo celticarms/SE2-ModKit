@@ -1,6 +1,6 @@
 # Playing with SE2 mods
 
-[Player ZIP · 0.35.4-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.4-alpha/SE2-Player-0.35.4-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.35.5-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.5-alpha/SE2-Player-0.35.5-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
 For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 
@@ -28,7 +28,7 @@ Checks are manual by default. Tick **Check on open** before checking a repositor
 
 ## ScriptDesk
 
-Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.4-alpha/ScriptDesk-1.4.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
+Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.35.5-alpha/ScriptDesk-1.5.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
 
 1. Use **Edit block script** in the SE2ML terminal drawer on an eligible block, then return to gameplay. For the optional command interface, copy `Mods/DevConsole.mod.dll` from the matching SDK ZIP into the Player Mods folder before launch. Press F8, enter `ScriptDesk list`, then `ScriptDesk edit 123` with your actual ID. Close F8.
 2. Choose the language in the top left. Start with `Echo(Grid);` for C#. **Check** validates without saving. **Save** installs valid code. **Run** saves valid code and executes it once.
@@ -53,7 +53,7 @@ Enter `Timer 123` in Argument using the actual ID and select **Watch**. Activate
 
 ### Link two terminals
 
-Install ScriptDesk 1.4.0. Use two working Control Panels on your own grid. Open the sender and note its block ID at the bottom, then close the editor. On the receiver, enter `Storage = Trigger + " " + Argument;` in C# mode. Set Argument to `Message 123` with the sender ID and click **Watch**. Note the receiver ID and close its editor.
+Install ScriptDesk 1.5.0. Use two working Control Panels on your own grid. Open the sender and note its block ID at the bottom, then close the editor. On the receiver, enter `Storage = Trigger + " " + Argument;` in C# mode. Set Argument to `Message 123` with the sender ID and click **Watch**. Note the receiver ID and close its editor.
 
 Reopen the sender and enter `Send(456,"ready");` with the receiver ID. **Dbg** previews the draft. Click **Next** to review recorded lines without sending anything. **Run** sends the message. Reopen the receiver to see `Message ready` in Storage. Stop the listener when done. Switching panels drops unsaved drafts.
 
@@ -61,7 +61,7 @@ Use the [navigation and debugging reference](../SCRIPTING.md#flight-and-messages
 
 ### Pause a live script
 
-With ScriptDesk 1.4.0, enter these three lines on a working Control Panel in a saved single-player world.
+With ScriptDesk 1.5.0, enter these three lines on a working Control Panel in a saved single-player world.
 
 ```csharp
 var n = 2;
@@ -72,3 +72,19 @@ Echo(n);
 Click the line number **2**. An asterisk marks the breakpoint. Choose **Run**. Use **Inspect** to cycle to n, which should read 2. Choose **Step** to execute the assignment and inspect n again. It should now read 5. Choose **Resume** to finish or **Abort** to cancel. Pausing holds the script worker for up to 90 seconds while the game keeps running.
 
 **Run** executes real commands. Use **Dbg** for a dry run. For flight experiments use a backup world and read [the powered flight limits](../SCRIPTING.md#powered-flight) before starting. Closing the editor cancels its manual run. Schedules stay active.
+
+### Save and fly a route
+
+Use a backup world. Start stopped in open space with an empty cockpit, dampeners on, and working thrusters on all six faces. Verify a clear path for the whole ship. In ScriptDesk C# mode enter the following. The first run replaces this terminal's existing route.
+
+```csharp
+var c = Find("Cockpit",0);
+var x = WorldX(c);
+var y = WorldY(c);
+var z = WorldZ(c);
+RouteClear(c);
+RouteAdd(c,x+1,y+1,z+1,0.5);
+RouteAdd(c,x,y,z,0.5);
+```
+
+Choose Run to save the two points. Then replace the code with `RouteRun(Find("Cockpit",0));` and choose Run once to fly. Abort interrupts the trip. Running that same command resumes at the first unfinished point. After both legs, use RouteReset before replaying. See [routes and attitude control](../SCRIPTING.md#routes-and-attitude-control) for limits.

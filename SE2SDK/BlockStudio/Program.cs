@@ -44,7 +44,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.35.4";
+        Text="SE2SDK  •  Block Studio 0.35.5";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;

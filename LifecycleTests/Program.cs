@@ -155,6 +155,21 @@ using SE2ML;
     BlockScript.Compile("Gyro(1,0,0.1,0)",BlockLanguage.FSharp);
     BlockScript.Compile("AutoDock(1,2,3);",BlockLanguage.JavaScript);
     Console.WriteLine("Flight commands and swept grid intersections passed.");
+    var axes355=new GridInfo(1,"ship",default,1,false,default,new(1,0,0),new(0,1,0),new(0,0,1));
+    Check(Guidance.Error(axes355,new(new(0,0,-1),new(0,1,0)))==default);
+    Check(Math.Abs(Guidance.Error(axes355,new(new(-1,0,0),new(0,1,0))).Y-Math.PI/2)<1e-5);
+    Check(Math.Abs(Guidance.Error(axes355,new(new(0,0,-1),new(-1,0,0))).Z-Math.PI/2)<1e-5);
+    Check(Math.Abs(Guidance.Error(axes355,new(new(0,1,0),new(0,0,1))).X-Math.PI/2)<1e-5);
+    Check(Guidance.GravityMargin(new(0,-10,0),[0,0,12,0,0,0])==1.2);
+    Check(Guidance.GravityMargin(new(0,10,0),[0,0,12,0,0,0])==0);
+    try{Guidance.Error(axes355,new(new(0,0,-1),new(0,0,1)));Check(false);}catch(ArgumentException){}
+    try{new ScriptRoute([],1).Validate();Check(false);}catch(ArgumentException){}
+    try{new ScriptRoute([new(default,6)]).Validate();Check(false);}catch(ArgumentException){}
+    BlockScript.Compile("RouteClear(1);RouteAdd(1,1,2,3,1);RouteRun(1);Echo(RouteNext(1));");
+    BlockScript.Compile("Align(1,0,0,-1,0,1,0)",BlockLanguage.FSharp);
+    BlockScript.Compile("Track(1,2,0,10,0,1,5);",BlockLanguage.JavaScript);
+    BlockScript.Compile("print(RouteCount(1))\nRouteReset(1)",BlockLanguage.Python);
+    Console.WriteLine("Orientation, lift margin, route validation and tracking signatures passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

@@ -100,6 +100,23 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 var guide=api.DockGuidance(id,Id(1))??throw new InvalidOperationException("Two connectors on different grids required.");
                 return name switch {"DockRange"=>guide.Range,"DockRight"=>guide.LocalOffset.X,"DockUp"=>guide.LocalOffset.Y,
                     "DockBack"=>guide.LocalOffset.Z,_=>guide.ClosingSpeed};
+            case "RouteCount":case "RouteNext":case "RouteAdd":case "RouteClear":case "RouteReset":case "RouteRun":
+                if(device?.Controller==null || station==null)throw new InvalidOperationException("Use a cockpit and a live station.");
+                if(name=="RouteCount")return (double)station.Route.Points.Length;
+                if(name=="RouteNext")return (double)station.Route.Next;
+                if(name=="RouteRun")return Defer(ct=>FollowRoute(id,ct));
+                return Defer(ct=>{
+                    Target(id);
+                    ScriptRoute Append(ScriptRoute r)=>r with {Points=[..r.Points,new ScriptWaypoint(new(N(1),N(2),N(3)),N(4))]};
+                    station.SaveRoute(name switch {
+                        "RouteClear"=>new ScriptRoute([]),
+                        "RouteReset"=>station.Route with {Next=0},
+                        _=>Append(station.Route)
+                    });
+                    return Task.CompletedTask;
+                });
+            case "Align":return Defer(ct=>Flight(id,default,1,ct,align:new(new(N(1),N(2),N(3)),new(N(4),N(5),N(6)))));
+            case "Track":return Defer(ct=>Flight(id,new(N(2),N(3),N(4)),N(5),ct,track:Id(1),seconds:(int)Integer(6,1,60)));
             case "Navigate":
                 return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct));
             case "Speed":return api.GetGrid(grid)?.Physics?.Speed??throw new InvalidOperationException("Physics unavailable.");

@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.5-alpha](releases/0.35.5-alpha.md) | Six-axis flight, alignment, detours, tracking, atmospheric control and saved routes | [v0.35.5-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.5-alpha) |
 | [0.35.4-alpha](releases/0.35.4-alpha.md) | Native flight, docking, gyro control and live breakpoints | [v0.35.4-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.4-alpha) |
 | [0.35.3-alpha](releases/0.35.3-alpha.md) | Flight guidance, atmosphere, multiple listeners, messages and debugger | [v0.35.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.3-alpha) |
 | [0.35.2-alpha](releases/0.35.2-alpha.md) | Event scripts, LCDs, timers, airlocks, batteries, connectors and ship controls | [v0.35.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.2-alpha) |

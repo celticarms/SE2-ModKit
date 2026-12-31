@@ -41,19 +41,23 @@ internal sealed partial class ScriptWorld
     private WorldPoint Location(long id)=>api.GetEntity(id)?.Position??throw new InvalidOperationException("Missing position.");
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long,byte> flying=new();
     private async Task Flight(long cockpit,WorldPoint goal,double speed,CancellationToken token,
-        long port=0,long peer=0,WorldPoint turn=default,bool brake=false)
+        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0)
     {
         if(!flying.TryAdd(grid,0))throw new InvalidOperationException("Grid is already under script control.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
+        limit.CancelAfter(TimeSpan.FromSeconds(120));
         var ct=limit.Token;
         try
         {
             Target(cockpit);
             var fields=await api.GetGravitySourcesAsync(Location(cockpit),ct).ConfigureAwait(false);
-            if((api.Planets.Length>0 && !fields.Any(x=>x.Kind==GravitySourceKind.Planet)) ||
-                !(fields.Where(x=>x.Kind==GravitySourceKind.Planet).Sum(x=>DistanceVector.Length(x.Acceleration))<=.05))
-                throw new InvalidOperationException("Requires confirmed low gravity.");
+            if(api.Planets.Length>0 && !fields.Any(x=>x.Kind==GravitySourceKind.Planet))
+                throw new InvalidOperationException("Gravity unavailable.");
+            var natural=fields.Where(x=>x.Kind==GravitySourceKind.Planet).Aggregate(default(WorldPoint),(sum,f)=>Guidance.Add(sum,f.Acceleration));
+            var legs=new Queue<WorldPoint>();
+            var offsetGoal=goal;
+            long until=Environment.TickCount64+seconds*1000L;
+            bool detoured=false;
             var engines=Match("Thrust");
             double closest=double.PositiveInfinity;
             long progress=Environment.TickCount64;
@@ -61,17 +65,30 @@ internal sealed partial class ScriptWorld
             {
                 ct.ThrowIfCancellationRequested();
                 Target(cockpit);
-                if(api.GetDevice(cockpit) is not {Occupied:false,Controller:{Parked:false,Dampeners:true,CanControlShip:true,AirDensity:0}} ||
+                if(api.GetDevice(cockpit) is not {Occupied:false,Controller:{Parked:false,Dampeners:true,CanControlShip:true,AirDensity:{} density}} ||
                    api.GetGrid(grid) is not {Physics:{Motion:RigidBodyMotion.Dynamic,TotalMass:>0} body} ship ||
-                   body.Speed>6 || (body.Gravity is {} actual && !(DistanceVector.Length(actual)<=.05)) ||
-                   DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
-                    throw new InvalidOperationException("Requires an empty, undocked, stable cockpit in vacuum with dampeners.");
+                   body.Speed>6 || DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
+                    throw new InvalidOperationException("Requires an empty, undocked, stable cockpit with dampeners.");
+                var gravity=Guidance.Local(ship,body.Gravity??natural);
+                var a=Acceleration(engines,body.TotalMass.Value);
+                if(DistanceVector.Length(gravity)>.05 &&
+                    (density<=0 || !(Guidance.GravityMargin(gravity,a)>=1.15) || turn!=default || align!=null || port!=0))
+                    throw new InvalidOperationException("Requires 15% spare lift in atmosphere. Rotate and dock in low gravity.");
+                if(align!=null)
+                {
+                    if(body.Speed>.1)throw new InvalidOperationException("Stop before alignment.");
+                    var error=Guidance.Error(ship,align);
+                    double angle=DistanceVector.Length(error);
+                    if(angle<=.012)return;
+                    turn=FlightMath.Scale(error,Math.Min(.45/angle,2.0));
+                }
                 if(turn!=default)
                 {
                     if(DistanceVector.Length(turn)>.5 || !Match("Gyroscope").Any(i=>api.GetDevice(i)?.Working==true))
                         throw new InvalidOperationException("Working gyroscope and rate up to 0.5 rad/s required.");
                     await api.PulseAsync(cockpit,default,turn,ct);
-                    return;
+                    if(align==null)return;
+                    continue;
                 }
                 long? destination=null;
                 bool ready=false;
@@ -92,12 +109,30 @@ internal sealed partial class ScriptWorld
                     goal=Location(peer);
                 }
                 var origin=Location(port==0?cockpit:port);
+                if(track!=0)
+                {
+                    if(Environment.TickCount64>=until){brake=true;track=0;}
+                    else
+                    {
+                        if(api.GetEntity(track) is not {Block:not null,Grid:{} tracked,Position:{} position} ||
+                           tracked.Id==grid || tracked.Physics is not {Speed:<=5} ||
+                           api.GetGridOwnership(tracked.Id)?.OwnerId!=api.Session?.LocalPlayerId)
+                            throw new InvalidOperationException("Tracking requires another owned slow grid.");
+                        goal=Guidance.Add(position,offsetGoal);
+                    }
+                }
                 var delta=brake?default:DistanceVector.Sub(goal,origin);
                 double range=DistanceVector.Length(delta);
                 if(!double.IsFinite(range) || range>1000 || speed is <=0 or >5)throw new ArgumentException("Choose up to 1 km and 5 m/s.");
                 bool stopping=brake || (port==0?range<=.18:ready);
                 if(stopping && body.Speed<=.035)
                 {
+                    if(track!=0){await api.PulseAsync(cockpit,default,default,ct);continue;}
+                    if(legs.TryDequeue(out var next))
+                    {
+                        goal=next;closest=double.PositiveInfinity;progress=Environment.TickCount64;
+                        continue;
+                    }
                     if(port!=0)
                     {
                         if(api.Session?.LocalPlayerId is not long viewer || Volatile.Read(ref FactoryAccess.Latch) is not {} latch ||
@@ -108,34 +143,37 @@ internal sealed partial class ScriptWorld
                     return;
                 }
                 if(range<closest-.025){closest=range;progress=Environment.TickCount64;}
-                if(!brake && Environment.TickCount64-progress>5000)throw new InvalidOperationException("No progress toward goal.");
+                if(!brake && track==0 && Environment.TickCount64-progress>5000)throw new InvalidOperationException("No progress toward goal.");
                 var motion=default(WorldPoint);
                 if(!stopping)
                 {
                     if(port!=0 && range<1.02)throw new InvalidOperationException("Connector did not become ready.");
                     var path=port==0?delta:FlightMath.Scale(delta,Math.Max(0,range-1.21)/range);
-                    if(await api.PathBlocked(ship,path,destination,peer,ct))throw new InvalidOperationException("Approach blocked. Dampeners engaged.");
-                    double Project(WorldPoint axis)=>DistanceVector.Dot(delta,axis)/range;
-                    var dir=new WorldPoint(Project(ship.Right),Project(ship.Up),Project(ship.Backward));
-                    double capacity=double.PositiveInfinity;
-                    foreach(var axis in new[]{new GridCell(1,0,0),new GridCell(0,1,0),new GridCell(0,0,1)})
+                    if(await api.PathBlocked(ship,path,destination,peer,ct))
                     {
-                        double part=axis.X*dir.X+axis.Y*dir.Y+axis.Z*dir.Z;
-                        if(Math.Abs(part)*range<.10)continue;
-                        double plus=0,minus=0;
-                        foreach(long id in engines)
-                        {
-                            if(api.GetDevice(id) is not {Working:true,ThrustOverride:0,Thruster:{Direction:var d,EffectiveForce:>0} engine})continue;
-                            int sign=axis.X*d.X+axis.Y*d.Y+axis.Z*d.Z;
-                            if(sign>0)plus+=engine.EffectiveForce.Value;
-                            if(sign<0)minus+=engine.EffectiveForce.Value;
-                        }
-                        capacity=Math.Min(capacity,Math.Min(plus,minus)/body.TotalMass.Value);
+                        if(port!=0 || track!=0 || detoured)throw new InvalidOperationException("Approach blocked.");
+                        if(body.Speed>.035){await api.PulseAsync(cockpit,default,default,ct);continue;}
+                        var bypass=await Detour(ship,delta,ct);
+                        detoured=true;
+                        legs.Enqueue(Guidance.Add(origin,bypass[1]));legs.Enqueue(goal);
+                        goal=Guidance.Add(origin,bypass[0]);closest=double.PositiveInfinity;
+                        progress=Environment.TickCount64;
+                        continue;
                     }
-                    if(!(capacity>0) || !double.IsFinite(capacity))throw new InvalidOperationException("Missing powered thrust or braking axis.");
-                    double remaining=port==0?range:Math.Max(.025,range-1.05);
-                    double wanted=FlightMath.ApproachSpeed(speed,capacity,remaining);
-                    if(body.Speed<wanted-.012)motion=dir;
+                    var local=Guidance.Local(ship,delta);
+                    double Control(int i)
+                    {
+                        double gap=Guidance.Component(local,i);
+                        if(Math.Abs(gap)<(port==0?.09:.04))return 0;
+                        double g=Guidance.Component(gravity,i);
+                        double capacity=Math.Min(a[i*2]+g,a[i*2+1]-g);
+                        if(!(capacity>0))throw new InvalidOperationException("Missing thrust or braking axis.");
+                        double remaining=port==0?Math.Abs(gap):Math.Max(.025,range-1.05);
+                        double wanted=FlightMath.ApproachSpeed(speed*Math.Abs(gap)/range,capacity,remaining);
+                        double closing=Guidance.Component(body.LinearVelocityLocal,i)*Math.Sign(gap);
+                        return closing<wanted-.01?Math.CopySign(Math.Min(1,(wanted-closing)/(.12*capacity)),gap):0;
+                    }
+                    motion=new(Control(0),Control(1),Control(2));
                 }
                 await api.PulseAsync(cockpit,motion,default,ct);
             }

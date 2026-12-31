@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.5
+
+The script controller combines sampled linear velocity, effective thrust, mass, air density and gravity projected into grid axes. Align closes the orientation loop with gyro rate requests. Detours and tracking use local guidance logic with native pilot input. The test harness applies an initial impulse only to the separate target grid. Routes use existing mod settings on the programming terminal.
+
 ## Follow-up in 0.35.4
 
 The flight controller submits bounded ControlData and AngularControlData requests on the simulation thread. Native thrust demand and grid consumption respond to movement input. The scripting path no longer writes velocity or applies impulses. Dampeners and reverse thrust handle stopping.

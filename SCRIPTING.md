@@ -1,4 +1,4 @@
-# SE2ML 0.35.4 scripting guide
+# SE2ML 0.35.5 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.4.0 with 0.35.4 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.5.0 with 0.35.5 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.4.0 and API 0.35.4 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.5.0 and API 0.35.5 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2128,9 +2128,9 @@ Dbg captures a dry run on a worker. Next replays up to 128 records with line num
 
 ### Powered flight
 
-Use an empty working cockpit on an undocked ship in vacuum with dampeners and opposing powered thrusters. Start at rest. Use a single Run. Navigate now holds the command until arrival (within 18 cm and at most 0.035 m/s), failure or cancellation. It uses short native pilot inputs and leaves the thrust override alone. The speed setting is a target and short pulses can overshoot. Keep the controller in low planetary gravity (up to 0.05 m/s²) away from artificial fields. Each flight command times out after 60 seconds. Five seconds without approach progress stops navigation.
+Use an empty working cockpit on an undocked ship with dampeners and opposing powered thrusters. Start at rest. Use a single Run. Navigate now holds the command until arrival (within 18 cm and at most 0.035 m/s), failure or cancellation. It uses short native pilot inputs and leaves the thrust override alone. The speed setting is a target and short pulses can overshoot. Rotation and docking require low gravity (up to 0.05 m/s²). Atmospheric translation requires a positive air sample and at least 15% spare thrust against gravity on each significantly loaded axis, using effective force and total mass. Stay clear of artificial fields. Each flight leg times out after 120 seconds. Five seconds without approach progress stops navigation.
 
-The controller screens the straight route using swept grid bounds and a centre ray against native colliders. It refuses a blocked route and releases input for dampening. It cannot steer around obstacles or guarantee clearance around terrain, irregular geometry and moving objects. AutoDock requires a known target ID within 25 m and lateral error within 18 cm. Use standard facing ports. Verify there is room for the entire hull at the destination. It does not rotate the ship into alignment.
+The controller screens the straight route using swept grid bounds and a centre ray against native colliders. On blockage, Navigate brakes and looks for a three-leg bypass at offsets of 3, 6, 12, 24 and 48 m. It checks all three segments before leaving the route and rechecks each approach. One bypass is allowed per waypoint. Tracking and docking stop on blockage. No terrain following or guarantee of clearance around irregular geometry or moving objects. AutoDock requires a known target ID within 25 m and lateral error within 18 cm. Use standard facing ports. Verify there is room for the entire hull at the destination. It does not rotate the ship into alignment.
 
 ### Live breakpoints
 
@@ -2185,3 +2185,29 @@ AutoDock(seat,port,peer);
 ```
 
 Check Docked and Peer on a **separate run** for post-flight status. Reads in the same run describe the situation before queued commands execute. Keep the target stationary throughout the approach. If the target moves faster than 0.08 m/s, the position check fails. The controller uses a 1.095 m centre-distance gate for the tested connector pair and requires a matching native detector reading.
+
+### Routes and attitude control
+
+Use ScriptDesk 1.5.0 with SE2API 0.35.5 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+
+| Call | Behaviour |
+|---|---|
+| Align(c,fx,fy,fz,ux,uy,uz) | At rest in low gravity, rotate the grid to the specified world forward and up directions. Forward is grid negative Z and up is positive Y. Choose nonzero, nonparallel vectors. The controller orthogonalizes up and uses short gyro commands until angular error is within 0.012 radians. Allow room for the full rotation. |
+| Track(c,target,dx,dy,dz,speed,seconds) | Follow a block on another owned grid for 1–60 seconds, using an offset in world metres. Target speed must stay at or below 5 m/s. Stop with dampeners at the end. Choose a clear offset well outside both hulls. Tracking follows position updates and can lag. |
+| RouteAdd(c,x,y,z,speed) | Append a fixed waypoint to the terminal's route. Up to 32 points, speed above zero through 5 m/s. Limit each leg to 1 km. |
+| RouteRun(c) | Run remaining legs in order. Save the next index after each successful arrival. Completion does not loop. |
+| RouteNext(c), RouteCount(c) | Zero-based next index and total points. Equal values mean no unfinished legs. |
+| RouteReset(c), RouteClear(c) | Rewind to point zero or remove every point. |
+
+Routes belong to the programming terminal and use its existing per-world local settings key. Keep the grid name and host position stable. Edits and flight are deferred commands. Reads during evaluation see the last committed route. A refused leg preserves its index. Reloading a world never launches a route automatically.
+
+```csharp
+station.SetRoute(new[] {
+    new ScriptWaypoint(firstPosition, 0.5),
+    new ScriptWaypoint(homePosition, 0.5)
+});
+var saved = station.Route;
+api.Log($"Next waypoint {saved.Next} of {saved.Points.Length}");
+```
+
+Align and Navigate can run in sequence for orientation and translation. Align uses the grid frame, independently of the cockpit's mounting direction. Recheck clearance after rotation. For example, `Align(c,0,0,-1,0,1,0);` restores the world-axis orientation. Route points store positions and speeds only.
