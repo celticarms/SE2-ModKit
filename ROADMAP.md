@@ -72,6 +72,8 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 
 [0.32.4](releases/0.32.4-alpha.md) adds a generated piston guide, persistent deformation, leak spray, sampled stress damage and a Maintenance tab. Remaining machinery checks include alternate shaft sizes, native save reloads and manual terminal interaction.
 
+[0.32.5](releases/0.32.5-alpha.md) adds general motion programs, coordinated piston and rotary feedback, sensor gates and a Shuttle starter. Future work includes collision-aware motion planning and testing branched mechanisms.
+
 ### 0.33 · Multiplayer
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.

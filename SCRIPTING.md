@@ -1,4 +1,26 @@
-# SE2ML 0.32.4 scripting guide
+# SE2ML 0.32.5 scripting guide
+
+## Coordinated mechanical programs
+
+Use live blocks from the same world. Bind one controller per connected mechanism and share it with all commands, controls and interlocks. For example, given two pistons driving the same platform and a rotary joint mounted on it, the mod can define the following sequence.
+
+```csharp
+var assembly = new AxisAssembly(left, right, table);
+var machine = new ProtectedMachine(assembly, 20000, ReadDeckMassKg, CheckInterlocks);
+var a = new MachineAxis("left", left, .35f, .006);
+var b = new MachineAxis("right", right, .35f, .006);
+var turn = new MachineAxis("index", table, .4f, .004);
+var cycle = new MachineProgram()
+    .Move("present", a.At(.5), b.At(.5), turn.At(Math.PI / 9))
+    .WaitFor("clear", IsClear, TimeSpan.FromSeconds(2))
+    .Move("park", a.At(0), b.At(0), turn.At(0));
+var result = await machine.ExecuteAsync(cycle, ct);
+if (!result.Completed) api.Log($"Stopped at {result.Step} with {result.Fault}");
+```
+
+Supply fast thread-safe callbacks returning measured kg, a MachineFault and a boolean sensor state. Use metres for piston targets and radians for rotary joints. Speed caps use the same units per second. The last constructor argument is absolute tolerance. Each move preplans a common duration, reads feedback between bursts of up to two seconds and requires two readings in tolerance. Unrestricted rotary joints use shortest travel. Each step has a 32-pass correction budget. Keep coupled axes together and monitor skew in your interlock.
+
+Programs support 1–16 connected joints and up to 128 unique steps. Include at least one move. Finish building before execution. The controller preflights all targets, monitors interlocks and rejects overlapping commands. A sensor timeout latches SensorTimeout. Fix the cause and call TryReset before retrying. EmergencyStop interrupts a running sequence. Caller or world cancellation can throw OperationCanceledException. Stopping leaves the axes where they stopped. Rebind on topology changes. No collision planning, hydraulic accounting or wear calculation is implied by a move.
 
 ## Serviceable machinery
 

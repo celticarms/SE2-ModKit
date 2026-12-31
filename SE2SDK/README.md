@@ -1,6 +1,10 @@
-# SE2SDK 0.32.4-alpha
+# SE2SDK 0.32.5-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Mechanical programs in 0.32.5
+
+Start with Examples/Shuttle or the Shuttle Visual Studio template. Use an isolated test piston with a clear path, 25 cm of spare travel and a moving grid below 5,000 kg. Run the command in the starter table below. The sample only moves on request. See SCRIPTING.md for a three-axis example. The LiftRotor fault test exercises preflight, a sensor timeout and a loaded indexing move when range is at least 1 m and the turn exceeds 0.1 rad.
 
 ## Piston inspection in 0.32.4
 
@@ -41,6 +45,7 @@ Open **API.html** from the extracted SDK. Press / to search for a type or member
 | --- | --- |
 | Pulse | Set a breakpoint in Sample and edit the revision returned by its command. |
 | GridEvents | Observe block changes as you build. |
+| Shuttle | Run a 25 cm round trip on an isolated piston with `Shuttle cycle <piston ID>`. Use `Shuttle stop` to interrupt it. |
 | PowerWatch | Inspect the power supply. |
 | StockReport | Read inventory totals after streaming. |
 | StationMonitor | Explore the HUD and saved settings. |
@@ -80,7 +85,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.4-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.5-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

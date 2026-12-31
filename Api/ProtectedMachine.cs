@@ -1,10 +1,10 @@
 namespace SE2ML;
 
-public enum MachineFault { None, EmergencyStop, Overload, MechanicalFailure, PowerLoss, FluidLoss, DriveRefused, PositionError, SensorFailure, Yield, Fatigue, Wear }
+public enum MachineFault { None, EmergencyStop, Overload, MechanicalFailure, PowerLoss, FluidLoss, DriveRefused, PositionError, SensorFailure, Yield, Fatigue, Wear, SensorTimeout }
 
 /// <summary>One controller per assembly. Interlocks are sampled before, during and after motion.
 /// Route all moves through this instance. A trip cancels its leases and requires an explicit reset.</summary>
-public sealed class ProtectedMachine
+public sealed partial class ProtectedMachine
 {
     readonly AxisAssembly assembly;
     readonly Func<double> load;

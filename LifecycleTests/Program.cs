@@ -25,6 +25,18 @@ Console.WriteLine("Scripting API and loader dependency checks passed");
     try{rod.Evaluate(new(double.NaN,0,0),0);throw new Exception("Corrupt life accepted");}
     catch(ArgumentOutOfRangeException){}
     Console.WriteLine("Rod stress, signed load range, fatigue accumulation and pressure wear checks passed");
+    var slide=new PistonReading(1,0,0,4);
+    Check(MachineAxis.LinearError(slide,4)==3 && MachineAxis.LinearError(slide,0)==-1);
+    Check(double.IsNaN(MachineAxis.LinearError(slide,4.01)));
+    Check(double.IsNaN(MachineAxis.LinearError(slide with {Position=float.NaN},1)));
+    var program=new MachineProgram().WaitFor("gate",()=>true,TimeSpan.FromSeconds(1));
+    try{program.WaitFor("gate",()=>false,TimeSpan.FromSeconds(1));throw new Exception("Duplicate step accepted");}
+    catch(ArgumentException){}
+    try{program.Move("empty");throw new Exception("Empty move accepted");}
+    catch(ArgumentException){}
+    try{program.WaitFor("zero",()=>true,TimeSpan.Zero);throw new Exception("Empty timeout accepted");}
+    catch(ArgumentOutOfRangeException){}
+    Console.WriteLine("Machine program step validation, encoder and linear limit checks passed");
     var rotary=new HingeReading(3,0,-3,3,false,1,0,false);
     Check(Math.Abs(ProtectedMachine.AngularError(rotary,-3)-(Math.Tau-6))<1e-9);
     Check(ProtectedMachine.AngularError(rotary with {Limited=true},-3)==-6);

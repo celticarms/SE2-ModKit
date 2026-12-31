@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -23,6 +23,18 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
     $initialCount=[long]$Matches[1]
     $initialWear=[double]$Matches[2]
     $initialDistance=[double]$Matches[3]
+}
+if($MachineProgram){
+    if(@($lines -match 'Machine guards PASS preflight and timeout').Count -ne 1){throw 'Missing motion guards.'}
+    foreach($phase in 'index','program PASS'){
+        $sample=@($lines -match "Machine $phase ")
+        if($sample.Count -ne 1 -or $sample[0] -notmatch 'left (\S+) right (\S+) angle (\S+)(?: goal (\S+))?$'){throw "Missing $phase feedback."}
+        $expected=if($phase -eq 'index'){.5}else{0}
+        $goal=if($phase -eq 'index'){if(!$Matches[4]){throw 'Missing angle goal.'};[double]$Matches[4]}else{0}
+        if(!([Math]::Abs([double]$Matches[1]-$expected) -le .006 -and
+             [Math]::Abs([double]$Matches[2]-$expected) -le .006 -and
+             [Math]::Abs([double]$Matches[3]-$goal) -le .00401)){throw "Incorrect $phase feedback."}
+    }
 }
 if($RestoredDent -and !($lines -match 'Service restored dent PASS 0\.0*[1-9]')){throw 'Missing restored shape.'}
 if($StressTest){

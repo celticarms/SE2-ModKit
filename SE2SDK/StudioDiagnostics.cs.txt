@@ -213,6 +213,35 @@ internal static class StudioDiagnostics
             if(!await controller.DriveAsync(axes.Select(a=>new AxisDrive(a,-.15f)),TimeSpan.FromSeconds(1.5),ct))
                 throw new InvalidOperationException("Recovery refused");
             await Task.Delay(400,ct);
+            if(rotor!=null && Math.Abs(target)>.1 && range>=1){
+                var left=new MachineAxis("left",axes[0],.35f,.006);
+                var right=new MachineAxis("right",axes[1],.35f,.006);
+                var index=new MachineAxis("index",rotor,.4f,.004);
+                double angle=target/3;
+                float Encoder()=>api.GetConnection(rotor.Id)?.Hinge?.Angle??float.NaN;
+                var invalid=new MachineProgram().Move("valid",left.At(.5),right.At(.5)).Move("invalid",left.At(range+1));
+                var rejected=await controller.ExecuteAsync(invalid,ct);
+                if(rejected.Completed || rejected.Step!="invalid" || rejected.Fault!=MachineFault.PositionError ||
+                    axes.Any(a=>Math.Abs(Position(a))>.01) || !controller.TryReset())throw new InvalidOperationException($"Program preflight {rejected}");
+                var blocked=new MachineProgram().WaitFor("gate",()=>false,TimeSpan.FromMilliseconds(200))
+                    .Move("blocked",left.At(.5),right.At(.5));
+                var timeout=await controller.ExecuteAsync(blocked,ct);
+                if(timeout.Completed || timeout.Fault!=MachineFault.SensorTimeout || !controller.TryReset())
+                    throw new InvalidOperationException($"Program timeout {timeout}");
+                api.Log("Machine guards PASS preflight and timeout");
+                var program=new MachineProgram()
+                    .Move("index",left.At(.5),right.At(.5),index.At(angle))
+                    .WaitFor("cargo",()=>Stock(to)==plates && Math.Abs(Mass()-loaded)<1,TimeSpan.FromSeconds(2));
+                var outcome=await controller.ExecuteAsync(program,ct);
+                api.Log($"Machine index {outcome} left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5} goal {angle:F5}");
+                if(!outcome.Completed || axes.Any(a=>Math.Abs(Position(a)-.5)>.006) || !(Math.Abs(Encoder()-angle)<=.004))
+                    throw new InvalidOperationException("Index failed");
+                var park=new MachineProgram().Move("park",left.At(0),right.At(0),index.At(0));
+                outcome=await controller.ExecuteAsync(park,ct);
+                if(!outcome.Completed || axes.Any(a=>Math.Abs(Position(a))>.006) || !(Math.Abs(Encoder())<=.004))
+                    throw new InvalidOperationException($"Home failed {outcome}");
+                api.Log($"Machine program PASS left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5}");
+            }
         }
         for(int cycle=1;cycle<=cycles;cycle++){
             foreach(int sign in new[]{1,-1}){
