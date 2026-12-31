@@ -1,4 +1,4 @@
-# SE2ML 0.33.0 scripting guide
+# SE2ML 0.33.1 scripting guide
 
 ## Native terminal groups
 

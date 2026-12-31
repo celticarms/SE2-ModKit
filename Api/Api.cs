@@ -2,7 +2,7 @@ namespace SE2ML;
 
 public static class ScriptingApi
 {
-    public static Version Version { get; } = new(0, 33, 0);
+    public static Version Version { get; } = new(0, 33, 1);
 }
 
 public interface IMod

@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="../LICENSE" Pack="true" PackagePath="/" />
+    <ProjectReference Include="PackTool/PackTool.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="PackTool/bin/$(Configuration)/net9.0/SE2Pack.dll;PackTool/bin/$(Configuration)/net9.0/SE2Pack.runtimeconfig.json" Pack="true" PackagePath="content/SE2Mod/lib/" />
     <ProjectReference Include="../Api/SE2ML.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="Pack-SE2Mod.ps1" Pack="true" PackagePath="content/SE2Mod/" />

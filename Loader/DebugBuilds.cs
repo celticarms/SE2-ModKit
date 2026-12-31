@@ -36,25 +36,39 @@ internal static partial class ModManager
     // Keep symbols mapped during a managed debug session. The game may be paused
     // at a breakpoint, so observe attachment again after the runtime resumes.
     const string DebugHold = "Clear breakpoints, continue and detach the debugger before changing this mod.";
-    static long debugResumeAt;
+    static readonly DetachGuard guard = new();
     static bool DebugBusy(string id)
     {
         if (!id.Equals(debugId, StringComparison.OrdinalIgnoreCase)) return false;
-        if (System.Diagnostics.Debugger.IsAttached)
-            Interlocked.Exchange(ref debugResumeAt, Environment.TickCount64 + 3000);
-        return Environment.TickCount64 < Interlocked.Read(ref debugResumeAt);
+        lock (guard) return guard.Hold(System.Diagnostics.Debugger.IsAttached, Environment.TickCount64);
     }
 
-    static async Task RetireSymbols(CancellationToken stop)
+    // A breakpoint can suspend the watcher longer than the grace interval.
+    // Start timing on the first detached observation, never the last attached one.
+    internal sealed class DetachGuard
     {
-        try{
-            await Task.Delay(1000,stop).ConfigureAwait(false);
-            if (debugId is null || DebugBusy(debugId)) return;
-            GC.Collect();
-            await Task.Delay(1200,stop).ConfigureAwait(false);
-            if (debugId is null || DebugBusy(debugId)) return;
-            GC.Collect();
-        }catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+        bool attached;
+        long resumeAt;
+        internal bool Hold(bool current, long now)
+        {
+            if (current) return attached = true;
+            if (attached)
+            {
+                attached = false;
+                resumeAt = now + 3000;
+            }
+            return now < resumeAt;
+        }
+    }
+
+    // Coalesce successive edits. Old collectible contexts can shadow the current PDB
+    // on reattach. Only retire them after an idle interval away from detach.
+    static long retireAfter;
+    static void CollectIfIdle(string id)
+    {
+        if (retireAfter == 0 || Environment.TickCount64 < retireAfter || DebugBusy(id)) return;
+        GC.Collect();
+        retireAfter = 0;
     }
 
     internal static void WatchBuilds(CancellationToken stop)
@@ -72,7 +86,11 @@ internal static partial class ModManager
                     if(!File.Exists(marker))continue;
                     try{
                         var hash=File.ReadAllText(marker).Trim().ToUpperInvariant();
-                        if(hash.Length!=64 || hash==last)continue;
+                        if(hash.Length!=64)continue;
+                        if(hash==last){
+                            if(!busy) CollectIfIdle(id);
+                            continue;
+                        }
                         lock(Operations){
                             if(closing || Slots.GetValueOrDefault(id)!=slot)return;
                             if(slot.Running==null)continue;
@@ -89,10 +107,9 @@ internal static partial class ModManager
                             if(slot.Running.Image.AsSpan().SequenceEqual(image))continue;
                             var result=Manage(["reload",slot.Id],stop,image);
                             if(result==DebugHold){last=Convert.ToHexString(SHA256.HashData(slot.Running.Image));continue;}
+                            if(result.EndsWith(" reloaded.",StringComparison.Ordinal))
+                                retireAfter=Environment.TickCount64+8000;
                             LoaderRuntime.Log($"Hot reload {hash[..12]}: {result}");
-                            // Collect retired debug contexts so a later debugger attach can bind to the new file.
-                            // Keep this off the simulation thread and outside the management lock.
-                            if(result.EndsWith(" reloaded.",StringComparison.Ordinal))_=RetireSymbols(stop);
                         }
                     }catch(IOException){ /* An in-progress copy will be checked again. */ }
                     catch(Exception e) when(e is not OperationCanceledException){LoaderRuntime.Log($"Debug watcher: {e.Message}");}

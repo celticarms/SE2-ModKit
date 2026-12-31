@@ -16,7 +16,7 @@
   <Target Name="Pack" DependsOnTargets="Build;CreateSE2Package" />
   <Target Name="BuildSE2Package" AfterTargets="Build" Condition="'$(SE2Package)' == 'true'" DependsOnTargets="CreateSE2Package" />
   <Target Name="CreateSE2Package">
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/Pack-SE2Mod.ps1&quot; -Dll &quot;$(TargetPath)&quot; -Destination &quot;$(MSBuildProjectDirectory)/Packages&quot;" />
+    <Exec Command="dotnet &quot;$(MSBuildProjectDirectory)/lib/SE2Pack.dll&quot; &quot;$(TargetPath)&quot; &quot;$(MSBuildProjectDirectory)/Packages&quot;" />
   </Target>
   <Target Name="CheckModName" BeforeTargets="PrepareForBuild">
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^[A-Za-z][A-Za-z0-9_]{0,63}$'))"

@@ -3,7 +3,10 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
-const [, , adapter, processId, kit] = process.argv;
+const [, , adapter, processId, kit, option] = process.argv;
+// Opt in only on a disposable world. This exercises the historical native crash sequence.
+const rapid = option === '--rapid-detach-test';
+if (option && !rapid) throw Error('Unknown option');
 if (!kit || !/^[1-9]\d*$/.test(processId)) throw Error('Specify debugger, game PID and SDK folder.');
 const file = path.resolve(kit, 'Examples/Pulse/Mod.cs');
 const log = path.resolve(kit, 'SE2ML.log');
@@ -60,12 +63,12 @@ async function main() {
     try {
         if (hit) top = (await request('stackTrace', { threadId: hit.threadId, levels: 1 })).stackFrames[0];
     } finally {
-        // Never send disconnect immediately after resuming a patched instruction.
+        // Clear the patch first. Normal runs also require three resumed samples.
         await request('setBreakpoints', { source, breakpoints: [] });
         if (hit) await request('continue', { threadId: hit.threadId });
     }
     const deadline = Date.now() + 18000;
-    while (samples().slice(start).filter(s => s.includes('attached=True')).length < 3) {
+    while (!rapid && samples().slice(start).filter(s => s.includes('attached=True')).length < 3) {
         if (Date.now() > deadline) throw Error('Pulse did not resume. Inspect the disposable game session.');
         await wait(200);
     }
@@ -78,7 +81,7 @@ async function main() {
         if (!samples().slice(before).some(s => s.includes('attached=False'))) continue;
         if (hit?.reason !== 'breakpoint' || top?.line !== line || !top?.name.includes('Sample'))
             throw Error('Expected Pulse.Sample breakpoint was not reached');
-        console.log('Pulse.Sample line', line, 'resumed before detach and sampled after disconnect.');
+        console.log('Pulse.Sample line', line, rapid ? 'rapid disconnect followed by sample.' : 'resumed before detach and sampled after disconnect.');
         return;
     }
     throw Error('No post-detach sample');

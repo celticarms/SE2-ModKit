@@ -2,6 +2,15 @@ using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
 {
+    var guard = new ModManager.DetachGuard();
+    Check(!guard.Hold(false, 0));
+    Check(guard.Hold(true, 100));
+    Check(guard.Hold(false, 60000)); // breakpoint outlasted the old timeout
+    Check(guard.Hold(false, 62999));
+    Check(guard.Hold(true, 63000));
+    Check(guard.Hold(false, 64000));
+    Check(!guard.Hold(false, 67000));
+    Console.WriteLine("Long pause, detach and reattach guard passed");
     var group = new TerminalBlockGroup(1, Guid.NewGuid(), "Cargo", [1, 2]);
     Check(GroupBridge.Valid(group));
     Check(!GroupBridge.Valid(group with { Blocks = [1, 1] }));

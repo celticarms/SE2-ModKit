@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.33.1-alpha](releases/0.33.1-alpha.md) | Visual Studio project creation and Pack, breakpoint and reload reliability | [v0.33.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.1-alpha) |
 | [0.33.0-alpha](releases/0.33.0-alpha.md) | Native terminal groups and GroupReport | [v0.33.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.0-alpha) |
 | [0.32.9-alpha](releases/0.32.9-alpha.md) | Three-axis arms, magnetic handling, custom tools and motion prediction | [v0.32.9-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.9-alpha) |
 | [0.32.8-alpha](releases/0.32.8-alpha.md) | Articulated arm, rotating sweeps, world obstacle scans, spatial planning and custom nodes | [v0.32.8-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.32.8-alpha) |

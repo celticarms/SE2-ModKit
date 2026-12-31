@@ -1,9 +1,10 @@
 <VSTemplate Version="3.0.0" Type="Project" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
   <TemplateData>
-    <Name>SE2 ModKit · STARTER</Name>
+    <Name>SE2 ModKit · STARTER (KITVERSION)</Name>
     <Description>Space Engineers 2 C# mod with IntelliSense, debug deployment and packaging</Description>
     <ProjectType>CSharp</ProjectType>
     <DefaultName>STARTER</DefaultName>
+    <CreateInPlace>true</CreateInPlace>
     <CreateNewFolder>true</CreateNewFolder>
     <ProvideDefaultName>true</ProvideDefaultName>
     <LanguageTag>csharp</LanguageTag>
@@ -23,6 +24,8 @@
       </Folder>
       <Folder Name="lib" TargetFolderName="lib">
         <ProjectItem>SE2ML.dll</ProjectItem>
+        <ProjectItem>SE2Pack.dll</ProjectItem>
+        <ProjectItem>SE2Pack.runtimeconfig.json</ProjectItem>
         <ProjectItem>SE2ML.xml</ProjectItem>
       </Folder>
     </Project>

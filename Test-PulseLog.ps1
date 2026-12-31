@@ -1,14 +1,17 @@
-# Check a completed, single-world Pulse test by process ID. Read-only.
+# Check a completed Pulse test by process ID. Read-only.
 param(
     [Parameter(Mandatory)][string]$Log,
     [Parameter(Mandatory)][int]$GameProcessId,
     [ValidateRange(1,1000)][int]$MinimumReloads=10,
+    [ValidateRange(1,1000)][int]$ExpectedWorlds=1,
     [switch]$RequireDebugger
 )
 $ErrorActionPreference='Stop'
 $seen=@{}
 $active=$null
 $world=$null
+$worldCount=0
+$previousSample=$null
 $reloads=0
 $held=$false
 $resumed=$false
@@ -30,7 +33,16 @@ foreach($line in Get-Content -LiteralPath $Log){
     } elseif(!$active -or $id -ne $active){throw "Inactive callback $id"}
     elseif($message -match '^(pulse-v\d+) world=(\d+) '){
         if($Matches[1] -ne $seen[$id]){throw 'Unexpected revision'}
-        if($world -and $Matches[2] -ne $world){throw 'World changed'}
+        if($Matches[2] -ne $world){
+            if($world -and [long]$Matches[2] -le [long]$world){throw 'Stale world callback'}
+            $worldCount++
+            $previousSample=$null
+        }
+        $time=[datetimeoffset]::Parse(($line -split ' ')[0])
+        if($previousSample -and ($time-$previousSample).TotalMilliseconds -lt 1000){
+            throw 'Unexpected concurrent Pulse timers'
+        }
+        $previousSample=$time
         $world=$Matches[2]
         $samples++
         if($held -and $heldInstance -eq $id -and $message.EndsWith('attached=False')){$resumed=$true}
@@ -39,8 +51,9 @@ foreach($line in Get-Content -LiteralPath $Log){
         $active=$null
     }
 }
+if($worldCount -ne $ExpectedWorlds){throw "Observed $worldCount worlds, expected $ExpectedWorlds"}
 if(!$closed -or $active -or $reloads -lt $MinimumReloads -or $seen.Count -ne $reloads+1){
     throw "Incomplete run. Activations $($seen.Count), reloads $reloads, disposed $closed"
 }
 if($RequireDebugger -and !$resumed){throw 'Missing hold and detached sample'}
-"Verified $reloads replacements, $($seen.Count) distinct activations, world $world and clean shutdown."
+"Verified $reloads replacements, $($seen.Count) distinct activations, $worldCount world(s) and clean shutdown."

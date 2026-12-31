@@ -8,9 +8,10 @@ foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','Spat
     $src=if($name -eq 'StationMonitor'){"$PSScriptRoot/Template/Mod.cs"}else{"$PSScriptRoot/Examples/$name.cs"}
     $folder=New-Item -ItemType Directory "$stage/$name"
     $null=New-Item -ItemType Directory "$folder/lib"
+    Copy-Item "$PSScriptRoot/PackTool/bin/Release/net9.0/SE2Pack.dll","$PSScriptRoot/PackTool/bin/Release/net9.0/SE2Pack.runtimeconfig.json" "$folder/lib"
     Copy-Item "$root/SE2ML.dll","$PSScriptRoot/../Api/bin/Release/net9.0/SE2ML.xml" "$folder/lib"
     Copy-Item "$PSScriptRoot/Template/.vscode" $folder -Recurse -Force
-    Copy-Item $src "$folder/Mod.cs"
+    [IO.File]::WriteAllText("$folder/Mod.cs",[IO.File]::ReadAllText($src).ReplaceLineEndings("`r`n"))
     Copy-Item "$PSScriptRoot/Template/Package.cmd","$PSScriptRoot/Pack-SE2Mod.ps1" $folder
     $project=Get-Content "$PSScriptRoot/Template/StationMonitor.csproj" -Raw
     $manifest=Get-Content "$PSScriptRoot/Template/StationMonitor.mod.json" -Raw
@@ -19,11 +20,13 @@ foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','Spat
     Copy-Item $folder.FullName $examples -Recurse
     $project.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.csproj"
     $manifest.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.mod.json"
-    (Get-Content "$PSScriptRoot/Starter.vstemplate" -Raw).Replace('STARTER',$name)|Set-Content "$folder/$name.vstemplate"
+    $version=([xml](Get-Content "$PSScriptRoot/../Directory.Build.props" -Raw)).Project.PropertyGroup.Version
+    (Get-Content "$PSScriptRoot/Starter.vstemplate" -Raw).Replace('STARTER',$name).Replace('KITVERSION',$version)|Set-Content "$folder/$name.vstemplate"
     [IO.Compression.ZipFile]::CreateFromDirectory($folder.FullName,"$templates/SE2-$name.zip")
     $check="$stage/check-$name"
     [IO.Compression.ZipFile]::ExtractToDirectory("$templates/SE2-$name.zip",$check)
     $xml=[xml](Get-Content "$check/$name.vstemplate" -Raw)
+    if($xml.VSTemplate.TemplateData.CreateInPlace -ne 'true'){throw "Visual Studio will omit project items for $name"}
     $schema=Get-Item "${env:ProgramFiles(x86)}/Microsoft Visual Studio/*/*/Xml/Schemas/1033/vstemplate.xsd" -ErrorAction SilentlyContinue|Select-Object -First 1
     if($schema){
         $null=$xml.Schemas.Add($xml.DocumentElement.NamespaceURI,$schema.FullName)

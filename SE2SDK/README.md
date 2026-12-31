@@ -1,4 +1,4 @@
-# SE2SDK 0.33.0-alpha
+# SE2SDK 0.33.1-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
@@ -90,7 +90,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. Restart Visual Studio, search for SE2 in Create a new project and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.33.1-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -107,11 +107,11 @@ Adjust GameDir to your installation. Omit -EmptyWorld to choose a save manually.
 3. While a managed debugger is attached, the watcher holds a changed build and applies the latest successful build after detach and a short delay. The manager rejects manual changes to that watched mod until the debugger clears. Retry those commands after detaching. Change pulse-v1 to pulse-v2 and save. The terminal watches C# files in that project. A successful Debug build deploys a DLL, portable PDB and hash marker. The host checks the marker for the selected mod. A compiler error leaves the last working build active. Fix the error and save again.
 4. Run Pulse again. Expect the same world and process with a new revision and instance ID. Reload replaces the whole mod. Persist important state and release subscriptions and tasks on unload. Restart for manifest or dependency changes. Ctrl+C stops automatic builds.
 
-Debug copies live in Mods/.debug. Debug reload can briefly pause the game while the host collects retired assemblies. Close SE2 before cleaning these copies. Ordinary player launches do not watch source files.
+Debug copies live in Mods/.debug. The watcher waits three seconds after observing a debugger detach. The runtime reclaims retired assemblies during normal garbage collection. Rapid external disconnects remain unverified. Close SE2 before cleaning these copies. Ordinary player launches do not watch source files.
 
 ### Package a release
 
-Double-click **Package.cmd** in a starter project. It builds Release and opens Packages. The project also supplies a Pack target for Visual Studio and `dotnet pack -c Release`. Distribute the resulting .se2mod file. Keep symbols and the reference assembly local. Increment the version in the .mod.json manifest before packaging an update. Test installation with the Player kit in a separate folder.
+Double-click **Package.cmd** in a starter project. It builds Release and opens Packages. The project also supplies a Pack target for Visual Studio and `dotnet pack -c Release`. Right-click the project in Solution Explorer and choose Pack. The project runs lib/SE2Pack.dll with dotnet. It writes only the mod DLL and manifest into Packages. Repacking the same version replaces the local archive, so keep a copy if needed. Distribute the resulting .se2mod file. Keep symbols and the reference assembly local. Increment the version in the .mod.json manifest before packaging an update. Test installation with the Player kit in a separate folder.
 
 
 ## Build your first mod
@@ -119,7 +119,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.33.0-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.33.1-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

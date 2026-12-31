@@ -48,11 +48,12 @@ Version numbers describe the proposed order. Dates depend on testing against the
 
 See the [0.31.1 verification report](releases/0.31.1-alpha.md) for test conditions and remaining limits.
 
-- [ ] Investigate the rapid debugger detach crash in a disposable world. Record the SE2 build, debugger version, runtime, sequence and crash evidence. Keep the warning until the cause and fix are verified.
+- [x] Investigate rapid detach in a disposable world and record versions, evidence and results in [0.33.1](releases/0.33.1-alpha.md).
+- [ ] Identify the original native fault if it recurs. Keep the safe detach guidance until its cause is confirmed.
 - [x] Verify VS Code build, attach, breakpoint, resume and package tasks with spaces in the project path.
-- [ ] Exercise Visual Studio's project picker, breakpoint binding and Pack menu.
+- [x] Exercise Visual Studio's project picker, breakpoint binding and Pack menu command. See the [0.33.1 verification report](releases/0.33.1-alpha.md).
 - [x] Verify ten consecutive live replacements in the same world, compiler failure recovery, a shifted breakpoint and a clean exit.
-- [ ] Repeat across a live world switch. Confirm command and timer cleanup after each transition.
+- [x] Switch between two live Empty World sessions, check Pulse timer cadence, then verify ten replacements with duplicate command detection.
 - [x] Install the package in a separate Player folder and verify the timer in SE2 without SDK references or debug symbols in that folder.
 - [ ] Exercise the installed command with a console available in the Player session.
 
@@ -85,6 +86,8 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 ### 0.33 · Native terminal groups
 
 [0.33.0](releases/0.33.0-alpha.md) exposes group hierarchy and visibility, owner-checked creation, renaming, hiding and ungrouping. The SDK includes GroupReport. Nested group editing and membership changes remain open.
+
+[0.33.1](releases/0.33.1-alpha.md) fixes missing template files and packaging in Visual Studio. It also delays reloads after observed debugger detachment and batches debug symbol cleanup.
 
 ### Multiplayer · Deferred from 0.33
 
