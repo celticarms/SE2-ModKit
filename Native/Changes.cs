@@ -54,6 +54,8 @@ public sealed partial class BlockObserver
                 CaptureInventoryContents(id);
                 var batch = changes.Select(c => new InventoryChange(new(id, c.InventoryIndex),
                     c.Definition.Guid, c.Definition.DisplayName.ToString(), (decimal)c.Delta)).ToArray();
+                InventoryBatch? notice=grids.TryGetValue(block.Grid,out var key) && batch.Length>0
+                    ? new(key.Id,id,[..batch]) : null;
                 Guid? recipe = null;
                 // An incomplete converter must never suppress a valid inventory event.
                 try
@@ -71,6 +73,7 @@ public sealed partial class BlockObserver
                 catch (Exception ex) { Report(ex); }
                 ModManager.Dispatch(context =>
                 {
+                    if(notice!=null) context.Publish(notice);
                     foreach (var item in batch) context.Publish(item);
                     if (recipe.HasValue) context.Publish(new ProductionCompletion(id, recipe.Value));
                 });

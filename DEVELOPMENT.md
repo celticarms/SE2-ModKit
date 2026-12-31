@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.33.3-alpha](releases/0.33.3-alpha.md) | Physical conveyor paths, inventory batches and stock automation across grid changes | [v0.33.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.3-alpha) |
 | [0.33.2-alpha](releases/0.33.2-alpha.md) | Native grid stock, conveyors, queue targets and resource readings | [v0.33.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.2-alpha) |
 | [0.33.1-alpha](releases/0.33.1-alpha.md) | Visual Studio project creation and Pack, breakpoint and reload reliability | [v0.33.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.1-alpha) |
 | [0.33.0-alpha](releases/0.33.0-alpha.md) | Native terminal groups and GroupReport | [v0.33.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.33.0-alpha) |

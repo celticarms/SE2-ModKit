@@ -45,6 +45,24 @@ public sealed partial class BlockObserver
         var before=ReadQueue();
         if(request==null) return before;
         if(!CanWrite(id,request.Player) || !request.Expected.Matches(before)) return null;
+        if(request.Guard is {} guard)
+        {
+            var rule=guard.Rule;
+            if(!entityGrids.TryGetValue(rule.GridId,out var grid) ||
+                !renderBlocks.TryGetValue(id,out var block) || block.Grid!=grid.Grid ||
+                !renderBlocks.TryGetValue(rule.Destination.BlockId,out var storage) || storage.Grid!=grid.Grid ||
+                !CanWrite(rule.Destination.BlockId,request.Player) || machine.OutputInventory is not {} output)
+                return null;
+            var bin=storage.Entity.Components.OfType<InventoryComponent>()
+                .FirstOrDefault(i=>i.InventoryIndex==rule.Destination.Index);
+            decimal Count(InventoryComponent inv)=>inv.Items.ToArray()
+                .Where(s=>s.Definition.Guid==rule.Target.Item).Sum(s=>(decimal)s.Amount);
+            if(bin==null || !output.GetAllRelatedInventories().Contains(bin) ||
+                !bin.GetAllRelatedInventories().Contains(output) ||
+                rule.RequirePhysicalPath && PhysicalPath(rule.GridId,new(id,output.InventoryIndex),
+                    rule.Destination,output,bin,token)==null ||
+                Count(output)!=guard.Output || Count(bin)!=guard.Stored) return null;
+        }
         if(request.Remove is int index)
         {
             machine.DequeueRecipe(index);
@@ -59,6 +77,10 @@ public sealed partial class BlockObserver
         foreach(var recipe in list.Recipes)
         {
             if(recipe.Guid!=addition.Recipe) continue;
+            if(request.Guard!=null && (machine.InputInventory is not {} input ||
+                recipe.Inputs.GroupBy(i=>i.Item.Guid).Any(g=>
+                    (decimal)input.CountItem(g.First().Item)<g.Sum(i=>(decimal)i.Amount)*addition.Batches)))
+                return null;
             if(!machine.TryEnqueueRecipe(recipe,addition.Batches)) return null;
             var after=ReadQueue();
             if(after.CountBatches(addition.Recipe)-before.CountBatches(addition.Recipe)!=addition.Batches)
@@ -83,6 +105,9 @@ public sealed partial class BlockObserver
             var key=request.Targets.Single();
             if(!CanWrite(key.BlockId,request.Player) || !map.TryGetValue(key,out var destination))
                 return new(request.Amount,request.Preview,[new(key,0,"Unavailable")]);
+            if(request.RequirePath && (request.GridId is not long gridId ||
+                PhysicalPath(gridId,request.Source,key,source,destination,token)==null))
+                return new(request.Amount,request.Preview,[new(key,0,"NoPath")]);
             if(item==null || expected.Source!=(decimal)source.CountItem(item) ||
                 expected.Destination!=(decimal)destination.CountItem(item))
                 return new(request.Amount,request.Preview,[new(key,0,"Stale")]);

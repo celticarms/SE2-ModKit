@@ -1,4 +1,22 @@
-# SE2ML 0.33.2 scripting guide
+# SE2ML 0.33.3 scripting guide
+
+## Conveyor paths, events and automatic stock
+
+Use `await Api.FindConveyorPathAsync(gridId, source, destination, token)` to search one native conveyor graph. The search uses breadth-first traversal. Paths count nodes, including the endpoints. A filter marker identifies a node with filtering. Check item eligibility and capacity separately through a transfer preview. Related inventories can exchange items even when the graph exposes no physical edges.
+
+`InventoryBatchChanged` groups slot changes from one native block signal. It includes grid ID, block ID and signed per-item deltas. A transfer can emit separate source and destination signals. Avoid counting both batch and individual InventoryChanged events. Keep callbacks short and schedule work outside the signal.
+
+```csharp
+var target = new StockTarget(recipeGuid, productGuid, 20, BatchLimit: 2);
+machine.SaveStockTarget("plates", target);
+var rule = new StockRule(machine.Info.GridId, supply, destination, target);
+var next = await machine.RunStockRuleAsync(rule, token: token);
+Api.Log(next.Status);
+```
+
+Set `RequirePhysicalPath = true` on a StockRule to require an enabled path before feeding or delivering. The default follows the game’s inventory permissions. A machine at a unique location on a named grid in a saved world can use `machine.LoadStockTarget("plates")`. Rebind inventory keys every session. The target counts the destination slot only. Use dedicated storage for each product. One pass can deliver available output, stage one missing ingredient, or enqueue work on an idle machine. The calculation uses base recipe amounts. Efficiency modifiers, byproducts, capacity, and external changes can affect subsequent steps. A pass is not a transaction across inventories. Staged materials remain if stopped.
+
+After player approval call `machine.AutomateStock(rule, TimeSpan.FromSeconds(3), step => Api.Log(step.Status))`. Keep and dispose the returned handle. Each pass waits for the previous one. Choose one rule per machine to avoid contention. A detected split or merge invalidates both grid revisions and stops affected jobs on their next pass. Handle `Api.LogisticsChanged` to rescan both IDs and ask before rebinding. IsSplit distinguishes a split from a merge. MatchingGeometry is inferred and can also describe an exact cut and paste. GridStock.IsCurrentGrid checks the world and observed grid revisions only. Live counts and connections still require rechecking.
 
 ## Grid logistics
 

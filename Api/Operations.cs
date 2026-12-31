@@ -12,7 +12,7 @@ public sealed record QueueSnapshot(long BlockId,MachineQueueEntry? Active,Immuta
         !Waiting.IsDefault && Waiting.SequenceEqual(live.Waiting);
 }
 
-internal sealed record QueueRequest(QueueSnapshot Expected,long Player,MachineQueueEntry? Append,int? Remove);
+internal sealed record QueueRequest(QueueSnapshot Expected,long Player,MachineQueueEntry? Append,int? Remove,StockGuard? Guard=null);
 internal static partial class Operations
 {
     internal static Func<long,QueueRequest?,CancellationToken,Task<QueueSnapshot?>>? Queue;
@@ -38,14 +38,14 @@ public sealed partial class Block
         return QueueOperation(expected,null,index,token);
     }
 
-    private async Task<QueueSnapshot?> QueueOperation(QueueSnapshot? expected,MachineQueueEntry? append,int? remove,CancellationToken token)
+    private async Task<QueueSnapshot?> QueueOperation(QueueSnapshot? expected,MachineQueueEntry? append,int? remove,CancellationToken token,StockGuard? guard=null)
     {
         if(!Exists || Volatile.Read(ref Operations.Queue) is not {} run) return null;
         QueueRequest? request=null;
         if(expected!=null)
         {
             if(expected.BlockId!=Id || !CanEditProperties || context.Session?.LocalPlayerId is not long viewer) return null;
-            request=new(expected,viewer,append,remove);
+            request=new(expected,viewer,append,remove,guard);
         }
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(world,token);
         return await run(Id,request,linked.Token).ConfigureAwait(false);
@@ -84,7 +84,7 @@ public sealed record RouteResult(decimal Requested,bool Preview,ImmutableArray<R
 }
 
 internal sealed record RouteRequest(InventoryKey Source,ImmutableArray<InventoryKey> Targets,
-    Guid Item,decimal Amount,bool Preview,long Player,InventoryCounts? Expected=null,long? GridId=null);
+    Guid Item,decimal Amount,bool Preview,long Player,InventoryCounts? Expected=null,long? GridId=null,bool RequirePath=false);
 
 public sealed partial class ModContext
 {
@@ -95,7 +95,7 @@ public sealed partial class ModContext
     }
 
     internal async Task<RouteResult> RouteCoreAsync(InventoryKey source,IEnumerable<InventoryKey> destinations,
-        Guid item,decimal amount,bool preview,CancellationToken token,InventoryCounts? expected,long? gridId=null)
+        Guid item,decimal amount,bool preview,CancellationToken token,InventoryCounts? expected,long? gridId=null,bool requirePath=false)
     {
         ArgumentNullException.ThrowIfNull(destinations);
         var targets=destinations.Take(65).ToImmutableArray();
@@ -107,6 +107,6 @@ public sealed partial class ModContext
         if(Session is not { HasServerAuthority:true,LocalOnly:true,LocalPlayerId:long player } ||
             Block(source.BlockId)?.CanEditProperties!=true || Volatile.Read(ref Operations.Route) is not {} route)
             throw new InvalidOperationException("Routing requires an editable local source.");
-        return await route(new(source,targets,item,amount,preview,player,expected,gridId),linked.Token).ConfigureAwait(false);
+        return await route(new(source,targets,item,amount,preview,player,expected,gridId,requirePath),linked.Token).ConfigureAwait(false);
     }
 }

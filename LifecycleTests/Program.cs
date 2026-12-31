@@ -2,6 +2,10 @@ using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
 {
+    int[] Neighbors(int node)=>node switch { 0=>[1,2],1=>[0,3],2=>[4],3=>[4],_=>[] };
+    Check(ConveyorSearch.Shortest(0,4,Neighbors,default).SequenceEqual([0,2,4]));
+    Check(ConveyorSearch.Shortest(4,0,Neighbors,default).Length==0);
+    Check(ConveyorSearch.Shortest(0,0,Neighbors,default).SequenceEqual([0]));
     var plate=Guid.NewGuid();
     var other=Guid.NewGuid();
     var queue=new QueueSnapshot(1,new(plate,3),[new(plate,2),new(other,8),new(plate,1)]);
@@ -378,6 +382,31 @@ var settingsWorld = Bridge.SetSession([settingsBlock])! with { StorageId = Guid.
 testMod.Transition(settingsWorld, true);
 var selected = testMod.Blocks("refinery","demo").Single();
 Check(testMod.Block(selected.Id)?.Name == "Refinery");
+{
+    var target=new StockTarget(Guid.NewGuid(),Guid.NewGuid(),20,4);
+    selected.SaveStockTarget("plates",target);
+    Check(selected.LoadStockTarget("plates")==target);
+    var notices=new List<LogisticsChange>();
+    testMod.LogisticsChanged+=notices.Add;
+    var old=new GridStock(testMod,51,testMod.WorldStopping,[],testMod.Revision(51));
+    var other=new GridStock(testMod,53,testMod.WorldStopping,[],testMod.Revision(53));
+    Check(old.IsCurrentGrid);
+    testMod.Publish(new GridSplit(51,52));
+    Check(!old.IsCurrentGrid && other.IsCurrentGrid && notices.Single().IsSplit);
+    var child=new GridStock(testMod,52,testMod.WorldStopping,[],testMod.Revision(52));
+    var main=new GridStock(testMod,51,testMod.WorldStopping,[],testMod.Revision(51));
+    var detector=new GridMergeDetector();
+    var identity=new object();
+    var piece=new GridMergeDetector.Piece(100,52,Guid.NewGuid(),identity,null,default,default);
+    detector.Record(piece,1,false,1000);
+    detector.Record(piece with { Block=101,Grid=51 },2,true,1010);
+    var merged=detector.Sample(1200,id=>id==51?3:0).Single();
+    testMod.Publish(merged);
+    Check(!child.IsCurrentGrid && !main.IsCurrentGrid && other.IsCurrentGrid &&
+        notices.Count==2 && notices.Last().MergeEvidence==GridMergeEvidence.EntityIdentity);
+    testMod.LogisticsChanged-=notices.Add;
+    Console.WriteLine("Stock settings, graph search and split/merge invalidation passed");
+}
 var retained = selected.Settings;
 retained.Write("limit", 41);
 var service=new MaintenanceLog(selected);

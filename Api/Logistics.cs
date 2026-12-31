@@ -11,13 +11,16 @@ public sealed class GridStock
 {
     private readonly ModContext context;
     private readonly CancellationToken world;
+    private readonly long revision;
+    public bool IsCurrentGrid => !world.IsCancellationRequested && context.Revision(GridId)==revision;
     public long GridId { get; }
     public FrozenDictionary<InventoryKey,StockBin> Bins { get; }
     public FrozenDictionary<Guid,decimal> Totals { get; }
 
-    internal GridStock(ModContext context,long gridId,CancellationToken world,InventoryInfo[] rows)
+    internal GridStock(ModContext context,long gridId,CancellationToken world,InventoryInfo[] rows,long revision=0)
     {
         this.context=context;
+        this.revision=revision;
         this.world=world;
         GridId=gridId;
         var links=rows.ToDictionary(i=>i.Key,i=>i.Connected.ToHashSet());
@@ -29,17 +32,22 @@ public sealed class GridStock
     }
 
     /// <summary>Rechecks both item counts on the simulation thread. A stale snapshot moves nothing.</summary>
-    public async Task<RouteResult> TransferAsync(InventoryKey from,InventoryKey to,Guid item,decimal amount,
+    public Task<RouteResult> TransferAsync(InventoryKey from,InventoryKey to,Guid item,decimal amount,
+        bool preview=true,CancellationToken token=default) =>
+        TransferCoreAsync(from,to,item,amount,false,preview,token);
+
+    internal async Task<RouteResult> TransferCoreAsync(InventoryKey from,InventoryKey to,Guid item,decimal amount,bool requirePath,
         bool preview=true,CancellationToken token=default)
     {
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(world,token);
         linked.Token.ThrowIfCancellationRequested();
+        if(!IsCurrentGrid) return new(amount,preview,[new(to,0,"TopologyChanged")]);
         if(!Bins.TryGetValue(from,out var source) || !Bins.TryGetValue(to,out var target))
             throw new ArgumentException("Both inventories must belong to this scan.");
         var available=source.Items.GetValueOrDefault(item);
         if(amount<=0 || amount>available) throw new ArgumentOutOfRangeException(nameof(amount));
         return await context.RouteCoreAsync(from,[to],item,amount,preview,linked.Token,
-            new(available,target.Items.GetValueOrDefault(item)),GridId).ConfigureAwait(false);
+            new(available,target.Items.GetValueOrDefault(item)),GridId,requirePath).ConfigureAwait(false);
     }
 }
 
@@ -57,9 +65,10 @@ public sealed partial class ModContext
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(world,token);
         linked.Token.ThrowIfCancellationRequested();
         var scan=Volatile.Read(ref InventoryAccess.ScanGrid) ?? throw new InvalidOperationException("No native session");
+        var revision=Revision(gridId);
         var rows=await scan(gridId,linked.Token).ConfigureAwait(false);
         linked.Token.ThrowIfCancellationRequested();
-        return new(this,gridId,world,rows);
+        return new(this,gridId,world,rows,revision);
     }
 
     /// <summary>Latest distributor samples. Electricity can span a group. Underfed IDs are local to this grid.</summary>

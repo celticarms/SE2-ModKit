@@ -102,6 +102,8 @@ If live testing is unavailable, keep networking experimental, publish local test
 
 ### 0.34 · Production and logistics
 
+[0.33.3](releases/0.33.3-alpha.md) adds conveyor graph searches, inventory batches, configurable production rules and grid change invalidation. StockPlanner demonstrates one step at a time.
+
 [0.33.2](releases/0.33.2-alpha.md) adds grid inventory scans, reciprocal conveyor peers, checked transfers, queue top-ups and distributor readings. The SDK includes a read-only GridLogistics example.
 
 - [ ] Verify that the simulation dispatcher cancels pending work when switching worlds. Confirm that queued writes cannot reach the next world.

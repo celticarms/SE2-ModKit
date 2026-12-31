@@ -114,7 +114,11 @@ public sealed partial class ModContext
 {
     public event Action<GridSplit>? GridSplit;
     public event Action<GridStaticChange>? GridStaticChanged;
-    internal void Publish(GridSplit split) => NotifyEach(GridSplit,split,"Grid split");
+    internal void Publish(GridSplit split)
+    {
+        Invalidate(new(split.OriginalGridId,split.NewGridId,null));
+        NotifyEach(GridSplit,split,"Grid split");
+    }
     internal void Publish(GridStaticChange change) => NotifyEach(GridStaticChanged,change,"Grid motion");
 
     public long GridConnectionVersion => JobStopping.IsCancellationRequested ? 0 : ConnectionAccess.Current.Version;

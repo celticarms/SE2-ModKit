@@ -4,8 +4,22 @@ public sealed class Entry : SE2Mod
 {
     protected override void OnLoad() =>
         Api.RegisterCommand(Api.Id,"Show inventory, conveyors, queues and supply by grid ID",
-            (args,token)=>args.Length==1 && long.TryParse(args[0],out var grid)
-                ? Report(Api,grid,token) : Task.FromResult($"Usage: {Api.Id} <grid ID>"));
+            (args,token)=>Query(Api,args,token));
+
+    internal static async Task<string> Query(ModContext api,string[] args,CancellationToken token)
+    {
+        if(args.Length==1 && long.TryParse(args[0],out var grid))
+            return await Report(api,grid,token);
+        if(args.Length==5 && long.TryParse(args[0],out grid) &&
+            long.TryParse(args[1],out var a) && int.TryParse(args[2],out var ai) &&
+            long.TryParse(args[3],out var b) && int.TryParse(args[4],out var bi))
+        {
+            var path=await api.FindConveyorPathAsync(grid,new(a,ai),new(b,bi),token);
+            return path==null ? "No physical path on this grid." :
+                string.Join(" -> ",path.Hops.Select(h=>$"block {h.BlockId} node {h.Node}"+(h.Filtered?" (filter)":"")));
+        }
+        return "Expected grid ID optionally followed by source block ID, slot, destination block ID and slot.";
+    }
 
     internal static async Task<string> Report(ModContext api,long grid,CancellationToken token)
     {

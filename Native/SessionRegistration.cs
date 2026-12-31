@@ -158,6 +158,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref StationAccess.Panel,Panel);
         Volatile.Write(ref InventoryAccess.Scan,ScanInventories);
         Volatile.Write(ref InventoryAccess.ScanGrid,ScanGrid);
+        Volatile.Write(ref ConveyorSearch.Find,FindPath);
         Volatile.Write(ref InventoryAccess.Trial,TrialTransfer);
         Volatile.Write(ref InventoryAccess.Move,Transfer);
         Volatile.Write(ref InventoryAccess.Edit,EditInventory);
@@ -345,6 +346,7 @@ public sealed partial class BlockObserver : SessionComponent
         screens.Clear();
         Volatile.Write(ref InventoryAccess.Scan,null);
         Volatile.Write(ref InventoryAccess.ScanGrid,null);
+        Volatile.Write(ref ConveyorSearch.Find,null);
         Volatile.Write(ref InventoryAccess.Trial,null);
         Volatile.Write(ref InventoryAccess.Move,null);
         Volatile.Write(ref InventoryAccess.Edit,null);

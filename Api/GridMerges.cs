@@ -12,7 +12,10 @@ public sealed partial class ModContext
     internal void Publish(GridMerge merge)
     {
         if(!WorldStopping.IsCancellationRequested && merge.RemovedGridId!=merge.SurvivingGridId && merge.BlockCount>0)
+        {
+            Invalidate(new(merge.RemovedGridId,merge.SurvivingGridId,merge.Evidence));
             NotifyEach(GridMerged,merge,"Grid merge");
+        }
     }
 }
 

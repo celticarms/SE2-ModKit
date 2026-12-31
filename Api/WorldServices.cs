@@ -10,6 +10,7 @@ public sealed partial class ModContext
     private sealed record SessionScope(WorldInfo World, CancellationTokenSource Lifetime)
     {
         internal CancellationToken Token { get; } = Lifetime.Token;
+        internal System.Collections.Concurrent.ConcurrentDictionary<long,long> Revisions { get; }=new();
         internal System.Collections.Concurrent.ConcurrentDictionary<long,StorageBinding> Entities { get; }=new();
     }
 
