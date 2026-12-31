@@ -9,10 +9,10 @@ namespace SE2ML.Native;
 public sealed partial class BlockObserver
 {
     private long nextGroupSample;
-    private void OpenTerminalActions() => Volatile.Write(ref ActionAccess.Apply,ApplyTerminalOperation);
+    private void OpenTerminalActions() { Volatile.Write(ref ActionAccess.Apply,ApplyTerminalOperation); Volatile.Write(ref GroupBridge.Edit,EditGroup); }
     private static void CloseTerminalActions()
     {
-        Volatile.Write(ref ActionAccess.Apply,null);
+        Volatile.Write(ref GroupBridge.Edit,null); Volatile.Write(ref ActionAccess.Apply,null);
         Volatile.Write(ref ActionAccess.Groups,ImmutableDictionary<long,ImmutableArray<TerminalBlockGroup>>.Empty);
     }
 
@@ -39,7 +39,7 @@ public sealed partial class BlockObserver
                                 members.Add(blockId);
                     foreach(var child in group.SubGroups) members.UnionWith(Visit(child,depth+1));
                     var blocks=members.Order().ToImmutableArray();
-                    all.Add(new(id,group.Id,group.DisplayName ?? "",blocks));
+                    all.Add(new(id,group.Id,group.DisplayName ?? "",blocks){ Visible=group.ShowInTerminal, Parent=group.ParentGroup?.Id, HasChildren=group.SubGroups.Count!=0 });
                     return blocks;
                 }
                 foreach(var group in groups.RootGroups) Visit(group,0);

@@ -1,4 +1,22 @@
-# SE2ML 0.32.9 scripting guide
+# SE2ML 0.33.0 scripting guide
+
+## Native terminal groups
+
+Use `Api.GetTerminalGroups(gridId)` to inspect groups. Names can repeat. Identify a group by grid ID and group GUID within the active world. The list refreshes about twice a second. Each entry includes the parent GUID, visibility, whether there are subgroups and all indexed block IDs including descendants.
+
+```csharp
+// gridId and memberIds come from the player's selection in the current world.
+var created = await Api.CreateTerminalGroupAsync(gridId, "Dock lights", memberIds);
+if (created is null) return;
+var hidden = await Api.EditTerminalGroupAsync(created, "Port lights", visible: false);
+if (hidden is null) return;
+// For a temporary group only. The blocks remain on the grid.
+bool removed = await Api.UngroupAsync(hidden);
+```
+
+Use 1 to 256 distinct, ungrouped, functional block IDs on one grid. Choose a nonblank name up to 64 characters without control characters. Writes require a local single-player owner with build permission. Blocks with individual permissions also require unrestricted access. The game thread verifies the current membership, name and visibility before changing or removing a root group without subgroups. Nested groups are read-only. A false or null result means the operation was refused or could not be confirmed. Re-read before retrying. A canceled token can throw OperationCanceledException. Never retain a snapshot across worlds.
+
+Hiding a group changes terminal visibility only. Check `Api.CanApplyTerminalOperation` for each member before requesting an action. Group membership grants no permissions.
 
 ## Pick and place with native joints
 

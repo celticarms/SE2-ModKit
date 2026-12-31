@@ -82,7 +82,11 @@ The working design uses separate static supports embedded in terrain. Earlier ru
 
 [0.32.9](releases/0.32.9-alpha.md) adds three-axis pick-and-place control, custom end effectors, magnetic grip confirmation and predictive obstacle bounds. Automatic full-link replanning and tool changers remain open.
 
-### 0.33 · Multiplayer
+### 0.33 · Native terminal groups
+
+[0.33.0](releases/0.33.0-alpha.md) exposes group hierarchy and visibility, owner-checked creation, renaming, hiding and ungrouping. The SDK includes GroupReport. Nested group editing and membership changes remain open.
+
+### Multiplayer · Deferred from 0.33
 
 First verify which roles and transport the target SE2 build exposes. The [scripting guide](SCRIPTING.md) describes the local messaging preview.
 

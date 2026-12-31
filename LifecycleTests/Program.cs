@@ -1,6 +1,23 @@
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
+{
+    var group = new TerminalBlockGroup(1, Guid.NewGuid(), "Cargo", [1, 2]);
+    Check(GroupBridge.Valid(group));
+    Check(!GroupBridge.Valid(group with { Blocks = [1, 1] }));
+    Check(!GroupBridge.Valid(group with { Blocks = [] }));
+    Check(!GroupBridge.Valid(group with { Blocks = [0] }));
+    Check(!GroupBridge.Valid(group with { Blocks = [.. Enumerable.Range(1,257).Select(i=>(long)i)] }));
+    Check(!GroupBridge.Valid(group with { Name = "line\nbreak" }));
+    Check(!GroupBridge.Valid(group with { Name = new string('x',65) }));
+    Check(!GroupBridge.Valid(group with { HasChildren = true }));
+    Check(!GroupBridge.Valid(group with { Parent = Guid.NewGuid() }));
+    Check(ScriptingApi.Version.ToString()==typeof(IMod).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute),false)
+        .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion.Split('-','+')[0]);
+    Console.WriteLine("Terminal group guards and runtime version passed");
+}
+
 var contract = typeof(IMod).Assembly;
 var runtime = typeof(ModManager).Assembly;
 Check(contract.GetName().Name == "SE2ML" && runtime.GetName().Name == "SE2ML.Loader");

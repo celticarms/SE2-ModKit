@@ -1,6 +1,12 @@
-# SE2SDK 0.32.9-alpha
+# SE2SDK 0.33.0-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Native terminal groups in 0.33
+
+Build Examples/GroupReport and run its command in the developer console. It reads the game's group list and reports how many members accept a power command. It makes no changes. No Block Studio assets or hydraulic parts are required.
+
+To create a group, pass a grid ID and a list of ungrouped functional block IDs to `Api.CreateTerminalGroupAsync`. Keep the returned snapshot for edits. Call `Api.EditTerminalGroupAsync` with the snapshot, desired name and visibility. Use the updated snapshot when calling `Api.UngroupAsync`. Refresh from `Api.GetTerminalGroups(gridId)` after a refusal and ask the player before replacing their changes. See the scripting guide for limits.
 
 ## Transfer demo in 0.32.9
 
@@ -70,6 +76,7 @@ Open **API.html** from the extracted SDK. Press / to search for a type or member
 | Starter | What to try |
 | --- | --- |
 | Pulse | Set a breakpoint in Sample and edit the revision returned by its command. |
+| GroupReport | List terminal groups and available power actions without writing to the world. |
 | GridEvents | Observe block changes as you build. |
 | SpatialWatch | Use `SpatialWatch <block ID>` to run a read-only custom node that counts nearby blocks on other grids. |
 | Shuttle | Run a 25 cm round trip on an isolated piston with `Shuttle cycle <piston ID>`. Use `Shuttle stop` to interrupt it. |
@@ -112,7 +119,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.9-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.33.0-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

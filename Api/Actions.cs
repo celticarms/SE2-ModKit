@@ -3,7 +3,12 @@ using System.Collections.Immutable;
 namespace SE2ML;
 
 /// <summary>A named terminal group on one grid. The block list includes nested groups.</summary>
-public sealed record TerminalBlockGroup(long GridId,Guid Id,string Name,ImmutableArray<long> Blocks);
+public sealed record TerminalBlockGroup(long GridId,Guid Id,string Name,ImmutableArray<long> Blocks)
+{
+    public bool Visible { get; init; }
+    public Guid? Parent { get; init; }
+    public bool HasChildren { get; init; }
+}
 public enum TerminalOperation { TogglePower,PowerOn,PowerOff,ToggleDoor,OpenDoor,CloseDoor,StartTimer,StopTimer,TriggerTimer }
 
 internal static class ActionAccess
