@@ -23,7 +23,7 @@ param(
     [ValidateRange(0.001,0.05)][double]$DentMetres=.04,
     [ValidateRange(0.1,100)][double]$LeakAreaMm2=10,
     [ValidateRange(0,30000)][int]$ViewMs=2500,
-    [string]$RouteFile,
+    [string]$RouteFile,[string]$GraphFile,
     [ValidateRange(0.01,100000)][double]$YieldMPa=250,
     [ValidateRange(0.01,100000)][double]$ReferenceMPa=80,
     [ValidateRange(1,1000000000)][double]$FatigueCycles=100000,
@@ -304,6 +304,13 @@ if($RouteFile){
     if($route -isnot [array] -or $route.Count -lt 1 -or $route.Count -gt 16){throw 'Invalid route'}
 }
 if($joint){Save-Json "$out/Motion.json" @{Kind=$BlockType;Range=$JointRange;Width=$ShaftWidth;Ports=$JointPorts;Sweep=[bool]$FullStroke;LoadPlates=$LoadPlates;Assembly=$Assembly;PressureMPa=$PressureMPa;BoreMm=$BoreMm;RodMm=$RodMm;FlowLpm=$FlowLpm;ReservoirL=$ReservoirL;PumpKW=$PumpKW;LiftCycles=$LiftCycles;ServiceId=[guid]::NewGuid();DentMetres=$DentMetres;LeakAreaMm2=$LeakAreaMm2;ViewMs=$ViewMs;YieldMPa=$YieldMPa;ReferenceMPa=$ReferenceMPa;FatigueCycles=$FatigueCycles;WearMetres=$WearMetres;TargetDegrees=$TargetDegrees;MaximumKg=$MaximumKg;FaultTest=$FaultTest;HeadShiftX=$HeadShiftX;HeadShiftZ=$HeadShiftZ}}
+if($joint -and $GraphFile){
+    $flow=Get-Content -Raw -LiteralPath $GraphFile|ConvertFrom-Json -AsHashtable
+    if($flow.Nodes.Count -lt 1 -or $flow.Nodes.Count -gt 64){throw 'Invalid graph'}
+    $motion=Get-Content "$out/Motion.json" -Raw|ConvertFrom-Json -AsHashtable
+    $motion.ControlGraph=$flow
+    Save-Json "$out/Motion.json" $motion
+}
 if($joint -and $RouteFile){$motion=Get-Content "$out/Motion.json" -Raw|ConvertFrom-Json -AsHashtable;$motion.Waypoints=$route;Save-Json "$out/Motion.json" $motion}
 $helper=@'
 using System;

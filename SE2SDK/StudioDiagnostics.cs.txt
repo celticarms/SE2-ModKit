@@ -27,7 +27,11 @@ internal static class StudioDiagnostics
         if(rotary){
             rotor=api.Blocks().Single(x=>x.Info.GridId==deck && api.GetConnection(x.Id)?.Kind==ConnectionKind.Hinge);
         }
-        var mechanism=rotor==null?assembly:new AxisAssembly(axes.Append(rotor).ToArray());
+        var rig=new MechanicalRig(lead);
+        axes=axes.Select(a=>rig[a.Id]).ToArray();
+        if(rotor!=null)rotor=rig[rotor.Id];
+        var mechanism=rig.Assembly;
+        api.Log($"Robot discovery {rig.Joints.Count} joints {rig.Grids.Count} grids");
         if(axes.Length!=2 || !assembly.SharedPlatform || Platform().BlockCount!=(rotary?7:6) ||
             Platform().Name!="Studio platform" || api.Session?.Creative!=false)
             throw new InvalidOperationException("Expected two pistons supporting the same six-block deck in Survival.");
@@ -93,7 +97,9 @@ internal static class StudioDiagnostics
         if(leaking)throw new InvalidOperationException("Unresolved leak in saved service record.");
         double Force()=>Mass()*Gravity()/axes.Length;
         double peak=0,peakSpeed=0;
+        Func<bool>? watch=null;
         MachineFault Inspect(){
+            if(watch!=null && !watch())return MachineFault.Obstruction;
             var stress=model.Evaluate(life,Force());
             if(stress.Fault!=MachineFault.None)return stress.Fault;
             peakSpeed=Math.Max(peakSpeed,Platform().Physics!.Speed);
@@ -277,6 +283,62 @@ internal static class StudioDiagnostics
                 var outcome=await controller.ExecuteAsync(park,ct);
                 if(!outcome.Completed || axes.Any(a=>Math.Abs(Position(a))>.006) || !(Math.Abs(Encoder())<=.004))
                     throw new InvalidOperationException($"Home failed {outcome}");
+                if(range>=1 && Math.Abs(target)>=.5){
+                    var arm=RobotArm.LiftTurn(index,1,range,left,right);
+                    var zone=new MotionBox(new(0,.25,0),new(.11,.04,.01));
+                    var guard=new SweepGuard();
+                    WorldPoint Current()=>new(Encoder(),Position(lead),0);
+                    bool Clear()=>guard.Check(new MotionBox(Current(),new(.005,.005,0)),zone);
+                    AxisTarget[] Aim(WorldPoint q)=>arm.Reach(new(Math.Cos(q.X),q.Y,Math.Sin(q.X)));
+                    // Reserve 11 cm for sampling latency and deceleration on this upward trial.
+                    watch=()=>{
+                        var q=Current();
+                        return guard.CheckAhead(new MotionBox(q,new(.005,.005,0)),zone,q with {Y=q.Y+.11},zone.Center);
+                    };
+                    try{
+                        var trip=await controller.ExecuteAsync(new MachineProgram().Move("sweep",(left with {MaxSpeed=.15f}).At(.6),(right with {MaxSpeed=.15f}).At(.6)),ct);
+                        if(trip.Fault!=MachineFault.Obstruction || !guard.Blocked || guard.Samples<3)
+                            throw new InvalidOperationException($"Sweep missed {trip} samples {guard.Samples}");
+                        await Task.Delay(400,ct);
+                        float stopAt=Position(lead);
+                        if(!(stopAt>.05 && stopAt<.205))throw new InvalidOperationException($"Sweep stop {stopAt}");
+                        api.Log($"Robot sweep PASS stopped {stopAt:F5} m samples {guard.Samples}");
+                    }finally{watch=null;}
+                    // Back out of the virtual test zone before rearming the guard.
+                    if(!controller.TryReset() || !(await controller.ExecuteAsync(park,ct)).Completed)
+                        throw new InvalidOperationException("Recovery failed");
+                    guard.Reset();
+                    watch=Clear;
+                    int detours=0;
+                    async Task<bool> Navigate(string name,double height,CancellationToken token){
+                        var path=MotionPlanner.Plan(Current(),new(0,height,0),new(.05,.05,0),
+                            new(new(0,.4,0),new(.49,.5,.1)),new[]{zone},24,token);
+                        if(path.Length>1)detours++;
+                        int i=0;
+                        var moves=new MachineProgram();
+                        foreach(var q in path)moves.Move(name+(++i),Aim(q));
+                        var result=await controller.ExecuteAsync(moves,token);
+                        api.Log($"Robot {name} {result.Fault} segments {i} height {Position(lead):F5} angle {Encoder():F5}");
+                        return result.Completed && Math.Abs(Position(lead)-height)<=.006 && Math.Abs(Encoder())<=.004;
+                    }
+                    api.Log(cfg.TryGetProperty("ControlGraph",out _)?"Robot source editor":"Robot source default");
+                    var graph=cfg.TryGetProperty("ControlGraph",out var gdoc)?
+                        System.Text.Json.JsonSerializer.Deserialize<ControlGraph>(gdoc.GetRawText())!:
+                        new ControlGraph(1,new[]{new ControlNode(1,"Loaded",0,0,2,4),new ControlNode(2,"Reach",0,0,3),
+                            new ControlNode(3,"Home",0,0),new ControlNode(4,"Halt",0,0)});
+                    try{
+                        var actions=new Dictionary<string,Func<CancellationToken,Task<bool>>>{
+                            ["Loaded"]=_=>Task.FromResult(ready.Read()),
+                            ["Reach"]=t=>Navigate("reach",.6,t),
+                            ["Home"]=t=>Navigate("home",0,t),
+                            ["Halt"]=_=>{controller.EmergencyStop();return Task.FromResult(false);}
+                        };
+                        if(!await graph.RunAsync(actions,ct) || guard.Blocked)
+                            throw new InvalidOperationException($"Robot graph stopped {controller.Fault}");
+                        if(Math.Abs(Position(lead))>.006 && !await Navigate("restore",0,ct))throw new InvalidOperationException("Restore failed");
+                        api.Log($"Robot graph PASS detours {detours} samples {guard.Samples}");
+                    }finally{watch=null;}
+                }
                 api.Log($"Machine program PASS left {Position(axes[0]):F5} right {Position(axes[1]):F5} angle {Encoder():F5}");
             }
         }

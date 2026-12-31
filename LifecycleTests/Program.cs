@@ -12,6 +12,33 @@ Check(runtime.GetExportedTypes().Length == 0);
 Console.WriteLine("Scripting API and loader dependency checks passed");
 
 {
+    var tool=new MotionBox(new(-1,0,0),new(.1,.1,.1));
+    var barrier=new MotionBox(default,new(.1,.2,.1));
+    Check(Math.Abs(tool.Contact(new(1,0,0),barrier,default)!.Value-.4)<1e-9);
+    Check(tool.Contact(new(1,0,0),barrier,new(-2,0,0))==.2);
+    Check(tool.Contact(new(-1,2,0),barrier,default)==null);
+    var sweep=new SweepGuard();
+    Check(sweep.Check(tool,barrier));
+    Check(!sweep.Check(tool with {Center=new(1,0,0)},barrier));
+    sweep.Reset();
+    Check(!sweep.CheckAhead(tool,barrier,new(1,0,0),default));
+    var space=new MotionBox(default,new(2,2,.5));
+    var route327=MotionPlanner.Plan(tool.Center,new(1,0,0),tool.Half,space,[barrier]);
+    Check(route327.Length>1 && route327[^1]==new WorldPoint(1,0,0));
+    foreach(var end in route327){
+        Check(tool.Contact(end,barrier,default)==null);
+        tool=tool with{Center=end};
+    }
+    bool noPath=false;
+    try{MotionPlanner.Plan(new(-1,0,0),new(1,0,0),default,space,[barrier with {Half=new(.2,3,1)}]);}
+    catch(InvalidOperationException){noPath=true;}
+    Check(noPath);
+    var graph327=new ControlGraph(1,[new(1,"sense",0,0,2,3),new(2,"wrong",0,0),new(3,"right",0,0)]);
+    Check(await graph327.RunAsync(new Dictionary<string,Func<CancellationToken,Task<bool>>>{
+        ["sense"]=_=>Task.FromResult(false),["wrong"]=_=>throw new Exception("Bad branch"),["right"]=_=>Task.FromResult(true)}));
+    try{new ControlGraph(1,[new(1,"loop",0,0,1)]).Validate(["loop"]);throw new Exception("Cycle accepted");}
+    catch(ArgumentException){}
+    Console.WriteLine("Sweep tunnelling, braking, motion planning, blocked route and graph checks passed");
     var rod=new StructuralLife(new(20,250,100,1000,10000,20));
     double area=Math.PI*100;
     var initial=rod.Advance(default,-50*area,50*area,250,2000,10);

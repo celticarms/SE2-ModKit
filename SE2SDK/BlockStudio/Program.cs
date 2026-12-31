@@ -8,6 +8,7 @@ internal static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if(args.Length==2 && args[0]=="--check-graph"){NodeEditor.Check(args[1]);return;}
         if(args.Length==2 && args[0]=="--check-route"){RouteEditor.Check(args[1]);return;}
         using var studio=new Studio();
         if(args.Length==2 && args[0]=="--settings")studio.LoadSettings(args[1]);
@@ -29,6 +30,7 @@ internal sealed partial class Studio : Form
     private TabPage page=null!;
     private int y;
     private SE2ML.MachineWaypoint[] waypoints=[];
+    private SE2ML.ControlGraph? machineGraph;
     private bool busy;
     private readonly Button test=new(){Text="Test in SE2",Bounds=new(600,563,140,46)};
     private readonly Label hint=new(){Bounds=new(506,506,435,55)};
@@ -42,7 +44,7 @@ internal sealed partial class Studio : Form
     }
     public Studio()
     {
-        Text="SE2SDK  •  Block Studio 0.32.6";
+        Text="SE2SDK  •  Block Studio 0.32.7";
         Font=new Font("Segoe UI",10);
         BackColor=Color.FromArgb(15,24,35);
         ForeColor=ink;
@@ -55,6 +57,17 @@ internal sealed partial class Studio : Form
         Controls.AddRange([title,sub,tabs,view,status,build]);
         var route=new Button{Text="Machinery editor",Bounds=new(340,21,190,36),FlatStyle=FlatStyle.Flat,ForeColor=accent};
         Controls.Add(route);
+        var nodes=new Button{Text="Node editor",Bounds=new(550,21,145,36),FlatStyle=FlatStyle.Flat,ForeColor=accent};
+        sub.Left=704;sub.Width=230;sub.Text="SE2SDK   /   DESIGN";
+        Controls.Add(nodes);
+        nodes.Click+=(_,_)=>{
+            if(busy)return;
+            using var editor=new NodeEditor(machineGraph);
+            if(editor.ShowDialog(this)==DialogResult.OK){
+                machineGraph=editor.Graph;
+                nodes.Text=machineGraph==null?"Node editor":$"Flow · {machineGraph.Nodes.Length} nodes";
+            }
+        };
         route.Click+=(_,_)=>{
             if(busy)return;
             using var editor=new RouteEditor(waypoints);
@@ -203,6 +216,7 @@ internal sealed partial class Studio : Form
         using var temp=new TempLayout();
         using var headFile=new TempLayout();
         using var routeFile=new TempLayout();
+        using var graphFile=new TempLayout();
         try
         {
             busy=true;test.Enabled=build.Enabled=tabs.Enabled=false;
@@ -245,6 +259,13 @@ internal sealed partial class Studio : Form
             if(launch && Value("Rig")=="Grind and weld")start.ArgumentList.Add("-ToolTest");
             if(launch && Value("Rig")=="Collision and glow")start.ArgumentList.Add("-GlowTest");
             if(launch && Value("Rig")=="Powered")start.ArgumentList.Add("-PoweredRig");
+            if(machineGraph!=null){
+                if(Value("Assembly")!="LiftRotor"||Value("BlockType")!="Piston"||Value("FaultTest")!="On"||
+                   Number("JointRange")<1||Math.Abs(Number("TargetDegrees"))<30||Value("Sweep")!="Full stroke")
+                    throw new ArgumentException("Flow requires LiftRotor, full stroke, FaultTest On, travel ≥1 m and turn ≥30°.");
+                File.WriteAllText(graphFile.FileName,JsonSerializer.Serialize(machineGraph));
+                start.ArgumentList.Add("-GraphFile");start.ArgumentList.Add(graphFile.FileName);
+            }
             if(waypoints.Length!=0){
                 if(Value("Assembly")!="LiftRotor" || Value("BlockType")!="Piston" || Value("FaultTest")!="On" ||
                    Number("JointRange")<1 || Math.Abs(Number("TargetDegrees"))<6)
@@ -310,6 +331,7 @@ internal sealed partial class Studio : Form
     }
     internal void Check()
     {
+        NodeEditor.Check(null);
         RouteEditor.Check(null);
         if(!File.Exists(Path.Combine(root,"New-SE2Content.ps1")))throw new IOException("Missing generator");
         inputs["Width"].Text="3";inputs["Height"].Text="5.5";inputs["Depth"].Text="4";

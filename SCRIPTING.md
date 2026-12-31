@@ -1,4 +1,30 @@
-# SE2ML 0.32.6 scripting guide
+# SE2ML 0.32.7 scripting guide
+
+## Mechanical rigs and robotic arms
+
+Discover a connected component once per topology. MechanicalRig traverses attached piston, hinge and rotor links in either direction, including loops, branches and parallel supports. Pass a block predicate as the second argument to restrict the traversal. Rebuild after detachment. This preview supports 1–16 native drive joints. Use the block handles returned by the rig when constructing axes.
+
+```csharp
+var rig = new MechanicalRig(baseBlock);
+var shoulder = new MachineAxis("shoulder", rig[shoulderId], .3f);
+var elbow = new MachineAxis("elbow", rig[elbowId], .4f);
+var arm = RobotArm.Planar(shoulder, elbow, 2, 1);
+var machine = new ProtectedMachine(rig.Assembly, 5000, ReadMassKg, Inspect);
+var targets = arm.Reach(new WorldPoint(1.5, .75, 0));
+var result = await machine.ExecuteAsync(new MachineProgram().Move("place", targets), ct);
+```
+
+Planar assumes parallel revolute joints and zero angles along +X. LiftTurn accepts multiple parallel lifts and a turntable. Supply a custom RobotArm inverse function for other arrangements. Check the entire linkage, joint limits, units and calibration before movement.
+
+## Swept contact and path planning
+
+MotionBox.Contact returns the earliest normalized contact time for two translating axis-aligned boxes. SweepGuard.Check tests between successive samples and latches on contact. Call it inside the controller's Inspect callback and return MachineFault.Obstruction on false. CheckAhead also tests caller-supplied predicted endpoints. Reserve space for sensing latency and braking. Reset the guard only after clearing the hazard. The test rig temporarily bypasses its synthetic zone for supervised recovery.
+
+MotionPlanner.Plan takes start, goal, moving half extents, a bounding box and obstacle boxes, all in one frame. It checks direct visibility, then uses an eight-neighbour A* grid and shortcuts clear segments. It returns targets including the goal and excluding the start. It throws for obstructed endpoints or no route at the selected resolution. Use a fixed Z, 2–64 subdivisions and at most 128 obstacles. Supply conservative extents and replan for changed obstacles. This is a bounded XY planner. Rotations, curved paths and whole-machine collision geometry need separate bounds. The diagnostic plans in angle and height coordinates, with separate margins for each axis.
+
+## Node graphs
+
+ControlGraph.RunAsync accepts a dictionary of named asynchronous actions. Each action receives a cancellation token and returns a boolean. True follows Next and false follows Otherwise. An unwired output returns that boolean. Validate rejects cycles, dangling edges, duplicate IDs, unknown actions and disconnected nodes before execution. Graphs are limited to 64 nodes. Route every physical action through one ProtectedMachine and check its result. See SE2SDK/StudioDiagnostics.cs.txt for the four editor bindings.
 
 ## Sensors, conditions and collision checks
 

@@ -1,6 +1,6 @@
 # Read a single completed lift run. The same Playtest folder may hold older runs.
 param([Parameter(Mandatory)][string]$LogPath,[int]$GameProcessId,
-      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram)
+      [ValidateRange(1,20)][int]$Cycles=10,[int]$Plates=300,[double]$Travel=4,[switch]$FaultTest,[switch]$Turntable,[switch]$Hydraulics,[switch]$Service,[switch]$StressTest,[switch]$RestoredDent,[switch]$MachineProgram,[switch]$RobotGraph)
 $ErrorActionPreference='Stop'
 $lines=Get-Content -LiteralPath $LogPath
 if(!$GameProcessId){
@@ -23,6 +23,14 @@ if($startRecord.Count -eq 1 -and $startRecord[0] -match 'records (\d+) wear (\S+
     $initialCount=[long]$Matches[1]
     $initialWear=[double]$Matches[2]
     $initialDistance=[double]$Matches[3]
+}
+if($RobotGraph){
+    foreach($check in 'discovery 3 joints 4 grids','source editor','graph PASS detours 2 samples [1-9]','reach None segments [2-9]','home None segments [2-9]'){
+        if(@($lines -match "Robot $check").Count -ne 1){throw "Missing robot check $check"}
+    }
+    $stop=@($lines -match 'Robot sweep PASS')
+    if($stop.Count -ne 1 -or $stop[0] -notmatch 'stopped (\S+) m samples (\d+)' -or
+        !([double]$Matches[1] -gt .05 -and [double]$Matches[1] -lt .205 -and [int]$Matches[2] -ge 3)){throw "Bad sweep stop"}
 }
 if($MachineProgram){
     if(@($lines -match 'Machine guards PASS preflight and timeout').Count -ne 1){throw 'Missing motion guards.'}

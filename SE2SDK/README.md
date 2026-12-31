@@ -1,6 +1,12 @@
-# SE2SDK 0.32.6-alpha
+# SE2SDK 0.32.7-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## Node editor in 0.32.7
+
+Use the 4 m lift preset with LiftRotor, full stroke, FaultTest On, 60° turn and one cycle in a disposable Survival world. Open Node editor. Drag a card to move it. Click the green true or orange false output and then a destination. Right-click an output to disconnect. Set start chooses the entry. Save JSON to keep the flow across sessions. Apply flow includes it in the next build. Detach flow restores the built-in test sequence.
+
+Loaded checks mass and cargo. Reach plans to 0.6 m around a synthetic obstacle. Home plans back to zero. Halt interrupts the machine and intentionally fails the test. The graph runs after route playback and the sweep test. Test diagnostics restore home before the hydraulic cycle. Use -GraphFile for the same input from New-SE2Content.ps1. C# mods can bind other action names through ControlGraph. The visual editor exposes these four LiftRotor actions.
 
 ## Machinery editor in 0.32.6
 
@@ -93,7 +99,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.32.6-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.32.7-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```
