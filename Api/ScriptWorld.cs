@@ -125,6 +125,14 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 align:new(new(N(5),N(6),N(7)),new(N(8),N(9),N(10))),combined:true));
             case "FollowTerrain":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(5),false,ct));
             case "Land":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct));
+            case "EnergyPercent":return api.ReadFlightEnergy(grid).Percent;
+            case "FuelPercent":case "FuelLiters":
+                var fuel=api.ReadTankLevel(id)??throw new InvalidOperationException("Choose a gas tank with a known capacity.");
+                return name=="FuelPercent"?fuel.Percent:fuel.Liters;
+            case "Deliver":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
+                Definition(S(7),false),(decimal)N(8),ct));
+            case "Corridor":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(6),false,ct,N(5)));
+            case "EmergencyLand":return Defer(ct=>SurfaceFlight(id,Location(id),3,.6,true,ct,emergency:true));
             case "DockAlign":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true,automatic:true));
             case "LandLock":return Defer(ct=>LandLock(id,Id(1),new(N(2),N(3),N(4)),ct));
             case "SetHome":return Defer(ct=>{

@@ -191,6 +191,19 @@ using SE2ML;
     try{new FlightBase(default,double.NaN).Validate();Check(false);}catch(ArgumentException){}
     Check(new FlightBase(default,0).Validate().Clearance==0);
     Console.WriteLine("Approach geometry, gear commands and home validation passed.");
+    BlockScript.Compile("Corridor(1,10,20,30,15,45,2); EmergencyLand(1);");
+    BlockScript.Compile("print(FuelPercent(1))\nprint(FuelLiters(1))",BlockLanguage.Python);
+    BlockScript.Compile("Deliver(1,2,3,4,0,5,0,\"SteelPlate\",4);",BlockLanguage.JavaScript);
+    BlockScript.Compile("let reserve = EnergyPercent(1)",BlockLanguage.FSharp);
+    Check(Guidance.TerrainConsensus(15,14)==14 && Guidance.TerrainConsensus(14,15)==14);
+    Check(Guidance.TerrainConsensus(null,15)==null && Guidance.TerrainConsensus(12,15)==null);
+    Check(Guidance.TerrainConsensus(double.NaN,10)==null && Guidance.TerrainConsensus(-1,0)==null);
+    Check(Guidance.LandingSites(axes355).Distinct().Count()==13);
+    var deliveryPreview=new ConveyorPlan(4,true,[new RouteStep(new(1,0),0,"Connected"){MassLimitedAmount=4}]);
+    Check(deliveryPreview.Allocated==4 && deliveryPreview.Moved==0);
+    Check(new FlightEnergy(1,4).Percent==25 && new TankLevel(Guid.Empty,5,10).Percent==50);
+    try{_=new FlightEnergy(0,0).Percent;Check(false);}catch(InvalidOperationException){}
+    Console.WriteLine("Terrain agreement, emergency search, reserve levels and delivery commands passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

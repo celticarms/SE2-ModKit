@@ -2,16 +2,17 @@ namespace SE2ML;
 
 internal sealed partial class ScriptWorld
 {
-    private async Task SurfaceFlight(long cockpit,WorldPoint destination,double clearance,double speed,bool land,CancellationToken token)
+    private async Task SurfaceFlight(long cockpit,WorldPoint destination,double clearance,double speed,bool land,CancellationToken token,double? maxClimb=null,bool emergency=false)
     {
+        if(maxClimb.HasValue && !(maxClimb is >=0 and <=60))throw new ArgumentException("Maximum climb must be 0–60 m.");
         if(!(clearance>=2 && clearance<=60 && speed>0 && speed<=2))
             throw new ArgumentException("Use 2–60 m hull clearance and up to 2 m/s.");
         if(!flying.TryAdd(grid,0))throw new InvalidOperationException("Grid busy.");
-        try { await SurfaceApproach(cockpit,destination,clearance,speed,land,token); }
+        try { await SurfaceApproach(cockpit,destination,clearance,speed,land,token,maxClimb,emergency); }
         finally { flying.TryRemove(grid,out _); }
     }
 
-    private async Task SurfaceApproach(long cockpit,WorldPoint destination,double clearance,double speed,bool land,CancellationToken token)
+    private async Task SurfaceApproach(long cockpit,WorldPoint destination,double clearance,double speed,bool land,CancellationToken token,double? maxClimb,bool emergency)
     {
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(land?120:900));
@@ -39,18 +40,29 @@ internal sealed partial class ScriptWorld
             foreach(var foot in feet)
             {
                 var bottom=Guidance.Add(offset,ship.CellToWorld((foot.Min.X+foot.Max.X)*.5,foot.Min.Y-.5,(foot.Min.Z+foot.Max.Z)*.5));
-                var from=Guidance.Add(bottom,FlightMath.Scale(up,1));
-                var hits=await api.CastRayAsync(from,DistanceVector.Sub(bottom,FlightMath.Scale(up,100)),ct);
-                var hit=hits.FirstOrDefault(h=>h.EntityId!=ship.EntityId &&
-                    !(h.EntityId is >0 && api.GetBlock(h.EntityId.Value)?.GridId==grid));
-                if(hit==null || (hit.EntityId!=planet.EntityId && !(hit.EntityId is long id &&
-                    api.GetGrid(id<0?-id:api.GetBlock(id)?.GridId??0)?.IsStatic==true)))
-                    throw new InvalidOperationException("No confirmed ground or static pad beneath supports.");
-                min=Math.Min(min,hit.Distance-1);
-                max=Math.Max(max,hit.Distance-1);
+                double sample=await api.SurfaceGapAsync(ship,planet,bottom,up,land,ct);
+                min=Math.Min(min,sample);
+                max=Math.Max(max,sample);
             }
             if(land && max-min>.35)throw new InvalidOperationException("Landing area is uneven.");
             return min;
+        }
+        if(emergency)
+        {
+            var ship=Level();
+            bool found=false;
+            foreach(var offset in Guidance.LandingSites(ship))
+            {
+                ct.ThrowIfCancellationRequested();
+                double gap;
+                try { gap=await Gap(ship,offset); }
+                catch(InvalidOperationException){continue;}
+                if(gap<.15 || await api.PathBlocked(ship,offset,null,0,ct))continue;
+                destination=Guidance.Add(start,offset);
+                found=true;
+                break;
+            }
+            if(!found)throw new InvalidOperationException("No level emergency site within 12 m.");
         }
         for(int i=0;i<(land?64:512);i++)
         {
@@ -60,11 +72,20 @@ internal sealed partial class ScriptWorld
             var lateral=DistanceVector.Sub(d,FlightMath.Scale(up,DistanceVector.Dot(d,up)));
             var distance=DistanceVector.Length(lateral);
             if(!(distance<=(land?100:500)))throw new ArgumentException("Limit surface routes to 500 m and landings to 100 m.");
+            if(emergency && distance>.22)
+            {
+                // The starting terrain may be unsuitable for landing. Recheck the transit path instead.
+                var shift=FlightMath.Scale(lateral,Math.Min(1,2/distance));
+                if(await api.PathBlocked(ship,shift,null,0,ct))
+                    throw new InvalidOperationException("Emergency approach obstructed.");
+                await Flight(cockpit,Guidance.Add(here,shift),speed,ct,surface:true);
+                continue;
+            }
             double gap=await Gap(ship,default);
-            if(distance<=.22 && Math.Abs(gap-clearance)<=.22)
+            if(distance<=.22 && (Math.Abs(gap-clearance)<=.22 || emergency && gap<clearance))
             {
                 if(!land)return;
-                await TouchDown(cockpit,()=>Gap(Level(),default),ct);
+                await TouchDown(cockpit,()=>Gap(Level(),default),ct,emergency);
                 return;
             }
             double length=Math.Min(distance,land?2:Math.Clamp(clearance*.8,2,12));
@@ -74,15 +95,30 @@ internal sealed partial class ScriptWorld
             for(int sample=1;sample<=samples;sample++)
                 ahead=Math.Min(ahead,await Gap(ship,FlightMath.Scale(step,(double)sample/samples)));
             double rise=clearance-Math.Min(gap,ahead);
+            if(!land && distance>.22)
+            {
+                // Check the entire grid envelope before descending or crossing a ridge.
+                double lift=0;
+                while(await api.PathBlocked(ship with {Origin=Guidance.Add(ship.Origin,FlightMath.Scale(up,lift))},step,null,0,ct))
+                {
+                    lift+=3;
+                    if(lift>45)throw new InvalidOperationException("No clear overhead path.");
+                }
+                if(lift>0)rise=Math.Max(lift,rise);
+                else if(rise<-.22 && await api.PathBlocked(ship with {
+                    Origin=Guidance.Add(ship.Origin,FlightMath.Scale(up,rise))},step,null,0,ct))rise=0;
+            }
             if(Math.Abs(rise)>.22)step=default;
             else rise=0;
+            if(maxClimb is double ceiling && DistanceVector.Dot(DistanceVector.Sub(here,start),up)+rise>ceiling+.22)
+                throw new InvalidOperationException("Corridor ceiling reached. Holding position.");
             var point=Guidance.Add(Guidance.Add(here,step),FlightMath.Scale(up,rise));
             await Flight(cockpit,point,speed,ct,surface:true);
         }
         throw new InvalidOperationException("Surface path did not converge.");
     }
 
-    private async Task TouchDown(long cockpit,Func<Task<double>> measure,CancellationToken ct)
+    private async Task TouchDown(long cockpit,Func<Task<double>> measure,CancellationToken ct,bool emergency)
     {
         var engines=Match("Thrust");
         int still=0;
@@ -96,6 +132,20 @@ internal sealed partial class ScriptWorld
             var a=Acceleration(engines,p.TotalMass.Value);
             var gravity=DistanceVector.Length(p.Gravity??api.GetGravityAt(Location(cockpit))?.Natural??default);
             if(!(gravity>.1 && a[2]>=1.15*gravity && a[3]>0))throw new InvalidOperationException("Insufficient lift for landing.");
+            // Arrest a slow settling tilt before repeated downward pulses tip a loaded hull.
+            if(emergency && gap is >=-.15 and <.30 && p.Speed<.10)
+            {
+                foreach(var block in api.GetBlocks().Where(b=>b.GridId==grid))
+                {
+                    if(api.GetConnection(block.Id) is not {Kind:ConnectionKind.LandingGear} gear)continue;
+                    if(gear.Attached)return;
+                    if(gear.Ready && gear.ReadyGridId is long pad && api.GetGrid(pad)?.IsStatic==true)
+                    {
+                        await SetGear(block.Id,true,ct);
+                        return;
+                    }
+                }
+            }
             if(gap is >=-.15 and <.12 && p.Speed<.025 && ++still>=4)return;
             if(gap<-.15)throw new InvalidOperationException("Unexpected contact below hull.");
             if(p.Speed>=.025 || gap>=.12)still=0;
