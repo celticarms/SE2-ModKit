@@ -4,10 +4,14 @@ namespace SE2ML;
 public sealed record ObjectiveInfo(string Id,string State,bool Critical,bool? Visible,string? ContractId,string TitleKey);
 public sealed record ContractInfo(string Id,Guid? Definition,string? Name,bool Accepted,bool Finished,bool Completed,bool Failed,bool Focused)
 {
+    public RewardInfo? Reward {get;init;}
     public ImmutableArray<long> OfferedAt { get; init; }=[];
 }
 public sealed record MissionInfo(bool IsMission,bool Playing,bool Completed,bool Failed,
-    ImmutableArray<ObjectiveInfo> Objectives,bool? ContractsEnabled,ImmutableArray<ContractInfo> Contracts);
+    ImmutableArray<ObjectiveInfo> Objectives,bool? ContractsEnabled,ImmutableArray<ContractInfo> Contracts)
+{
+    public ColonyProgress? Progress {get;init;}
+}
 public sealed record GridPermissions(bool CanMerge,bool? CanLink);
 public enum OwnershipRequest { Check, Create, Cancel, Accept }
 

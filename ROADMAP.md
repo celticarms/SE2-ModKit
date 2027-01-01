@@ -4,6 +4,10 @@
 
 The project focuses on native Space Engineers 2 mods. Players should be able to install a trusted mod without a development environment. Authors should be able to build, debug and distribute one without depending on private game internals in their own code.
 
+## 0.36.2 · Economy and mission monitoring
+
+[Release notes](releases/0.36.2-alpha.md) cover sampled mission and contract events, reward and sector snapshots, station catalogs, native trade interaction, transfer notices and save checkpoints. Next validate an actual purchase and sale, a completed contract and a transfer between consenting players.
+
 ## 0.36.1 · Native session access
 
 [Release notes](releases/0.36.1-alpha.md) cover save completion, grid permissions, objective and contract snapshots, ownership requests and the separate script runtime. Next verify authorized two-player transfers when multiplayer support is available, compare contract transitions through reload and rerun autonomous routes against the extracted runtime.

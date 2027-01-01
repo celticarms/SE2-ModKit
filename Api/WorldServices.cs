@@ -39,7 +39,7 @@ public sealed partial class ModContext
     private void EndWorld()
     {
         var previous = session;
-        session = null;
+        lock(saveGate){ session = null; staged=null; }
         Stations.Clear();
         if (previous == null) return;
         try { previous.Lifetime.Cancel(); }

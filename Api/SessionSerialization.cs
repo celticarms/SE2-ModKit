@@ -18,6 +18,8 @@ public sealed partial class ModContext
             Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } || WorldStopping.IsCancellationRequested)
             return;
         var save=new WorldSave(world,savedAt,backupId){ Destination=storageId };
+        try { CommitSaveData(save); }
+        catch(Exception ex) { Log($"Save data write failed: {ex.Message}"); }
         Volatile.Write(ref latestSave,save);
         NotifyEach(WorldSaved,save,"World save");
     }

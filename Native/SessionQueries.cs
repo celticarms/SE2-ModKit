@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Keen.Game2.Simulation.GameSystems.Encounters;
+using Keen.Game2.Simulation.GameSystems.Colonization;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using Keen.Game2.Simulation.GameSystems.Identities;
 using Keen.Game2.Simulation.GameSystems.Missions;
@@ -54,14 +55,26 @@ public sealed partial class BlockObserver
             foreach(var id in accepted.Concat(completed).Concat(finished).Concat(focused).Concat(failed).Concat(offers.Keys).Distinct())
             {
                 var definition=contracts.TryGetContractData(id)?.Definition;
+                RewardInfo? reward=null;
+                if(definition!=null)
+                {
+                    var payout=contracts.GetContractReward(id,viewer);
+                    reward=new((decimal)definition.CreditsReward,
+                        definition.ItemRewards.IsDefaultOrEmpty?[]:[..definition.ItemRewards.Select(x=>new RewardItem(x.Definition.Guid,(decimal)x.Amount))],
+                        payout.Blocks.IsDefaultOrEmpty?[]:[..payout.Blocks.Select(b=>b.Guid)],payout.Stage?.Guid,definition.UpgradeColonization);
+                }
                 list.Add(new(id.ToString(),definition?.Guid,definition?.DebugName,accepted.Contains(id),
-                    finished.Contains(id),completed.Contains(id),failed.Contains(id),focused.Contains(id)){ OfferedAt=offers.TryGetValue(id,out var boards)?[..boards]:[] });
+                    finished.Contains(id),completed.Contains(id),failed.Contains(id),focused.Contains(id)){ Reward=reward, OfferedAt=offers.TryGetValue(id,out var boards)?[..boards.Order()]:[] });
             }
         }
+        var progress=viewer.IsValid()?Session.SessionComponents.TryGet<ColonizationProgressSessionComponent>()?.GetProgressFor(viewer):null;
         return new(mission?.IsMission==true,mission?.IsPlaying==true,mission?.IsCompleted==true,mission?.IsFailed==true,
             mission?.Objectives.Select(o=>new ObjectiveInfo(o.Id,o.State.ToString(),o.IsCritical,o.IsVisible,
                 o.Contract.Equals(default(ContractId))?null:o.Contract.ToString(),o.Title.ToString())).ToImmutableArray()??[],
-            contracts?.Enabled,list.ToImmutable());
+            contracts?.Enabled,list.ToImmutable()){
+                Progress=progress==null?null:new(progress.SystemColonizationProgress,[..progress.Sectors.Select(s=>
+                    new SectorProgress(s.SectorId,s.State.ToString(),s.ProgressValue,s.ProgressMax,s.Stage?.Guid)).OrderBy(s=>s.Id)])
+            };
     }
 
     private async Task<GridPermissions?> ReadPermissions(long first,long second,long? block,CancellationToken token)

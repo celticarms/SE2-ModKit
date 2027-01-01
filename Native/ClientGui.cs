@@ -18,6 +18,7 @@ internal sealed partial class ClientGui : IDisposable
     internal ClientGui(IScreenManager? screens)
     {
         this.screens=screens;
+        Market.Window=TradeScreenAsync;
         windows=Singleton<VRageCore>.Instance.Engine.FirstOrDefault<IPlatformWindows>();
         if(screens!=null) screens.OnScreenOpened+=Open;
     }
@@ -112,6 +113,7 @@ internal sealed partial class ClientGui : IDisposable
 
     public void Dispose()
     {
+        if(Market.Window==TradeScreenAsync)Market.Window=null;
         if(screens!=null) screens.OnScreenOpened-=Open;
         lock(tracked)
         {

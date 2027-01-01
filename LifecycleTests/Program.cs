@@ -683,12 +683,53 @@ testMod.Transition(settingsWorld, true);
 ClientAccess.Open(new("fixture",true,false,false,null,null,1,null){LocalOnly=true},[]);
 try
 {
+    testMod.StageSaveData("test",362);
+    Check(testMod.ReadSaveData("test",-1)==-1);
     var saveWait=testMod.WaitForSaveAsync();
     testMod.PublishSave("",DateTime.UtcNow,null);
     Check(!saveWait.IsCompleted && testMod.LastWorldSave==null);
     testMod.PublishSave("another-slot",DateTime.UtcNow,"backup");
     var saved361=await saveWait.WaitAsync(TimeSpan.FromSeconds(1));
     Check(saved361==testMod.LastWorldSave && saved361.Destination=="another-slot" && saved361.World==settingsWorld);
+    Check(testMod.ReadSaveData("test",-1,saved361)==362 && testMod.ReadSaveData("test",-1)==-1);
+    testMod.PublishSave(settingsWorld.StorageId!,DateTime.UtcNow,null);
+    testMod.StageSaveData("test",999);
+    Check(testMod.ReadSaveData("test",-1)==362);
+    ContractInfo Spec362()=>new ContractInfo("1",null,null,false,false,false,false,false){
+        OfferedAt=[1,2],Reward=new(150,[new(Guid.Empty,1)],[],null,false)};
+    var m362=new MissionInfo(true,true,false,false,[],true,[Spec362()]);
+    Check(ModContext.ContractChanges(null,m362).Length==1);
+    Check(ModContext.ContractChanges(m362,m362 with {Contracts=[Spec362()]}).Length==0);
+    Check(ModContext.ContractChanges(m362,m362 with {Contracts=[Spec362() with {Accepted=true}]}).Single().After!.Accepted);
+    Check(ModContext.ContractChanges(m362,m362 with {Contracts=[]}).Single().After==null);
+    int ticks362=0;
+    var seen362=new List<string>();
+    var end362=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    SessionQueries.Mission=_=>Task.FromResult<MissionInfo?>(Interlocked.Increment(ref ticks362) switch {
+        1 or 2=>m362 with {Contracts=[Spec362()]},
+        3=>m362 with {Contracts=[Spec362() with {Accepted=true}]},
+        _=>m362 with {Contracts=[]}
+    });
+    try
+    {
+        using var watch362=testMod.WatchMission(_=>{},change=>{
+            seen362.Add(change.Before==null?"initial":change.After==null?"removed":"changed");
+            if(change.After==null)end362.TrySetResult();
+        },TimeSpan.FromMilliseconds(500));
+        await end362.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        Check(seen362.SequenceEqual(new[]{"initial","changed","removed"}));
+    }
+    finally { SessionQueries.Mission=null; }
+    int transfers362=0,trades362=0;
+    testMod.OwnershipRequestChanged+=n=>transfers362++;
+    testMod.TradeCompleted+=n=>trades362++;
+    testMod.PublishTransfer(new(1,TransferNoticeKind.Created,2,3));
+    testMod.PublishTransfer(new(1,TransferNoticeKind.Removed,null,null));
+    testMod.PublishTransfer(new(1,TransferNoticeKind.Transferred,2,3));
+    testMod.PublishTrade(new(Guid.NewGuid(),1,true,25,75));
+    Check(transfers362==3 && trades362==1);
+    Check(!await testMod.RequestTradeAsync(new(Guid.NewGuid(),1,float.NaN,true,false)));
+    Console.WriteLine("Save checkpoints, contract differences, transfer notices and trade receipts passed.");
     using var cancel361=new CancellationTokenSource();
     var pending361=testMod.WaitForSaveAsync(cancel361.Token);
     Check(!pending361.IsCompleted);
@@ -774,6 +815,7 @@ try { retained.Write("limit", 42); throw new Exception("Stale settings accepted"
 catch (OperationCanceledException) { }
 var laterWorld = Bridge.SetSession([settingsBlock])! with { StorageId = settingsWorld.StorageId };
 testMod.Transition(laterWorld, true);
+Check(testMod.ReadSaveData("test",-1)==362);
 var later = testMod.Blocks().Single();
 Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
 var reopened=new MaintenanceLog(later);

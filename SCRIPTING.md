@@ -1,4 +1,44 @@
-# SE2ML 0.36.1 scripting guide
+# SE2ML 0.36.2 scripting guide
+
+## Mission events, trade and save data in 0.36.2
+
+Call this from OnWorldLoaded and dispose the returned watcher on world unload. The first sample includes existing contracts. Later samples report additions, changes and removals, including changes in board availability. A missing offer does not prove that a contract was completed.
+
+```csharp
+private IDisposable? observer;
+
+protected override void OnWorldLoaded(WorldInfo world)
+{
+    observer = Api.WatchMission(
+        mission => Api.Log($"Objectives {mission.Objectives.Length}, sectors {mission.Progress?.Sectors.Length}"),
+        change => {
+            if (change.After is { } current)
+                Api.Log($"Contract {current.Id}, advertised credits {current.Reward?.Credits}");
+        });
+}
+
+protected override void OnWorldUnloaded(WorldInfo world) => observer?.Dispose();
+```
+
+WatchMission samples once per second by default with a minimum interval of 500 ms. Brief transitions between samples can be missed. Compare Before and After to distinguish progress from an initial snapshot. Reward includes defined credits and items plus the player's native block groups and stage reward. Use the Completed flag for completion. These fields do not confirm receipt of items or credits.
+
+### Native trade
+
+ReadTraderCatalogAsync returns station templates, tiers, base credits, item prices and stock targets. ReadTradeWindowAsync returns null outside a connected native trade screen. While it is open, read Balance, TraderBalance and Lines. Buying is true for trader inventory. Amount describes the stack. RequestTradeAsync takes the original TradeLine object for the player's chosen row. It checks the screen, item, direction, amount and price again before handing the interaction to Keen. Re-read after each request. The game controls quantity selection and confirmation. Only TradeCompleted reports a completed transaction. Subscribe once on mod load and unsubscribe on unload. Test live transactions on a backup world.
+
+OwnershipRequestChanged forwards Created, Removed and Transferred signals for tracked grids. Removed does not say why the request disappeared. From and To are absent for removal. Use GetGridOwnership for the latest owner.
+
+### Save checkpoints
+
+```csharp
+// After storage attaches, stage a JSON-serializable snapshot.
+Api.StageSaveData("jobs", new[] { "A", "B" });
+// In an async command, wait for the next native save with a caller timeout.
+var saved = await Api.WaitForSaveAsync(token);
+var committed = Api.ReadSaveData("jobs", Array.Empty<string>(), saved);
+```
+
+StageSaveData serializes immediately in memory. Each subsequent completed save writes one atomic JSON document per mod and destination, plus a backup-specific copy when Keen provides an ID. Stage updates before saving. Changes made in WorldSaved apply to the next save. ReadSaveData without a save argument reads the active slot's latest committed sidecar. Pass the completion record to read a Save As destination or backup. Unloading discards uncommitted changes. Immediate Settings remain independent. Sidecars live outside the game archive. Restoring an older game archive alone cannot roll back a sidecar. Check the log for write failures.
 
 ## Native session queries in 0.36.1
 

@@ -1,8 +1,8 @@
 # Playing with SE2 mods
 
-For 0.36.1 extract the entire Player ZIP, including SE2ML.ScriptRuntime.dll. Back up your Mods and settings before upgrading.
+For 0.36.2 extract the entire Player ZIP, including SE2ML.ScriptRuntime.dll. Back up your Mods and settings before upgrading.
 
-[Player ZIP · 0.36.1-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.1-alpha/SE2-Player-0.36.1-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
+[Player ZIP · 0.36.2-alpha](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.2-alpha/SE2-Player-0.36.2-alpha.zip) · [All versions](https://github.com/celticarms/SE2-ModKit/releases)
 
 For the Windows Steam edition of Space Engineers 2. The library window uses the x64 .NET 9 or 10 Desktop Runtime. You can launch the stock game with Play-SE2.exe without the standalone library. No SDK, Blender or compiler needed. Back up saves. This single-player preview is unsigned. Check SHA256SUMS.txt from the release. Only install trusted mods because their code runs with your Windows account's permissions.
 

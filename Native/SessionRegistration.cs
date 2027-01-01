@@ -172,6 +172,7 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref PowerAccess.Edit,EditEnabled);
         Volatile.Write(ref BlockNaming.Access,NameBlock);
         Volatile.Write(ref EntityNaming.Apply,RenameEntity);
+        ObserveEconomy(true);
         SessionQueries.Mission=ReadMission;
         SessionQueries.Permissions=ReadPermissions;
         SessionQueries.Transfer=RequestTransfer;
@@ -380,6 +381,7 @@ public sealed partial class BlockObserver : SessionComponent
         foreach (var id in listeners.Keys.ToArray()) Unwatch(id);
         Volatile.Write(ref BlockNaming.Access,null);
         Volatile.Write(ref EntityNaming.Apply,null);
+        ObserveEconomy(false);
         SessionQueries.Mission=null;
         SessionQueries.Permissions=null;
         SessionQueries.Transfer=null;

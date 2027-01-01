@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.36.2-alpha](releases/0.36.2-alpha.md) | Mission and contract events, economy, trading and save checkpoints | [v0.36.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.2-alpha) |
 | [0.36.1-alpha](releases/0.36.1-alpha.md) | Save completion, permissions, missions, contracts, ownership requests and isolated script runtime | [v0.36.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.1-alpha) |
 | [0.36.0-alpha](releases/0.36.0-alpha.md) | Script libraries, three optional gameplay mods and native API audit | [v0.36.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.0-alpha) |
 | [0.35.17-alpha](releases/0.35.17-alpha.md) | Save recovery, standby ships, shared depot stock and scheduled maintenance | [v0.35.17-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.17-alpha) |

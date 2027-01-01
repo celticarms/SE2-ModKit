@@ -1,5 +1,13 @@
 # SE2API exposure review
 
+## 0.36.2 economy and mission review
+
+The installed Game2.Simulation 4.1.1.97 exposes contract credits and item definitions separately from player-specific block and sector stage rewards. ContractSessionComponent.GetContractReward and ColonizationProgressSessionComponent.GetProgressFor supplied live results in Survival. WatchMission compares snapshots. Contract disappearance alone cannot establish a payout.
+
+TradingStationDefinition contains tier stock and price defaults. Live balances come from TradeScreenViewModel. Requests use the visible native screen's TryBuyItem or TrySellItem with an unchanged item model. TradingServerSessionComponent.OnTradeCompletedSignal supplies transaction receipts. A connected trade window and a completed transaction still need live verification.
+
+OwnershipSessionComponent exposes OnTransferRequestCreatedSignal, OnTransferRequestRemovedSignal and OnOwnershipTransferredSignal. Subscriptions attach and detach with the server session. Follow up with two authorized players to verify delivery. No ownership changes were forced.
+
 ## 0.36.1 native verification
 
 Keen's IWorldSaveTracker.OnSaveCompleted already reached the client adapter. The former storage equality check dropped Save As. Destination now reports the written container independently of the active world settings. Verified both same-slot and separate-slot saves.
