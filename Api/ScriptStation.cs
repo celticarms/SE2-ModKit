@@ -34,7 +34,7 @@ public sealed partial class ScriptStation : IDisposable
            !Enum.IsDefined(document.Language))throw new InvalidDataException("Invalid script document.");
         Program=owner.RegisterProgrammableBlock(id,"Block script",Execute);
         Program.Released=Dispose;
-        try { Program.Storage=document.Storage; }
+        try { Program.Storage=document.Storage; api.FleetStations[id]=this; }
         catch { Program.Dispose();throw; }
     }
 
@@ -200,6 +200,7 @@ public sealed partial class ScriptStation : IDisposable
         {
             if(disposed)return;
             disposed=true;
+            api.FleetStations.TryRemove(new KeyValuePair<long,ScriptStation>(Program.BlockId,this));
             StopSchedule();
             shutdown.Cancel();
             foreach(var slot in panels)api.ReleaseTextSurface(slot.Block,slot.Index);

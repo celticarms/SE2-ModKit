@@ -75,7 +75,7 @@ internal sealed partial class ScriptWorld
         }
     }
 
-    private async Task StartShift(long drill, double range, double radius, decimal kg, int seconds, int cycles, CancellationToken ct)
+    private async Task StartShift(long drill, double range, double radius, decimal kg, int seconds, int cycles, CancellationToken ct, bool queue = false)
     {
         Target(drill);
         var a = Assignment();
@@ -84,8 +84,9 @@ internal sealed partial class ScriptWorld
             kg is <= 0 or > 1000000 || api.GetDevice(drill)?.Kind != DeviceKind.Drill)
             throw new InvalidOperationException("Check the drill, shift limits and shuttle status.");
         if (api.ReadDispatch(a.Terminal).Paused) return;
+        if (queue && a.Duty?.Drill != Address(drill)) throw new InvalidOperationException("Enroll this drill with FleetDuty first.");
         api.SaveShuttle(a with { Mission = new(Address(drill),range,radius,kg,seconds,cycles,priority) });
-        await ResumeShift(ct);
+        if (!queue) await ResumeShift(ct);
     }
 
     private async Task ResumeShift(CancellationToken ct)

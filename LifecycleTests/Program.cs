@@ -262,6 +262,7 @@ using SE2ML;
     BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
     var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
     BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
+    BlockScript.Compile("FleetDuty(12,30);QueueShift(12,5000,18,5,12,1);FleetStock(4,6,\"Iron\",100,20);DutyOff();");
     BlockScript.Compile("RepairSupply(4,5);ResumeShift();FleetShift(2,5000,18,5,12,2);");
     BlockScript.Compile("MineShift(2,5000,18,5,12,3);");
     var lane15 = new TransitLane(new(-10,0,0), new(10,0,0), 1);
@@ -767,6 +768,16 @@ var home13=new FreightAddress("Miner A",new(1,2,3),Guid.NewGuid());
 var plant13=home13 with {Grid="Ore depot"};
 var assignment13=new MiningShuttle(home13,home13,home13,home13,plant13,plant13,Guid.NewGuid(),2,
     new ShuttleCare(home13,plant13,30,home13,home13),Origin:new(4,5,6));
+var lead17 = assignment13 with { Duty = new(home13,10), Mission = new(home13,5000,18,10,20,3,90,new(50,20,10)) };
+var spare17 = home13 with { Grid="Spare 17" };
+var standby17 = assignment13 with { Terminal=spare17, Duty=new(spare17,15), Stock=new(plant13,spare17,assignment13.Ore,14,2) };
+testMod.SaveShuttle(lead17);
+testMod.SaveShuttle(standby17);
+testMod.Handoff(lead17,standby17);
+Check(testMod.MiningShuttles.Single(a=>a.Terminal==home13).Mission==null);
+Check(testMod.MiningShuttles.Single(a=>a.Terminal==spare17).Mission==(lead17.Mission with { Drill=spare17 }));
+try { testMod.Handoff(lead17,standby17); throw new Exception("Replayed a handoff"); } catch(InvalidOperationException) {}
+testMod.Settings.Delete("MiningShuttles.v1");
 testMod.SaveShuttle(assignment13);
 try{testMod.SaveShuttle(assignment13 with {Terminal=home13 with {Cell=new(2,3,4)}});throw new Exception("Duplicate shuttle");}
 catch(InvalidOperationException){}

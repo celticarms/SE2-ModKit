@@ -73,6 +73,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="DutyOff")return Defer(ct=>{api.SaveShuttle(Assignment() with {Duty=null,Stock=null});return Task.CompletedTask;});
         if(name=="ResumeShift")return Defer(ResumeShift);
         if(name=="ShuttleCycle")return Defer(ShuttleCycle);
         if(name=="ShuttleReturn")return Defer(ReturnShuttle);
@@ -147,6 +148,9 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "AutoRepair":return Defer(ct=>AutoRepair(id,(int)Integer(1,1,64),ct));
             case "ShiftLeft":return (double)(Assignment().Mission?.Remaining ?? 0);
             case "RepairSupply":return Defer(ct=>{SetRepairSupply(id,Id(1));return Task.CompletedTask;});
+            case "FleetDuty":return Defer(ct=>{SetDuty(id,(int)Integer(1,5,3600));return Task.CompletedTask;});
+            case "FleetStock":return Defer(ct=>{SetStock(id,Id(1),Definition(S(2),false),(decimal)N(3),(decimal)N(4));return Task.CompletedTask;});
+            case "QueueShift":return Defer(ct=>StartShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct,true));
             case "FleetShift":return Defer(ct=>FleetShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
             case "MineShift":return Defer(ct=>StartShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
             case "ShuttleRoute":return Defer(ct=>ShuttleRoute(id,N(1),(decimal)N(2),(int)Integer(3,1,120),(int)Integer(4,1,32),ct));

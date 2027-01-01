@@ -90,6 +90,8 @@ public sealed class Entry : SE2Mod
             stations.Clear();station=null;
         }
     }
-    protected override void OnWorldUnloaded(WorldInfo world)=>Release();
-    protected override void OnUnload()=>Release();
+    private IDisposable? service;
+    protected override void OnWorldLoaded(WorldInfo world)=>service=Api.StartFleetService();
+    protected override void OnWorldUnloaded(WorldInfo world){service?.Dispose();Release();}
+    protected override void OnUnload(){service?.Dispose();Release();}
 }

@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.17
+
+ScriptDesk resolves enrolled panels, tools and cargo by grid name, definition and cell after world storage attaches. Duty uses the existing local ownership, native connector transfer and component-priced welding APIs. The game save and mod settings remain separate. Avoid rolling back only one of them. Review uncertain transfers manually.
+
 ## Follow-up in 0.35.16
 
 Fleet claims and site records live in mod settings for the current world. They use stable grid names, cell positions and definition IDs for blocks, and world coordinates for ore patches. Native voxel observations, component quotes, conveyor transfers and flight checks remain authoritative. A settings checkpoint cannot prove whether a native transfer succeeded during a crash. Review uncertain transfers before resuming.

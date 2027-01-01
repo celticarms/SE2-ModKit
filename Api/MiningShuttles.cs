@@ -4,6 +4,8 @@ public sealed record ShuttleCare(FreightAddress Tank, FreightAddress Supply, dou
 public sealed record MiningShuttle(FreightAddress Terminal, FreightAddress Pilot, FreightAddress Port, FreightAddress Hold,
     FreightAddress Dock, FreightAddress Refinery, Guid Ore, double Speed, ShuttleCare? Care = null, FreightPlan? Trip = null, bool Serviced = false, WorldPoint? Origin = null, bool Returning = false)
 {
+    public FleetDuty? Duty { get; init; }
+    public FleetStock? Stock { get; init; }
     public MiningMission? Mission { get; init; }
     public RepairSupply? Supply { get; init; }
     public string Status => Returning ? "Returning" : Trip switch
@@ -167,6 +169,7 @@ internal sealed partial class ScriptWorld
             priority = shuttle.Trip.Priority;
             await FreightRun(pilot, shuttle.Speed, ct, shuttle.Trip, Save);
         }
+        if (shuttle.Duty != null && shuttle.Stock is { } stockPlan) await Share(shuttle,stockPlan,ct);
         if (shuttle.Care is { } care)
         {
             void Docked()

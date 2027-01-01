@@ -12,7 +12,16 @@ public sealed partial class ModContext
     {
         if (control.Priority is < 0 or > 100 || !MiningShuttles.Any(s => s.Terminal == panel))
             throw new ArgumentException("Choose a registered panel and priority 0–100.");
-        controls[panel] = control;
+        lock (JobGate)
+        {
+            if (MiningShuttles.Any(s => s.Terminal == panel && s.Duty != null))
+            {
+                var holds = Settings.Read("FleetHolds.v1",Array.Empty<FreightAddress>()).ToHashSet();
+                if (control.Paused) holds.Add(panel); else holds.Remove(panel);
+                Settings.Write("FleetHolds.v1",holds.ToArray());
+            }
+            controls[panel] = control;
+        }
     }
 }
 
