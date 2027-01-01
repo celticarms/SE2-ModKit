@@ -6,9 +6,9 @@ Install ScriptDesk 2.0.0 first. It supplies the editor, script stations and buil
 
 | Example | Commands supplied |
 | --- | --- |
-| [RoutePilot](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/RoutePilot-1.0.0.se2mod) | RouteResume, RouteCount, RouteNext, RouteAdd, RouteClear, RouteReset, RouteRun |
-| [FreightOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FreightOps-1.0.0.se2mod) | DispatchResume, PostJob, JobPriority, JobCancel, JobStatus, JobResolve, Dispatch, Unload |
-| [FleetOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FleetOps-1.0.0.se2mod) | DutyOff, ResumeShift, ShuttleCycle, ShuttleReturn, ShuttleRun, TravelSite, AutoRepair, ShiftLeft, RepairSupply, FleetDuty, FleetStock, QueueShift, FleetShift, MineShift, ShuttleRoute, ShuttleMine, ShuttleAssign, ShuttleCare, ShuttleStatus, ShuttleResolve, ShuttleReset, MineOrder, OreDue, MineLoop, MineBuffered, MineFleet, FeedBuffer, FeedOre, Excavate |
+| [RoutePilot](https://github.com/celticarms/RoutePilot/releases/download/v1.0.0/RoutePilot-1.0.0.se2mod) | RouteResume, RouteCount, RouteNext, RouteAdd, RouteClear, RouteReset, RouteRun |
+| [FreightOps](https://github.com/celticarms/FreightOps/releases/download/v1.0.0/FreightOps-1.0.0.se2mod) | DispatchResume, PostJob, JobPriority, JobCancel, JobStatus, JobResolve, Dispatch, Unload |
+| [FleetOps](https://github.com/celticarms/FleetOps/releases/download/v1.0.0/FleetOps-1.0.0.se2mod) | DutyOff, ResumeShift, ShuttleCycle, ShuttleReturn, ShuttleRun, TravelSite, AutoRepair, ShiftLeft, RepairSupply, FleetDuty, FleetStock, QueueShift, FleetShift, MineShift, ShuttleRoute, ShuttleMine, ShuttleAssign, ShuttleCare, ShuttleStatus, ShuttleResolve, ShuttleReset, MineOrder, OreDue, MineLoop, MineBuffered, MineFleet, FeedBuffer, FeedOre, Excavate |
 
 When upgrading from 0.35.17, back up your save and update the Player and ScriptDesk together. Keep existing panel scripts. Install the relevant libraries before running them. A missing command will fail compilation. FleetOps uses the host's saved assignments, so enrolled ships can launch when you load a world. Use DutyOff before upgrading if you want them grounded. The fleet console command is now `FleetOps`. FreightOps reports deliveries through JobStatus.
 
@@ -39,7 +39,7 @@ Custom hosts call ModContext.OpenScriptHost and dispose the returned handle on w
 
 ### Migration from 0.35.17
 
-The fleet board, mining orders, saved sites, shuttle assignments, maintenance service and dashboard have moved out of ModContext. Rebuild C# callers against 0.36.0. See FleetOps and FreightOps in the SDK Examples folder for the state and workflows. Use RoutePilot for waypoint execution. The core still supplies flight control, station storage, cargo service, surveying, drills, repair primitives and docking reservations. This release covers selected workflows, with more separation planned.
+The fleet board, mining orders, saved sites, shuttle assignments, maintenance service and dashboard have moved out of ModContext. Rebuild C# callers against 0.36.0. See [FleetOps](https://github.com/celticarms/FleetOps) and [FreightOps](https://github.com/celticarms/FreightOps) for the state and workflows. Use [RoutePilot](https://github.com/celticarms/RoutePilot) for waypoint execution. The core still supplies flight control, station storage, cargo service, surveying, drills, repair primitives and docking reservations. This release covers selected workflows, with more separation planned.
 
 ## Factory services in 0.34.1
 

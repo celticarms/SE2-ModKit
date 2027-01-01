@@ -2,6 +2,12 @@
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
 
+## Standalone mod projects
+
+[ScriptDesk](https://github.com/celticarms/ScriptDesk) · [RoutePilot](https://github.com/celticarms/RoutePilot) · [FreightOps](https://github.com/celticarms/FreightOps) · [FleetOps](https://github.com/celticarms/FleetOps)
+
+Clone each project separately. Run its Setup.ps1 to restore the pinned API and packager.
+
 ## Write a script library
 
 This example adds a numeric function to opted-in script stations. Build it as a separate SDK project. Set the manifest's requires field to `{"ScriptDesk":"2.0.0"}` when targeting ScriptDesk.
@@ -29,7 +35,7 @@ Custom hosts call ModContext.OpenScriptHost and dispose the returned handle on w
 
 ### Migration from 0.35.17
 
-The fleet board, mining orders, saved sites, shuttle assignments, maintenance service and dashboard have moved out of ModContext. Rebuild C# callers against 0.36.0. See FleetOps and FreightOps in the SDK Examples folder for the state and workflows. Use RoutePilot for waypoint execution. The core still supplies flight control, station storage, cargo service, surveying, drills, repair primitives and docking reservations. This release covers selected workflows, with more separation planned.
+The fleet board, mining orders, saved sites, shuttle assignments, maintenance service and dashboard have moved out of ModContext. Rebuild C# callers against 0.36.0. See [FleetOps](https://github.com/celticarms/FleetOps) and [FreightOps](https://github.com/celticarms/FreightOps) for the state and workflows. Use [RoutePilot](https://github.com/celticarms/RoutePilot) for waypoint execution. The core still supplies flight control, station storage, cargo service, surveying, drills, repair primitives and docking reservations. This release covers selected workflows, with more separation planned.
 
 ## Survey and docking primitives
 
@@ -49,7 +55,7 @@ See [routes and attitude control](../SCRIPTING.md#routes-and-attitude-control) f
 
 Use [live breakpoints](../SCRIPTING.md#live-breakpoints) to pause an installed script, inspect locals, step and resume. [Powered flight](../SCRIPTING.md#powered-flight) replaces the experimental impulse assist. Existing scripts should issue Navigate once per waypoint and allow time for arrival.
 
-Build Examples/ScriptDesk or install ScriptDesk 2.0.0. Use RunAsync for device commands, Schedule for recurring evaluations and Listen for a single event source. [Event and ship scripts](../SCRIPTING.md#event-and-ship-scripts) includes the SDK example and command list. [Grid automation examples](../SCRIPTING.md#grid-automation-in-0351) cover sensor lighting and battery discovery. ScriptDesk keeps up to eight stations active with one editor. Use ListenMany for multiple sources and PreviewAsync to trace a draft without applying writes. See the [language reference and API walkthrough](../SCRIPTING.md#block-scripts) and [player steps](../Players/README.md#scriptdesk).
+Build [ScriptDesk](https://github.com/celticarms/ScriptDesk) or install ScriptDesk 2.0.0. Use RunAsync for device commands, Schedule for recurring evaluations and Listen for a single event source. [Event and ship scripts](../SCRIPTING.md#event-and-ship-scripts) includes the SDK example and command list. [Grid automation examples](../SCRIPTING.md#grid-automation-in-0351) cover sensor lighting and battery discovery. ScriptDesk keeps up to eight stations active with one editor. Use ListenMany for multiple sources and PreviewAsync to trace a draft without applying writes. See the [language reference and API walkthrough](../SCRIPTING.md#block-scripts) and [player steps](../Players/README.md#scriptdesk).
 
 ## Factory examples in 0.34.1
 

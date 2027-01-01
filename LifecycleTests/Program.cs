@@ -1,5 +1,3 @@
-using FleetOps;
-using FreightOps;
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
@@ -93,14 +91,14 @@ using SE2ML;
     Check(samples.Same(new(12,[new("Hydrogen",10,5,3)],[new(ore,"Water",3,4,6)])));
     Check(!samples.Same(samples with { Outputs=[] }) && !samples.Same(samples with {Inputs=[]}));
     var addon = new ModContext("TestLibrary",_=>{});
-    foreach(var command in new[]{"AutoRepair(1,2);","DispatchResume();","RouteResume();"})
+    ScriptSignature[] signatures=[new("TestSignal",""),new("TestRead","n",'n')];
+    try { BlockScript.Compile("TestSignal();");Check(false); } catch(BlockScriptError) {}
+    using(var registration=addon.RegisterScriptLibrary(signatures,_=>true))
     {
-        try { BlockScript.Compile(command);Check(false); } catch(BlockScriptError) {}
+        BlockScript.Compile("TestSignal();Echo(TestRead(1));");
+        try { using var duplicate=addon.RegisterScriptLibrary(signatures,_=>true);Check(false); } catch(ArgumentException) {}
     }
-    using var fleetLibrary = addon.RegisterScriptLibrary(FleetOps.Entry.Commands,_=>true);
-    using var schedulerLibrary = addon.RegisterScriptLibrary(FreightOps.Entry.Commands,_=>true);
-    using var pilotLibrary = addon.RegisterScriptLibrary(RoutePilot.Entry.Commands,_=>true);
-    try { using var duplicate=addon.RegisterScriptLibrary(RoutePilot.Entry.Commands,_=>true);Check(false); } catch(ArgumentException) {}
+    try { BlockScript.Compile("TestSignal();");Check(false); } catch(BlockScriptError) {}
     try { using var builtin=addon.RegisterScriptLibrary([new("FlyTo","")],_=>true);Check(false); } catch(ArgumentException) {}
     var counter=BlockScript.Compile("double n=0; while(n<3){n=n+1;} if(n==3){Storage=Argument;} else {Storage=\"bad\";} Echo(Storage);");
     Check(counter.Run(new("ok")).Output=="ok");
@@ -177,15 +175,11 @@ using SE2ML;
     try{Guidance.Error(axes355,new(new(0,0,-1),new(0,0,1)));Check(false);}catch(ArgumentException){}
     try{new ScriptRoute([],1).Validate();Check(false);}catch(ArgumentException){}
     try{new ScriptRoute([new(default,6)]).Validate();Check(false);}catch(ArgumentException){}
-    BlockScript.Compile("RouteClear(1);RouteAdd(1,1,2,3,1);RouteRun(1);Echo(RouteNext(1));");
     BlockScript.Compile("Align(1,0,0,-1,0,1,0)",BlockLanguage.FSharp);
     BlockScript.Compile("Track(1,2,0,10,0,1,5);",BlockLanguage.JavaScript);
-    BlockScript.Compile("print(RouteCount(1))\nRouteReset(1)",BlockLanguage.Python);
     Console.WriteLine("Orientation, lift margin, route validation and tracking signatures passed.");
-    BlockScript.Compile("FlyTo(1,3,2,1,0.5,0,0,-1,0,1,0);RouteResume();");
     BlockScript.Compile("DockMoving(1,2,3)",BlockLanguage.FSharp);
     BlockScript.Compile("FollowTerrain(1,2,3,4,6,1)\nLand(1,2,3,4)",BlockLanguage.Python);
-    BlockScript.Compile("RouteResume();",BlockLanguage.JavaScript);
     var checkpoint=new ScriptRoute([new(default,1),new(new(1,0,0),1)],1)
         {CockpitCell=new(-7,0,8),CockpitDefinition=Guid.NewGuid()};
     var resumed=System.Text.Json.JsonSerializer.Deserialize<ScriptRoute>(
@@ -249,34 +243,7 @@ using SE2ML;
         Check(DockQueue.Current(5)==null);
     }
     Console.WriteLine("Freight recovery, dock arbitration, lease cleanup and drill signature passed.");
-    BlockScript.Compile("ScanOre(1,12);Excavate(1,2,\"*\",12,5,12);");
-    BlockScript.Compile("PostJob(1,\"km\",3,3,0,\"Iron\",2,90);Dispatch(1,2,2,0,5);Unload(1,2,2,0,3,0);");
-    BlockScript.Compile("DispatchResume();FreightResume();Echo(JobStatus(1,\"km\"));");
-    var job11=new FleetJob("km",station10,station10,0,pending10.Stops[0].Item,5,90);
-    Check(job11.Status=="Open");
-    var mission11=pending10 with {CheckTransfer=false,Pilot=ship10,CruiseSpeed=5,Priority=90};
-    var saved11=System.Text.Json.JsonSerializer.Serialize(job11 with {Terminal=ship10,Mission=mission11});
-    var restored11=System.Text.Json.JsonSerializer.Deserialize<FleetJob>(saved11)!;
-    Check(restored11.Status=="Assigned" && restored11.Terminal==ship10 &&
-        restored11.Mission!.Validate() is {Priority:90,CruiseSpeed:5} && restored11.Mission.Pilot==ship10);
-    Check((job11 with {Mission=pending10}).Status=="Review");
-    Check((job11 with {Mission=mission11 with {Next=1}}).Status=="Delivered");
-    var low11=job11 with {Name="local",Priority=5};
-    var tie11=job11 with {Name="same-priority"};
-    var backlog11=new[]{restored11,low11,job11,tie11};
-    Check(FleetJob.Select(backlog11,"Courier",_=>5,_=>true)==job11);
-    Check(FleetJob.Select(backlog11,"Courier",_=>5,j=>j.Priority<90)==low11);
-    Check(FleetJob.Select(backlog11,"Depot",_=>5,_=>true)==null);
-    Check(FleetJob.Select(backlog11,"Courier",_=>4,_=>true)==null);
-    Check(FleetJob.Select([restored11],"Courier",_=>5,_=>true)==null);
-    Console.WriteLine("Shared freight persistence, dispatch priority, status transitions and mining command signatures passed.");
-    BlockScript.Compile("MineOrder(1,\"ore\",\"Iron\",40,50);Echo(OreDue(1,\"ore\"));MineFleet(1,2,12,5,12,3,4,5);");
-    BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
-    var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
-    BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
-    BlockScript.Compile("FleetDuty(12,30);QueueShift(12,5000,18,5,12,1);FleetStock(4,6,\"Iron\",100,20);DutyOff();");
-    BlockScript.Compile("RepairSupply(4,5);ResumeShift();FleetShift(2,5000,18,5,12,2);");
-    BlockScript.Compile("MineShift(2,5000,18,5,12,3);");
+    BlockScript.Compile("ScanOre(1,12);Prospect(2,5000);FreightResume();");
     var lane15 = new TransitLane(new(-10,0,0), new(10,0,0), 1);
     foreach (var crossing15 in new TransitLane[] {
         new(new(0,-10,0), new(0,10,0), 1), new(new(8,2,0), new(12,2,0), 1),
@@ -284,20 +251,6 @@ using SE2ML;
         Check(lane15.Conflicts(crossing15) && crossing15.Conflicts(lane15));
     Check(!lane15.Conflicts(new(new(0,-10,3),new(0,10,3),1)));
     Check(!lane15.Conflicts(new(new(13,0,0),new(30,0,0),1)));
-    BlockScript.Compile("Prospect(2,5000);TravelSite(2,5000);ShuttleRoute(2,18,5,12,2);AutoRepair(3,8);ShuttleCycle();");
-    BlockScript.Compile("ShuttleMine(2,16,5,12);ShuttleRun();ShuttleReturn();");
-    BlockScript.Compile("Echo(ShuttleStatus(1));ShuttleResolve(1,1);ShuttleReturn();ShuttleReset(1);");
-    var shuttle13=new MiningShuttle(ship10,ship10,ship10,ship10,station10,station10,order12.Item,2);
-    Check(shuttle13.Status=="Ready" && (shuttle13 with {Trip=pending10}).Status=="Review");
-    var arriving13=shuttle13 with {Trip=mission11 with {Next=1}};
-    Check(arriving13.Status=="Service" && (arriving13 with {Serviced=true}).Status=="Complete");
-    Check((arriving13 with {Serviced=true,Returning=true}).Status=="Returning");
-    var urgent12=order12 with {Name="two",Priority=90};
-    Check(MiningOrder.Choose([order12,urgent12],[order12.Item],_=>0)==urgent12);
-    Check(MiningOrder.Choose([order12,urgent12],[order12.Item],j=>j=="two"?10:0)==order12);
-    Check(MiningOrder.Choose([order12,urgent12],[],_=>0)==null);
-    Check((urgent12 with {MinedKg=11}).RemainingKg==0);
-    Console.WriteLine("Mining order selection, reserved demand, overshoot and script signatures passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));
@@ -775,47 +728,6 @@ try{service.Record(ServiceAction.Stroke,new RodLife());throw new Exception("Wear
 catch(ArgumentException){}
 try{new HydraulicLeak(-1).Litres(20,TimeSpan.FromSeconds(1));throw new Exception("Negative leak accepted");}
 catch(ArgumentOutOfRangeException){}
-try { BlockScript.Compile("RouteResume();");Check(false); } catch(BlockScriptError) {}
-using(testMod.RegisterScriptLibrary(FleetOps.Entry.Commands,_=>true))
-    BlockScript.Compile("MineBuffered(1,2,16,5,12,4,3,3,4);FeedBuffer(4,3,\"Iron\",3);");
-var fleet36=new FleetOps.State(testMod);
-var home13=new FreightAddress("Miner A",new(1,2,3),Guid.NewGuid());
-var plant13=home13 with {Grid="Ore depot"};
-var assignment13=new MiningShuttle(home13,home13,home13,home13,plant13,plant13,Guid.NewGuid(),2,
-    new ShuttleCare(home13,plant13,30,home13,home13),Origin:new(4,5,6));
-var lead17 = assignment13 with { Duty = new(home13,10), Mission = new(home13,5000,18,10,20,3,90,new(50,20,10)) };
-var spare17 = home13 with { Grid="Spare 17" };
-var standby17 = assignment13 with { Terminal=spare17, Duty=new(spare17,15), Stock=new(plant13,spare17,assignment13.Ore,14,2) };
-fleet36.SaveShuttle(lead17);
-fleet36.SaveShuttle(standby17);
-fleet36.Handoff(lead17,standby17);
-Check(fleet36.MiningShuttles.Single(a=>a.Terminal==home13).Mission==null);
-Check(fleet36.MiningShuttles.Single(a=>a.Terminal==spare17).Mission==(lead17.Mission with { Drill=spare17 }));
-try { fleet36.Handoff(lead17,standby17); throw new Exception("Replayed a handoff"); } catch(InvalidOperationException) {}
-testMod.Settings.Delete("MiningShuttles.v1");
-fleet36.SaveShuttle(assignment13);
-try{fleet36.SaveShuttle(assignment13 with {Terminal=home13 with {Cell=new(2,3,4)}});throw new Exception("Duplicate shuttle");}
-catch(InvalidOperationException){}
-var first16=assignment13 with { Mission=new(home13,5000,18,5,12,2,70), Supply=new(home13,plant13) };
-var second16=first16 with { Terminal=home13 with {Grid="Miner B"} };
-fleet36.SaveShuttle(first16);
-fleet36.SaveShuttle(second16);
-WorldPoint site16=new(100,200,300), alternate16=new(300,200,300);
-var claims16=await Task.WhenAll(new[]{first16,second16}.Select(a=>Task.Run(()=>fleet36.ClaimSite(a,[site16,alternate16]))));
-Check(claims16.Contains(site16) && claims16.Contains(alternate16));
-fleet36.RecordSite(first16.Ore,site16,DepositState.Available,true);
-fleet36.RecordSite(first16.Ore,site16,DepositState.Depleted);
-var ore12=Guid.NewGuid();
-fleet36.SetMiningOrder("fleet",ore12,8,50);
-var miners12=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>fleet36.ClaimOre([ore12],5))));
-Check(miners12.Count(m=>m.HasValue)==2 && miners12.Sum(m=>m?.kg??0)==8);
-fleet36.SetMiningOrder("fleet",ore12,12,95);
-var extra12=fleet36.ClaimOre([ore12],5)!.Value;
-Check(extra12.kg==4 && extra12.job.Priority==95);
-fleet36.FinishOre(extra12.job,extra12.kg,0);
-foreach(var claimed12 in miners12.OfType<(MiningOrder job,decimal kg)>())
-    fleet36.FinishOre(claimed12.job,claimed12.kg,claimed12.kg);
-Check(fleet36.MiningOrders.Single().RemainingKg==4);
 testMod.Settings.Write("limit", 12);
 Check(retained.Read("limit", -1) == 41 && testMod.Settings.Read("limit", -1) == 12);
 var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -840,23 +752,6 @@ var laterWorld = Bridge.SetSession([settingsBlock])! with { StorageId = settings
 testMod.Transition(laterWorld, true);
 var later = testMod.Blocks().Single();
 Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
-Check(fleet36.MiningOrders.Single() is {RemainingKg:4,Priority:95});
-testMod.Settings.Delete("MiningOrders.v1");
-Console.WriteLine("Concurrent mining claims, release, live edits and persistence passed.");
-Check(fleet36.MiningShuttles.Length==2 && fleet36.MiningShuttles.All(s=>s.Mission?.Remaining==2 &&
-    s.Supply==first16.Supply && s.Mission.Site!=null));
-Check(fleet36.MiningSites.Single() is {State:DepositState.Depleted,Passes:1} && fleet36.MiningSites.Single().Position==site16);
-testMod.Settings.Delete("MiningSites.v1");
-testMod.Settings.Delete("MiningShuttles.v1");
-fleet36.SaveShuttle(assignment13);
-Check(fleet36.MiningShuttles.Single()==assignment13);
-Check(!fleet36.ReadDispatch(home13).Paused);
-fleet36.SetDispatch(home13,new(true,97));
-Check(fleet36.ReadDispatch(home13)==new ShuttleControl(true,97));
-try { fleet36.SetDispatch(home13,new(false,101)); Check(false); } catch(ArgumentException) { }
-using(var dashboard14=fleet36.CreateFleetDashboard("routes14")) { }
-testMod.Settings.Delete("MiningShuttles.v1");
-Console.WriteLine("Shuttle phase guards, panel exclusivity and persisted assignment passed.");
 var reopened=new MaintenanceLog(later);
 Check(new MaintenanceLog(later,Guid.NewGuid()).Read().Sequence==0);
 var recovered=reopened.Read();

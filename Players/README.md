@@ -32,15 +32,15 @@ Install ScriptDesk 2.0.0 first. It supplies the editor, script stations and buil
 
 | Example | Commands supplied |
 | --- | --- |
-| [RoutePilot](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/RoutePilot-1.0.0.se2mod) | RouteResume, RouteCount, RouteNext, RouteAdd, RouteClear, RouteReset, RouteRun |
-| [FreightOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FreightOps-1.0.0.se2mod) | DispatchResume, PostJob, JobPriority, JobCancel, JobStatus, JobResolve, Dispatch, Unload |
-| [FleetOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FleetOps-1.0.0.se2mod) | DutyOff, ResumeShift, ShuttleCycle, ShuttleReturn, ShuttleRun, TravelSite, AutoRepair, ShiftLeft, RepairSupply, FleetDuty, FleetStock, QueueShift, FleetShift, MineShift, ShuttleRoute, ShuttleMine, ShuttleAssign, ShuttleCare, ShuttleStatus, ShuttleResolve, ShuttleReset, MineOrder, OreDue, MineLoop, MineBuffered, MineFleet, FeedBuffer, FeedOre, Excavate |
+| [RoutePilot](https://github.com/celticarms/RoutePilot/releases/download/v1.0.0/RoutePilot-1.0.0.se2mod) | RouteResume, RouteCount, RouteNext, RouteAdd, RouteClear, RouteReset, RouteRun |
+| [FreightOps](https://github.com/celticarms/FreightOps/releases/download/v1.0.0/FreightOps-1.0.0.se2mod) | DispatchResume, PostJob, JobPriority, JobCancel, JobStatus, JobResolve, Dispatch, Unload |
+| [FleetOps](https://github.com/celticarms/FleetOps/releases/download/v1.0.0/FleetOps-1.0.0.se2mod) | DutyOff, ResumeShift, ShuttleCycle, ShuttleReturn, ShuttleRun, TravelSite, AutoRepair, ShiftLeft, RepairSupply, FleetDuty, FleetStock, QueueShift, FleetShift, MineShift, ShuttleRoute, ShuttleMine, ShuttleAssign, ShuttleCare, ShuttleStatus, ShuttleResolve, ShuttleReset, MineOrder, OreDue, MineLoop, MineBuffered, MineFleet, FeedBuffer, FeedOre, Excavate |
 
 When upgrading from 0.35.17, back up your save and update the Player and ScriptDesk together. Keep existing panel scripts. Install the relevant libraries before running them. A missing command will fail compilation. FleetOps uses the host's saved assignments, so enrolled ships can launch when you load a world. Use DutyOff before upgrading if you want them grounded. The fleet console command is now `FleetOps`. FreightOps reports deliveries through JobStatus.
 
 ### Install the editor
 
-Install [ScriptDesk](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/ScriptDesk-2.0.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
+Install [ScriptDesk](https://github.com/celticarms/ScriptDesk/releases/download/v2.0.0/ScriptDesk-2.0.0.se2mod) with the matching Player using F7. Use a saved single-player world and a working Control Panel on your uniquely named grid.
 
 1. Use **Edit block script** in the SE2ML terminal drawer on an eligible block, then return to gameplay. For the optional command interface, copy `Mods/DevConsole.mod.dll` from the matching SDK ZIP into the Player Mods folder before launch. Press F8, enter `ScriptDesk list`, then `ScriptDesk edit 123` with your actual ID. Close F8.
 2. Choose the language in the top left. Start with `Echo(Grid);` for C#. **Check** validates without saving. **Save** installs valid code. **Run** saves valid code and executes it once.

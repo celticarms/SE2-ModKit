@@ -4,6 +4,12 @@ Native C# modding API, SDK and Block Studio for Space Engineers 2. This independ
 
 [Project roadmap](ROADMAP.md) · [Release history](DEVELOPMENT.md) · [Report an issue](https://github.com/celticarms/SE2-ModKit/issues)
 
+## Independent mods
+
+[ScriptDesk](https://github.com/celticarms/ScriptDesk) · [RoutePilot](https://github.com/celticarms/RoutePilot) · [FreightOps](https://github.com/celticarms/FreightOps) · [FleetOps](https://github.com/celticarms/FleetOps)
+
+Each project maintains its own source, tests and releases. The original 0.36.0 SDK archive still contains the four starters. New builds include 15 other starters.
+
 ## License
 
 Original SE2-ModKit code and documentation are available under the [MIT License](LICENSE). Copyright (c) 2026 celticarms. Keen Software House game assets, SDK files and third-party dependencies remain under their own terms. Mod authors retain the rights to their own contributions and projects.
