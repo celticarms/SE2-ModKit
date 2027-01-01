@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.9
+
+Cargo stops combine paired connector release, flight and inventory verification. Dock service uses native battery modes and gas stockpile writes, with live readings for completion. GasDischargeOnly distinguishes a discharge override from automatic operation. ModKit evaluates reserves, landing candidates and crossing traffic using the existing position, velocity, physics and resource snapshots. There is no shared traffic authority across clients.
+
 ## Follow-up in 0.35.8
 
 SE2API combines physics rays, voxel intersections and planet surface data for cruise. Only a confirmed static pad or planet hit qualifies for touchdown. Flight energy uses functional battery snapshots. Gas volumes combine live tank fill ratios with definition capacities. Delivery uses the existing connector pair, conveyor preview and native transfer. Site selection and flight decisions run in ModKit. Fuel endurance and a global planetary route planner remain open.

@@ -38,7 +38,7 @@ public sealed partial class ModContext
 internal sealed partial class ScriptWorld
 {
     private async Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
-        decimal amount,CancellationToken ct)
+        decimal amount,CancellationToken ct,bool route=false)
     {
         if(amount is <=0 or >1000000)throw new ArgumentException("Invalid shipment quantity.");
         void Access()
@@ -56,6 +56,7 @@ internal sealed partial class ScriptWorld
         Access();
         if(CountItem(from)<amount)throw new InvalidOperationException("Insufficient cargo.");
         _=CountItem(to);
+        if(route)await LeaveStop(cockpit,port,peer,ct);
         if(api.GetConnectorPair(port)==null)
             await Flight(cockpit,default,.35,ct,port,peer,moving:true,automatic:true);
         Access();
@@ -73,5 +74,6 @@ internal sealed partial class ScriptWorld
         if(result.Moved!=amount)throw new InvalidOperationException($"Sent {result.Moved}/{amount}. Check inventories before retrying.");
         try { await WaitUntil(()=>CountItem(from)==before-amount && CountItem(to)==received+amount,ct); }
         catch(TimeoutException){throw new InvalidOperationException("Transfer submitted. Check inventory changes before retrying.");}
+        if(route)previousStop=pair;
     }
 }

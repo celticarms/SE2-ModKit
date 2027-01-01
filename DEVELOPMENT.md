@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.9-alpha](releases/0.35.9-alpha.md) | Multi-stop cargo, dock service, reserves, lateral detours, landing sites and traffic | [v0.35.9-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.9-alpha) |
 | [0.35.8-alpha](releases/0.35.8-alpha.md) | Planetary corridors, obstacle avoidance, emergency landing, fuel readings and delivery | [v0.35.8-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.8-alpha) |
 | [0.35.7-alpha](releases/0.35.7-alpha.md) | Dock alignment, rotating targets, gear, longer flights and return to base | [v0.35.7-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.7-alpha) |
 | [0.35.6-alpha](releases/0.35.6-alpha.md) | Combined flight, terrain following, moving docking, landing and route recovery | [v0.35.6-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.6-alpha) |

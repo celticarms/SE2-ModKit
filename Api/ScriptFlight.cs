@@ -41,7 +41,7 @@ internal sealed partial class ScriptWorld
     private WorldPoint Location(long id)=>api.GetEntity(id)?.Position??throw new InvalidOperationException("Missing position.");
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long,byte> flying=new();
     private async Task Flight(long cockpit,WorldPoint goal,double speed,CancellationToken token,
-        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false)
+        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false,ConnectorPair? departing=null)
     {
         if(!surface && !flying.TryAdd(grid,0))throw new InvalidOperationException("Grid is already under script control.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -70,6 +70,8 @@ internal sealed partial class ScriptWorld
                    api.GetGrid(grid) is not {Physics:{Motion:RigidBodyMotion.Dynamic,TotalMass:>0} body} ship ||
                    body.Speed>6 || gears.Any(i=>Gear(i).Attached) || DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
                     throw new InvalidOperationException("Requires an empty, undocked, stable cockpit with dampeners.");
+                if(surface && DistanceVector.Dot(ship.Up,Guidance.Unit(FlightMath.Scale(natural,-1)))<.9999)
+                    throw new InvalidOperationException("Lost level attitude during surface flight.");
                 var gravity=Guidance.Local(ship,body.Gravity??natural);
                 var a=Acceleration(engines,body.TotalMass.Value);
                 if(DistanceVector.Length(gravity)>.05 &&
@@ -94,7 +96,8 @@ internal sealed partial class ScriptWorld
                         continue;
                     }
                 }
-                long? destination=null;
+                CheckReserve();
+                long? destination=departing?.RemoteGrid;
                 bool ready=false;
                 double? approachDistance=null;
                 WorldPoint drift=default;
@@ -189,7 +192,12 @@ internal sealed partial class ScriptWorld
                 {
                     if(port!=0 && !automatic && !ready && range<1.02)throw new InvalidOperationException("Connector did not become ready.");
                     var path=automatic?FlightMath.Scale(delta,Math.Max(0,range-.16)/Math.Max(.001,range)):port==0?delta:FlightMath.Scale(delta,Math.Max(0,range-1.21)/range);
-                    if(await api.PathBlocked(ship,path,destination,peer,ct))
+                    if(!brake && api.Crossing(ship,FlightMath.Scale(delta,Math.Min(1,4*speed/Math.Max(range,.001))/4),destination))
+                    {
+                        await api.PulseAsync(cockpit,default,default,ct);
+                        throw new InvalidOperationException("Crossing traffic within four seconds. Braking and cancelling leg.");
+                    }
+                    if(await api.PathBlocked(ship,path,destination,departing?.RemoteBlock??peer,ct))
                     {
                         if(port!=0 || track!=0 || detoured || surface || combined)throw new InvalidOperationException("Approach blocked.");
                         if(body.Speed>.035){await api.PulseAsync(cockpit,default,default,ct);continue;}
@@ -256,25 +264,26 @@ public sealed partial class ModContext
            !await send(id,player,move,spin,token))throw new InvalidOperationException("Cockpit input refused.");
     }
 
+    private static GridInfo Tight(GridInfo g,ILookup<long,BlockInfo> blocks)
+    {
+        var lo=new GridCell(int.MaxValue,int.MaxValue,int.MaxValue);
+        var hi=new GridCell(int.MinValue,int.MinValue,int.MinValue);
+        foreach(var b in blocks[g.Id])
+        {
+            if(b.Properties is not {} p)return g;
+            lo=new(Math.Min(lo.X,p.Min.X),Math.Min(lo.Y,p.Min.Y),Math.Min(lo.Z,p.Min.Z));
+            hi=new(Math.Max(hi.X,p.Max.X),Math.Max(hi.Y,p.Max.Y),Math.Max(hi.Z,p.Max.Z));
+        }
+        return lo.X<=hi.X?g with {Bounds=new(lo,hi)}:g;
+    }
+
     internal async Task<bool> PathBlocked(GridInfo ship,WorldPoint travel,long? destination,long peer,CancellationToken ct)
     {
         if(DistanceVector.Length(travel)<.001)return false;
         static WorldPoint Center(GridInfo g)=>g.CellToWorld(((double)g.Bounds.Min.X+g.Bounds.Max.X)/2,
             ((double)g.Bounds.Min.Y+g.Bounds.Max.Y)/2,((double)g.Bounds.Min.Z+g.Bounds.Max.Z)/2);
         var blocks=GetBlocks().ToLookup(b=>b.GridId);
-        GridInfo Tight(GridInfo g)
-        {
-            var lo=new GridCell(int.MaxValue,int.MaxValue,int.MaxValue);
-            var hi=new GridCell(int.MinValue,int.MinValue,int.MinValue);
-            foreach(var b in blocks[g.Id])
-            {
-                if(b.Properties is not {} p)return g;
-                lo=new(Math.Min(lo.X,p.Min.X),Math.Min(lo.Y,p.Min.Y),Math.Min(lo.Z,p.Min.Z));
-                hi=new(Math.Max(hi.X,p.Max.X),Math.Max(hi.Y,p.Max.Y),Math.Max(hi.Z,p.Max.Z));
-            }
-            return lo.X<=hi.X?g with {Bounds=new(lo,hi)}:g;
-        }
-        ship=Tight(ship);
+        ship=Tight(ship,blocks);
         var center=Center(ship);
         WorldPoint Local(WorldPoint v)=>new(DistanceVector.Dot(v,ship.Right),DistanceVector.Dot(v,ship.Up),DistanceVector.Dot(v,ship.Backward));
         bool Overlap(GridInfo other)
@@ -291,7 +300,7 @@ public sealed partial class ModContext
             if(other.Id==ship.Id || !Overlap(other))continue;
             if(other.Id!=destination)
             {
-                if(Overlap(Tight(other)))return true;
+                if(Overlap(Tight(other,blocks)))return true;
                 continue;
             }
             foreach(var b in blocks[other.Id])

@@ -14,7 +14,7 @@ public sealed partial class BlockObserver
         gasTanks.Clear();
     }
 
-    private async Task<bool> SetStockpile(long id,long viewer,bool stockpile,CancellationToken token)
+    private async Task<bool> SetStockpile(long id,long viewer,bool stockpile,bool discharge,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if(closed) return false;
@@ -28,12 +28,16 @@ public sealed partial class BlockObserver
             !permissionBlocks.TryGetValue(id,out var tracked) || tracked.Block.Entity!=tank.Entity ||
             !instruments.TryGetValue(id,out var read)) return false;
 
-        // A false stockpile flag covers both Auto and Discharge. Preserve either if already off.
-        if(stockpile!=(tank.Mode==ContainerMode.Charge))
+        if(discharge)
+        {
+            if(tank.Mode==ContainerMode.Charge)return false;
+            tank.Mode=stockpile?ContainerMode.Discharge:ContainerMode.Auto;
+        }
+        else if(stockpile!=(tank.Mode==ContainerMode.Charge))
             tank.Mode=stockpile ? ContainerMode.Charge : ContainerMode.Auto;
         if(!gasTanks.TryGetValue(id,out var current) || current!=tank || closed) return false;
         var actual=read();
         DeviceAccess.Current[id]=actual;
-        return actual.Stockpile==stockpile;
+        return discharge?actual.GasDischargeOnly==(stockpile):actual.Stockpile==stockpile;
     }
 }

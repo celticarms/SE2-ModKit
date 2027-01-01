@@ -204,6 +204,16 @@ using SE2ML;
     Check(new FlightEnergy(1,4).Percent==25 && new TankLevel(Guid.Empty,5,10).Percent==50);
     try{_=new FlightEnergy(0,0).Percent;Check(false);}catch(InvalidOperationException){}
     Console.WriteLine("Terrain agreement, emergency search, reserve levels and delivery commands passed.");
+    BlockScript.Compile("CargoStop(1,2,3,4,0,5,0,\"SteelPlate\",2);Service(2,6,80,60);CargoStop(1,2,7,4,0,8,0,\"SteelPlate\",2);");
+    BlockScript.Compile("ReserveHome(1,0,25,2); LandNear(1,10,20,30);");
+    BlockScript.Compile("Refuel(2,3,4,80,60);");
+    BlockScript.Compile("if Traffic(1):\n    Brake(1)",BlockLanguage.Python);
+    var policy359=new ReservePolicy(0,30,2);
+    Check(policy359.ShouldReturn(30) && policy359.ShouldReturn(0) && !policy359.ShouldReturn(30.01));
+    try{policy359.ShouldReturn(double.NaN);Check(false);}catch(ArgumentException){}
+    Check(FlightMath.Sweep(new(12,0,-12),new(16,0,-16),new(2,2,2)));
+    Check(!FlightMath.Sweep(new(12,5,-12),new(16,0,-16),new(2,2,2)));
+    Console.WriteLine("Cargo stops, dock service, low reserves and crossing traffic passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

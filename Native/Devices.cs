@@ -115,7 +115,7 @@ public sealed partial class BlockObserver
                 {
                     gasTanks[id]=tank;
                     return ()=>Read(DeviceKind.GasTank) with {
-                        FillRatio=(float)tank.CurrentChargeLevel, Stockpile=tank.Mode==ContainerMode.Charge };
+                        FillRatio=(float)tank.CurrentChargeLevel, Stockpile=tank.Mode==ContainerMode.Charge, GasDischargeOnly=tank.Mode==ContainerMode.Discharge };
                 }
             }
             if(Named("CargoContainer") && Find<Keen.Game2.Simulation.WorldObjects.Items.InventoryComponent>()!=null)

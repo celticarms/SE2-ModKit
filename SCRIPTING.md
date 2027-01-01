@@ -1,4 +1,4 @@
-# SE2ML 0.35.8 scripting guide
+# SE2ML 0.35.9 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.8.0 with 0.35.8 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.9.0 with 0.35.9 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.8.0 and API 0.35.8 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.9.0 and API 0.35.9 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,12 +2188,31 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
+### Cargo routes and service
+
+Each CargoStop takes the same arguments as Deliver. This C# example uses illustrative block IDs. Replace them with your own and use an unambiguous item name or GUID.
+
+```csharp
+CargoStop(101,102,201,102,0,201,0,"SteelPlate",2);
+Service(102,103,80,180);
+CargoStop(101,102,301,102,0,301,0,"SteelPlate",2);
+```
+
+Start in low gravity within 25 m of a compatible forward-facing approach. The ship docks, delivers and waits for verification. The next different stop in this run releases the previous dock and backs out 4 m. Keep the next port within 20 m of the previous one and leave the entire retreat and transit lane clear. The final stop remains docked. Use up to eight deferred commands including service. No automatic replay or rollback occurs.
+
+- `Service(port,device,percent,seconds)` waits for a connected ship battery or gas tank to reach the target. Choose above zero through 100% and 1–300 seconds. Provide a powered source and proper gas connections. The command requests Recharge or stockpile and attempts to restore the original mode on exit. Discharge-only gas tanks must be switched to Auto first. A timeout stops later commands.
+- `Refuel(port,receiver,supply,percent,seconds)` additionally enables discharge from a matching owned gas tank on the ship or paired grid. Use a connected gas network and a source in Auto or discharge mode. Other consumers on that network may draw fuel. Discharge and stockpile changes are restored on exit. Expect some overshoot between readings. Verify the tank modes manually after an unload or abrupt shutdown.
+- `ReserveHome(c,tank,percent,speed)` arms one run. Pass zero for the ship battery bank or a local tank ID for gas. Save home first. At or below the threshold the script skips remaining commands and attempts ReturnHome at up to 2 m/s. Checks occur on arming, departure and flight updates. This does not release a dock or guarantee sufficient range.
+- `Traffic(c)` forecasts crossing moving grids over four seconds using current velocities. Flight also checks intended travel and cancels a threatened leg with neutral input for dampener braking. Avoid blind turns and keep clearance for braking. Unloaded grids, acceleration and fast rotation can defeat the prediction.
+- `LandNear(c,x,y,z)` searches around a target within 24 m horizontally, sampling all lowest supports. It tries offsets of 4, 8 and 12 m along each grid axis within the 24 m limit. It selects a flatter site when support height spread exceeds 0.35 m. Keep lateral transit space clear. It cannot conform gear to a steep slope.
+- Corridor now checks side paths at 6, 12 and 24 m offsets before climbing around a blocked segment. Each leg is checked again in flight.
+
 ### Planetary corridors and delivery
 
 Use an empty, level, powered ship with dampeners on and 1–32 blocks on its lowest layer. Commands take block IDs. Use a backup world and keep Abort available.
 
 - `Corridor(c,x,y,z,clearance,maxClimb,speed)` flies toward a world position projected onto the starting horizontal plane. Use a cockpit c, 2–60 m target hull clearance, 0–60 m climb budget above the initial cockpit height and a speed above zero up to 2 m/s. One leg is limited to 500 m and 900 seconds. The controller rejects climbs beyond the budget with 0.22 m positioning tolerance.
-- Cruise samples beneath the supports at intervals up to 2 m. If three ray attempts miss, both voxel and radial readings must agree within 2 m over a 0–100 m range. The higher surface wins. The controller checks the ship envelope and searches above obstacles in 3 m steps up to 45 m per obstruction. It can stop if no overhead passage is available. It cannot route sideways around a mountain.
+- Cruise samples beneath the supports at intervals up to 2 m. If three ray attempts miss, both voxel and radial readings must agree within 2 m over a 0–100 m range. The higher surface wins. The controller checks the ship envelope and searches above obstacles in 3 m steps up to 45 m per obstruction. It can stop if no overhead passage is available. Corridor can also attempt short lateral detours.
 - `EmergencyLand(c)` checks below the hull, then four directions at 4, 8 and 12 m. It requires physical ground or static pad hits with at most 0.35 m spread across supports. The approach needs thrust. Below 0.30 m indicated clearance and 0.10 m/s it can secure a ready landing gear to a static grid. Check the lock separately on terrain.
 - `EnergyPercent(c)` returns charge weighted by functional battery capacity. `FuelPercent(tank)` and `FuelLiters(tank)` read a specific gas tank. Choose the correct gas. Readings do not predict range or automatically trigger landing.
 - `Deliver(c,port,peer,source,sourceIndex,dest,destIndex,"item",amount)` uses DockAlign for the final approach within 25 m or accepts an existing matching dock. Use an inventory on your ship and one on your owned receiving grid, zero-based inventory indices and an item definition GUID. It waits for a conveyor connection, previews capacity, sends once and verifies both inventory changes. The ship stays docked. Check both inventories before retrying after partial or unconfirmed transfers. Keep competing sorters off during verification.
@@ -2233,7 +2252,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.8.0 with SE2API 0.35.8 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.9.0 with SE2API 0.35.9 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|

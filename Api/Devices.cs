@@ -47,6 +47,7 @@ public sealed partial record DeviceInfo(DeviceKind Kind,string Name,bool Functio
     public ThrusterReading? Thruster { get; init; }
     public SuspensionReading? Suspension { get; init; }
     public bool? Stockpile { get; init; }
+    public bool? GasDischargeOnly { get; init; }
     public bool? Broadcast { get; init; }
     public float? DetectionRange { get; init; }
     public float? ThrustOverride { get; init; }

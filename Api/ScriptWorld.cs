@@ -129,6 +129,20 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "FuelPercent":case "FuelLiters":
                 var fuel=api.ReadTankLevel(id)??throw new InvalidOperationException("Choose a gas tank with a known capacity.");
                 return name=="FuelPercent"?fuel.Percent:fuel.Liters;
+            case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
+            case "Service":return Defer(ct=>Service(id,Id(1),N(2),(int)Integer(3,1,300),ct));
+            case "ReserveHome":return Defer(ct=>{
+                Target(id);
+                if(api.GetShipController(id)==null || LiveStation.Home==null)throw new InvalidOperationException("Set a cockpit home first.");
+                homeCockpit=id;
+                reserve=new(Integer(1,0,9007199254740991),N(2),N(3));
+                CheckReserve();
+                return Task.CompletedTask;
+            });
+            case "Traffic":return api.FleetConflict(grid);
+            case "LandNear":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct,near:true));
+            case "CargoStop":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
+                Definition(S(7),false),(decimal)N(8),ct,true));
             case "Deliver":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
                 Definition(S(7),false),(decimal)N(8),ct));
             case "Corridor":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(6),false,ct,N(5)));
@@ -209,6 +223,16 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
         {
             token.ThrowIfCancellationRequested();
             try{await command.Apply(token).ConfigureAwait(false);done++;}
+            catch(Divert)
+            {
+                var speed=reserve!.Speed;
+                reserve=null;
+                api.Log($"Reserve reached on grid {grid}. Cancelling remaining commands and returning home.");
+                try{await ReturnHome(homeCockpit,speed,token);}
+                catch(Exception e) when(e is not OperationCanceledException)
+                {throw new BlockScriptError(command.Line,command.Column,$"Reserve diversion failed. {e.Message}");}
+                return;
+            }
             catch(Exception e) when(e is not OperationCanceledException)
             {throw new BlockScriptError(command.Line,command.Column,$"{done} prior commands applied. {e.Message}");}
         }
