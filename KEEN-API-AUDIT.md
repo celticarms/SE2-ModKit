@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.14
+
+The survey uses loaded voxel storage and harvestable material definitions. The shuttle queue coordinates participating scripts within one process. Native flight, connector, conveyor and inventory checks still apply. Read GetBlockCondition for live build changes. BlockInfo.Properties can contain the original state. ChangeBuildProgress supports construction. No public health repair method was confirmed on CubeBlockComponent, so damaged blocks stop the weld pass.
+
 ## Follow-up in 0.35.13
 
 Physics ray hits on tracked nonplanetary voxel bodies now carry their session map IDs. The prospecting controller joins those IDs to harvestable material samples and checks for a physical surface before starting an approach. Refinery shuttles resolve the native machine input slot and use the existing freight and dock checks. Service uses metered gas transfer and component-funded construction. Welding an incomplete block cannot repair every damage state.

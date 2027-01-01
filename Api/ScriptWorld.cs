@@ -73,6 +73,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="ShuttleCycle")return Defer(ShuttleCycle);
         if(name=="ShuttleReturn")return Defer(ReturnShuttle);
         if(name=="ShuttleRun")return Defer(RunShuttle);
         if(name=="FreightResume")return Defer(FreightResume);
@@ -140,6 +141,10 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "OreName":case "OreRange":
                 var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
                 return name=="OreName"?sample.Name:sample.Distance;
+            case "Prospect":return Defer(ct=>Prospect(id,N(1),ct));
+            case "TravelSite":return Defer(ct=>TravelSite(id,N(1),ct));
+            case "AutoRepair":return Defer(ct=>AutoRepair(id,(int)Integer(1,1,64),ct));
+            case "ShuttleRoute":return Defer(ct=>ShuttleRoute(id,N(1),(decimal)N(2),(int)Integer(3,1,120),(int)Integer(4,1,32),ct));
             case "ShuttleMine":return Defer(ct=>MineForShuttle(id,N(1),(decimal)N(2),(int)Integer(3,1,120),ct));
             case "ShuttleAssign":return Defer(ct=>{AssignShuttle(id,Id(1),Id(2),Id(3),Id(4),Definition(S(5),false),N(6));return Task.CompletedTask;});
             case "ShuttleCare":return Defer(ct=>{SetCare(id,Id(1),N(2),Id(3),Id(4));return Task.CompletedTask;});

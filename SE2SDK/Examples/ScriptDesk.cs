@@ -36,7 +36,9 @@ public sealed class Entry : SE2Mod
     {
         if(args.Length==1 && args[0]=="fleet")
         {
-            fleet??=Api.CreateFleetDashboard();
+            if (fleet?.IsOpen == true) return "Fleet dashboard is already open.";
+            fleet?.Dispose();
+            fleet=Api.CreateFleetDashboard();
             return fleet.TryOpen()?"Fleet dashboard opened. Close the console.":"Close the other window first.";
         }
         if(args.Length==0 || args[0]=="list")

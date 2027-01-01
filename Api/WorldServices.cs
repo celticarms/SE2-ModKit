@@ -40,6 +40,7 @@ public sealed partial class ModContext
     {
         var previous = session;
         session = null;
+        controls.Clear();
         if (previous == null) return;
         try { previous.Lifetime.Cancel(); }
         catch (Exception ex) { Log($"World cancellation failed: {ex}"); }

@@ -262,6 +262,7 @@ using SE2ML;
     BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
     var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
     BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
+    BlockScript.Compile("Prospect(2,5000);TravelSite(2,5000);ShuttleRoute(2,18,5,12,2);AutoRepair(3,8);ShuttleCycle();");
     BlockScript.Compile("ShuttleMine(2,16,5,12);ShuttleRun();ShuttleReturn();");
     BlockScript.Compile("Echo(ShuttleStatus(1));ShuttleResolve(1,1);ShuttleReturn();ShuttleReset(1);");
     var shuttle13=new MiningShuttle(ship10,ship10,ship10,ship10,station10,station10,order12.Item,2);
@@ -799,6 +800,11 @@ Check(testMod.MiningOrders.Single() is {RemainingKg:4,Priority:95});
 testMod.Settings.Delete("MiningOrders.v1");
 Console.WriteLine("Concurrent mining claims, release, live edits and persistence passed.");
 Check(testMod.MiningShuttles.Single()==assignment13);
+Check(!testMod.ReadDispatch(home13).Paused);
+testMod.SetDispatch(home13,new(true,97));
+Check(testMod.ReadDispatch(home13)==new ShuttleControl(true,97));
+try { testMod.SetDispatch(home13,new(false,101)); Check(false); } catch(ArgumentException) { }
+using(var dashboard14=testMod.CreateFleetDashboard("routes14")) { }
 testMod.Settings.Delete("MiningShuttles.v1");
 Console.WriteLine("Shuttle phase guards, panel exclusivity and persisted assignment passed.");
 var reopened=new MaintenanceLog(later);
