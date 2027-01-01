@@ -18,14 +18,14 @@ Original SE2-ModKit code and documentation are available under the [MIT License]
 
 | What you want to do | Download for Windows | Start here |
 | --- | --- | --- |
-| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.2-alpha/SE2-Player-0.36.2-alpha.zip) | [Install and run mods](Players/README.md) |
-| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.2-alpha/SE2SDK-0.36.2-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
+| Play with compiled mods | [Player ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.3-alpha/SE2-Player-0.36.3-alpha.zip) | [Install and run mods](Players/README.md) |
+| Write mods or build blocks | [SDK and Block Studio ZIP](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.3-alpha/SE2SDK-0.36.3-alpha.zip) | [Create a first mod](SE2SDK/README.md) |
 
-**Single-player developer alpha.** Only use trusted mods. Back up saves first. Start with ModManager.exe or press F7 in a managed game. The [HelloWorld sample](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.2-alpha/HelloWorld-0.36.2.se2mod) logs a greeting and registers a command. Neither ZIP includes game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
+**Single-player developer alpha.** Only use trusted mods. Back up saves first. Start with ModManager.exe or press F7 in a managed game. The [HelloWorld sample](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.3-alpha/HelloWorld-0.36.3.se2mod) logs a greeting and registers a command. Neither ZIP includes game assets. See [version history](DEVELOPMENT.md) for results and [GitHub releases](https://github.com/celticarms/SE2-ModKit/releases) for checksums.
 
 [Choose script libraries](Players/README.md#optional-script-libraries-in-0360) · [Write your own](SCRIPTING.md#write-a-script-library)
 
-**0.36.2-alpha** · [Mission events, trading and save checkpoints](releases/0.36.2-alpha.md) · [Keen API audit](KEEN-API-AUDIT.md) · [Native terminal groups](SCRIPTING.md#native-terminal-groups) · [Build a Survival cargo lift](SE2SDK/README.md#survival-cargo-lift-in-032) · [Live debugging and examples](SE2SDK/README.md#live-development-in-031) · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
+**0.36.3-alpha** · [Native sound controls and Windows WAV playback](releases/0.36.3-alpha.md) · [Keen API audit](KEEN-API-AUDIT.md) · [Native terminal groups](SCRIPTING.md#native-terminal-groups) · [Build a Survival cargo lift](SE2SDK/README.md#survival-cargo-lift-in-032) · [Live debugging and examples](SE2SDK/README.md#live-development-in-031) · [Build your first mod](SE2SDK/README.md) · [Scripting guide](SCRIPTING.md) · [Visual block editor](SE2SDK/README.md#block-studio-028-diagnostics) · [Workspaces](Workspaces/README.md)
 
 ## Start developing
 

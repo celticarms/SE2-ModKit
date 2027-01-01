@@ -1,6 +1,12 @@
-# SE2SDK 0.36.2-alpha
+# SE2SDK 0.36.3-alpha
 
 Create a native C# mod for Space Engineers 2 on Windows. This independent preview targets SE2ML. Use PowerShell 7 and the .NET 9 SDK. The game is needed only for in-game testing.
+
+## AudioDesk developer example in 0.36.3
+
+Build Examples/AudioDesk and load it in an isolated SDK session. Run the mod ID as a console command to open the sliders. Append `list` to see sources, `block 123` for a specific active ID, or `voice` to preview your own Documents/SE2AudioDesk/voice.wav recording. Use PCM16 mono or stereo, 8–96 kHz, up to 15 seconds and 8 MiB. No recording ships with the example. The Player download contains no audio desk or audio command.
+
+Check `Api.Audio`, `Api.SoundEvents` and `Api.ActiveSounds` before offering a control. Group, definition, block and path gains use the lowest matching request. Dispose each handle to release it. Native loop metadata may be unknown. Windows effects use the default playback device.
 
 ## Mission events, trade and save data in 0.36.2
 
@@ -106,11 +112,11 @@ The fleet board, mining orders, saved sites, shuttle assignments, maintenance se
 
 Use `await api.ScanOreAsync(origin,12,ct)` for the nearest solid sample per harvestable yield. OreSample.Cells counts matching sample cells at the scan resolution. It cannot predict ore mass. ScriptStation.Survey contains that panel's latest scan. FreightOps owns the job board. Use script commands on an owned ScriptStation to post, claim, resume or resolve orders. [Dispatch and mining examples](../SCRIPTING.md#fleet-dispatch-and-mining)
 
-ScriptStation.Freight reads a saved FreightPlan. SetFreightPlan replaces it while idle. Each FreightAddress uses a unique grid name, block minimum cell and definition GUID. ModContext.ReserveDockAsync, GetDockReservation and ReleaseDock coordinate access across mods. MineAsync takes a drill ID, desired inventory gain in kg, timeout in seconds and cancellation token. [Freight and mining guide](https://github.com/celticarms/SE2-ModKit/blob/v0.36.2-alpha/SCRIPTING.md#persistent-freight)
+ScriptStation.Freight reads a saved FreightPlan. SetFreightPlan replaces it while idle. Each FreightAddress uses a unique grid name, block minimum cell and definition GUID. ModContext.ReserveDockAsync, GetDockReservation and ReleaseDock coordinate access across mods. MineAsync takes a drill ID, desired inventory gain in kg, timeout in seconds and cancellation token. [Freight and mining guide](https://github.com/celticarms/SE2-ModKit/blob/v0.36.3-alpha/SCRIPTING.md#persistent-freight)
 
-Use ModContext.FleetConflict(gridId) for a four-second forecast against moving grids. ReservePolicy(tankId, threshold, speed).ShouldReturn(percent) compares a validated reserve against a live reading. A tank ID of zero selects battery monitoring in ScriptDesk. Check DeviceInfo.GasDischargeOnly before starting gas service. ModContext.SetGasTankDischargeAsync(id, enabled, token) switches between discharge and Auto and refuses stockpiling tanks. Restore any changes after service. [Cargo route guide](https://github.com/celticarms/SE2-ModKit/blob/v0.36.2-alpha/SCRIPTING.md#cargo-routes-and-service)
+Use ModContext.FleetConflict(gridId) for a four-second forecast against moving grids. ReservePolicy(tankId, threshold, speed).ShouldReturn(percent) compares a validated reserve against a live reading. A tank ID of zero selects battery monitoring in ScriptDesk. Check DeviceInfo.GasDischargeOnly before starting gas service. ModContext.SetGasTankDischargeAsync(id, enabled, token) switches between discharge and Auto and refuses stockpiling tanks. Restore any changes after service. [Cargo route guide](https://github.com/celticarms/SE2-ModKit/blob/v0.36.3-alpha/SCRIPTING.md#cargo-routes-and-service)
 
-Read functional batteries with ModContext.ReadFlightEnergy(gridId) for StoredMWh, CapacityMWh and Percent. Check CapacityMWh before accessing Percent. ModContext.ReadTankLevel(blockId) returns a nullable TankLevel with Resource GUID, Liters, CapacityLiters and Percent. Match the resource to your engines before interpreting the reading as fuel. [Planetary flight and delivery](https://github.com/celticarms/SE2-ModKit/blob/v0.36.2-alpha/SCRIPTING.md#planetary-corridors-and-delivery) covers the corresponding ScriptDesk commands.
+Read functional batteries with ModContext.ReadFlightEnergy(gridId) for StoredMWh, CapacityMWh and Percent. Check CapacityMWh before accessing Percent. ModContext.ReadTankLevel(blockId) returns a nullable TankLevel with Resource GUID, Liters, CapacityLiters and Percent. Match the resource to your engines before interpreting the reading as fuel. [Planetary flight and delivery](https://github.com/celticarms/SE2-ModKit/blob/v0.36.3-alpha/SCRIPTING.md#planetary-corridors-and-delivery) covers the corresponding ScriptDesk commands.
 
 Use ScriptStation.SetHome(new FlightBase(position, clearance)) to store a return point. Zero clearance selects space flight. Use 2–60 m for atmospheric return. ScriptStation.Home reads the saved point or null. In ScriptDesk, SetHome samples the cockpit and ReturnHome flies back. Use DockAlign for slow rotating ports and LandLock to finish a landing with a magnetic lock.
 
@@ -330,7 +336,7 @@ Open the folder containing a single starter project. Install the recommended Mic
 
 ### Visual Studio
 
-Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.36.2-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
+Install the .NET 9 SDK and PowerShell 7. Copy the desired ZIP from VisualStudio (for example SE2-Pulse.zip) into your [Visual Studio user project templates directory](https://learn.microsoft.com/en-us/visualstudio/ide/how-to-locate-and-organize-project-and-item-templates). Leave it zipped. On upgrades use a new versioned subfolder and move old SE2 template ZIPs outside the template directory. Restart Visual Studio, search for SE2 in Create a new project, check the 0.36.3-alpha label instead of opening an older recent template and choose a unique name starting with a letter. Use only ASCII letters, digits and underscores. Alternatively open any Examples project directly. Keep the project name, assembly prefix and manifest ID aligned.
 
 ### Test a change without exiting SE2
 
@@ -359,7 +365,7 @@ Double-click **Package.cmd** in a starter project. It builds Release and opens P
 Extract the developer kit to a writable folder. Open a PowerShell terminal there. The template also works on its own from the folder containing the template package.
 
 ```powershell
-dotnet new install .\SE2ML.SE2SDK.0.36.2-alpha.nupkg
+dotnet new install .\SE2ML.SE2SDK.0.36.3-alpha.nupkg
 dotnet new se2mod -n MyFirstMod
 dotnet build .\MyFirstMod -c Release
 ```

@@ -24,6 +24,10 @@ try {
     Compress-Archive "$stage/*" "dist/$name.zip" -Force
     $test="$stage-test"
     Expand-Archive "dist/$name.zip" $test
+    if((Get-ChildItem "$test/Mods" -Recurse -File -Exclude Readme.txt) -or
+       (Get-ChildItem $test -Recurse -Filter '*AudioDesk*')){
+        throw 'Player packages must ship with an empty mod list and no SDK audio demo.'
+    }
     & "$test/Play-SE2.exe" --check "$GameDir/SpaceEngineers2.exe" | Out-Null
     if($LASTEXITCODE){throw 'Extracted Player check failed'}
     & "$test/ModManager.exe" --check | Out-Null

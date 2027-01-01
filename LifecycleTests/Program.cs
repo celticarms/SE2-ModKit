@@ -1,6 +1,8 @@
 using Keen.Game2.Simulation.WorldObjects.CubeBlocks;
 using SE2ML;
 
+AudioChecks.Run();
+
 {
     int[] Neighbors(int node)=>node switch { 0=>[1,2],1=>[0,3],2=>[4],3=>[4],_=>[] };
     Check(ConveyorSearch.Shortest(0,4,Neighbors,default).SequenceEqual([0,2,4]));

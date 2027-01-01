@@ -1,4 +1,8 @@
-# SE2ML 0.36.2 scripting guide
+# SE2ML 0.36.3 scripting guide
+
+## Audio in 0.36.3
+
+See [the audio guide](AUDIO.md) for native sound discovery, relative gain requests, WAV playback, the AudioDesk example and tested limitations.
 
 ## Mission events, trade and save data in 0.36.2
 
@@ -908,7 +912,7 @@ effect?.MoveTo(nextPosition);
 effect?.Stop(fadeOut: true);
 ```
 
-A sound request uses an existing vanilla SE2 effect or supported UI event. Omit the position for listener-relative playback. The client can queue up to 64 voices. Unknown events, unavailable audio and a full queue return null. Volume ranges from 0 to 1. A queued handle may still be starting. `Looping` becomes available after the native voice opens. Use `Dispose` or `Stop` to release it. The client also retires voices when their owning mod or world stops. Only spatial events follow world positions. No custom bank or music playback is provided.
+A sound request uses an existing vanilla SE2 effect or supported UI event. Omit the position for listener-relative playback. The client can queue up to 64 voices. Unknown events, unavailable audio and a full queue return null. Volume ranges from 0 to 1. A queued handle may still be starting. `Looping` can remain null for game events. Use `PlaySoundLoop` for explicit repeat. Use `Dispose` or `Stop` to release it. The client also retires voices when their owning mod or world stops. Only spatial events follow world positions. No custom bank or music playback is provided.
 
 ## Programmable blocks and jump drives
 
@@ -1870,9 +1874,9 @@ var handle = Api.PlayEffect(clip, volume: 0.2f, loop: true);
 handle?.Stop();
 ```
 
-PlayEffect queues listener-relative audio through the active FMOD master bus. No separate device or game bank is created. The client may refuse an unavailable or exhausted audio stage. IsPlaying can be true before startup. Looping becomes non-null once FMOD starts the voice. Check SE2ML.log for playback failures. Stop releases an imported clip without a fade. Keep existing PlaySound for spatial native events.
+WAV playback uses Windows' default output device. Use `Api.Audio.WaveOutput` to check availability. Use `Api.PlayVoice(clip)` for a separate voice channel and `Api.PlayEffect(clip, position, volume, loop)` for distance and stereo panning. Call `Pause()`, `Resume()`, or `FadeTo(0, TimeSpan.FromSeconds(1), stopAfter: true)` on the handle. A queued handle may still be starting. Check SE2ML.log for failures. See [the audio guide](AUDIO.md) for relative gain, capabilities and limitations.
 
-Generate with -EffectWav to embed a loop in the companion source. Register the companion's Effects method once per world. The generated controller plays while the matching recipe progresses and releases on idle or removal. The loop is listener-relative, so avoid using it on large fleets. The current native bridge relies on the installed VRage audio manager's Studio system field. Retest after engine updates.
+Generate with -EffectWav to embed a loop in the companion source. Register the companion's Effects method once per world. The generated controller plays while the matching recipe progresses and releases on idle or removal. The loop is listener-relative, so avoid using it on large fleets. Retest against the intended Windows playback device after updates.
 
 See the SDK README for Block Studio, model stages, collision geometry and asset import.
 

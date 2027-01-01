@@ -4,6 +4,10 @@
 
 The project focuses on native Space Engineers 2 mods. Players should be able to install a trusted mod without a development environment. Authors should be able to build, debug and distribute one without depending on private game internals in their own code.
 
+## 0.36.3 · Native audio and voice playback
+
+[Release notes](releases/0.36.3-alpha.md) cover sound discovery, relative volume, Windows WAV playback and the SDK-only AudioDesk example. See the [audio guide](AUDIO.md) for test results and remaining device checks.
+
 ## 0.36.2 · Economy and mission monitoring
 
 [Release notes](releases/0.36.2-alpha.md) cover sampled mission and contract events, reward and sector snapshots, station catalogs, native trade interaction, transfer notices and save checkpoints. Next validate an actual purchase and sale, a completed contract and a transfer between consenting players.

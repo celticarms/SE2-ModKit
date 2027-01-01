@@ -1,9 +1,14 @@
 # Version history
 
+## 0.36.3-alpha audio review
+
+[Audio changes, comparison and Survival results](AUDIO.md) cover individual native sound controls, a Windows WAV mixer, voice playback and the SDK-only AudioDesk example. Player packaging checks that no example mod ships enabled. Follow-up Survival tests verified six tool groups, two working machines, spoken WAV output and four same-process world switches. Fixed particle misclassification and isolated stale client pairings. Additional Survival checks confirmed attenuation and restoration during block contact for the hand drill and both hand and ship welders and grinders. Simultaneous ship welding and grinding passed all five combinations of independent adjustments and releases. AudioDesk now shows the active block gain on reopening and retains group reductions when opened before save storage attaches. Survival checks covered WAV and voice slider drags, Windows app mute and switching playback between two headset endpoints.
+
 Each tag pins the source for that build. Open the version for implementation and test notes.
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.36.3-alpha](releases/0.36.3-alpha.md) | Native audio controls, WAV playback and AudioDesk | [v0.36.3-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.3-alpha) |
 | [0.36.2-alpha](releases/0.36.2-alpha.md) | Mission and contract events, economy, trading and save checkpoints | [v0.36.2-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.2-alpha) |
 | [0.36.1-alpha](releases/0.36.1-alpha.md) | Save completion, permissions, missions, contracts, ownership requests and isolated script runtime | [v0.36.1-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.1-alpha) |
 | [0.36.0-alpha](releases/0.36.0-alpha.md) | Script libraries, three optional gameplay mods and native API audit | [v0.36.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.0-alpha) |

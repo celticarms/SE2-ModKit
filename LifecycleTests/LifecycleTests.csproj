@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><ProjectReference Include="../Loader/SE2ML.Loader.csproj" /><ProjectReference Include="../HelloWorld/HelloWorld.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="../Native/WaveVoice.cs" Link="WaveVoice.cs"/><ProjectReference Include="../Loader/SE2ML.Loader.csproj" /><ProjectReference Include="../HelloWorld/HelloWorld.csproj" /></ItemGroup></Project>
