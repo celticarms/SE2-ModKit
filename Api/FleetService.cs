@@ -49,16 +49,32 @@ internal sealed partial class ScriptWorld
                 throw new InvalidOperationException("Choose a distinct owned supply tank of the same gas on the ship or paired grid.");
             supplyAuto=!discharge;
         }
-        bool Full()
+        async Task<bool> Full()
         {
             Target(port);Target(id);
             if(api.GetConnectorPair(port)!=pair)throw new InvalidOperationException("Service dock changed.");
-            if(mode!=null && api.GetDevice(id)?.Battery is {CapacityMWh:>0} b)
-                return 100d*b.CurrentMWh/b.CapacityMWh>=target;
-            if(mode==null && api.ReadTankLevel(id) is {} tank)return tank.Percent>=target;
+            if(supply!=0 && pair.RemoteGrid==api.GetBlock(supply)?.GridId &&
+               api.GetConnection(port)?.ConveyorConnected!=true)throw new InvalidOperationException("Service requires a live conveyor link.");
+            var level=await api.FlightDevice(id,null,ct);
+            if(level is >=0 and <=100)return level>=target;
             throw new InvalidOperationException("Service reading unavailable.");
         }
-        if(Full())return;
+        if(await Full())return;
+        if(supply!=0 && api.GetBlock(supply)?.GridId==pair.RemoteGrid)
+        {
+            var deadline=Environment.TickCount64+seconds*1000L;
+            if(api.Session?.LocalPlayerId is not long me || Volatile.Read(ref FlightDeviceAccess.Pump) is not {} pump)
+                throw new InvalidOperationException("Cross-grid gas service unavailable.");
+            while(!await pump(pair,id,supply,me,target,ct))
+            {
+                if(Environment.TickCount64>=deadline)throw new TimeoutException("Gas service stopped short. Check tanks and dock.");
+                await Task.Delay(50,ct);
+                Target(port);Target(id);
+                if(api.GetConnectorPair(port)!=pair)throw new InvalidOperationException("Dock changed.");
+            }
+            await WaitUntil(()=>api.ReadTankLevel(id)?.Percent>=target-.001,ct);
+            return;
+        }
         bool change=mode!=null?mode!=BatteryChargeMode.Recharge:stock!=true;
         Task<bool> Set(bool active,CancellationToken token)=>mode!=null?
             api.SetBatteryChargeModeAsync(id,active?BatteryChargeMode.Recharge:mode.Value,token):
@@ -71,16 +87,16 @@ internal sealed partial class ScriptWorld
                 switched=await Set(true,ct);
                 if(!switched)throw new InvalidOperationException("Service mode refused.");
             }
-            if(supplyAuto && !Full())
+            if(supplyAuto && !await Full())
             {
                 opened=await api.SetGasTankDischargeAsync(supply,true,ct);
                 if(!opened)throw new InvalidOperationException("Supply tank refused discharge.");
             }
             long end=Environment.TickCount64+seconds*1000L;
-            while(!Full())
+            while(!await Full())
             {
                 if(Environment.TickCount64>=end)throw new TimeoutException("Service target unmet. Check station supply and plumbing.");
-                await Task.Delay(250,ct);
+                await Task.Delay(mode==null?5:20,ct);
             }
         }
         finally
@@ -98,14 +114,14 @@ internal sealed partial class ScriptWorld
         }
     }
 
-    private async Task LeaveStop(long cockpit,long port,long peer,CancellationToken ct)
+    private async Task LeaveStop(long cockpit,long port,long peer,CancellationToken ct,bool freight=false)
     {
         if(previousStop is not {} prior || prior.RemoteBlock==peer)return;
         if(prior.LocalBlock!=port || api.GetConnectorPair(port)!=prior ||
            api.GetGrid(grid) is not {Physics:{Speed:<.08}} ship ||
            api.GetDevice(cockpit) is not {Occupied:false,Controller:{Dampeners:true,CanControlShip:true}} ||
            api.GetBlockGeometry(port)?.Forward!=new GridCell(0,0,-1) ||
-           api.DockGuidance(port,peer) is not {Range:<=20} ||
+           api.DockGuidance(port,peer) is not {} ahead || ahead.Range>(freight?5000:20) ||
            api.GetConnection(peer) is not {Attached:false})
             throw new InvalidOperationException($"Cannot depart. Dock match {api.GetConnectorPair(port)==prior}, speed {api.GetGrid(grid)?.Physics?.Speed:F2}, range {api.DockGuidance(port,peer)?.Range:F1}, next port attached {api.GetConnection(peer)?.Attached}. Check cockpit and orientation.");
         CheckReserve();

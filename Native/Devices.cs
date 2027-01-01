@@ -100,7 +100,7 @@ public sealed partial class BlockObserver
                 return SuspensionReader(block,suspension,Read);
             if(Find<GyroscopeComponent>()!=null) return ()=>Read(DeviceKind.Gyroscope);
             if(Find<SolarGeneratorComponent>()!=null) return ()=>Read(DeviceKind.SolarPanel);
-            if(Find<DrillBlockToolComponent>()!=null) return ()=>Read(DeviceKind.Drill);
+            if(Find<Keen.Game2.Simulation.WorldObjects.Tools.Voxels.DrillComponent>()!=null || Find<DrillBlockToolComponent>()!=null) return ()=>Read(DeviceKind.Drill);
             if(Converter(block) is { } machine)
             {
                 var kind=ProductionKind(block.Definition);

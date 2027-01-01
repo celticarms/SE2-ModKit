@@ -38,7 +38,7 @@ public sealed partial class ModContext
 internal sealed partial class ScriptWorld
 {
     private async Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
-        decimal amount,CancellationToken ct,bool route=false)
+        decimal amount,CancellationToken ct,bool route=false,Action? beforeSend=null)
     {
         if(amount is <=0 or >1000000)throw new ArgumentException("Invalid shipment quantity.");
         void Access()
@@ -70,6 +70,7 @@ internal sealed partial class ScriptWorld
         var preview=await api.RouteConnectorAsync(pair,from,to,item,amount,true,ct);
         if(new ConveyorPlan(preview.Requested,preview.Preview,preview.Steps).Allocated!=amount)throw new InvalidOperationException($"Delivery unavailable: {preview.Steps.FirstOrDefault()?.Status}");
         Access();
+        beforeSend?.Invoke();
         var result=await api.RouteConnectorAsync(pair,from,to,item,amount,false,ct);
         if(result.Moved!=amount)throw new InvalidOperationException($"Sent {result.Moved}/{amount}. Check inventories before retrying.");
         try { await WaitUntil(()=>CountItem(from)==before-amount && CountItem(to)==received+amount,ct); }

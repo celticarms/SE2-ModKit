@@ -145,7 +145,9 @@ internal sealed partial class ScriptWorld
                 var op=connect?ConnectionCommand.Connect:ConnectionCommand.Disconnect;
                 var peer=connect?Link().ReadyBlockId:Link().OtherBlockId;
                 if(peer==null || !Link().Accepts(op))throw Invalid();
+                if(connect && api.GetDockReservation(peer.Value) is {} hold && hold.Port!=id)throw Invalid();
                 return Write(async ct=>{
+                    if(connect && api.GetDockReservation(peer.Value) is {} active && active.Port!=id)return false;
                     if(!await api.RequestTargetAsync(id,op,peer,ct))return false;
                     await WaitUntil(()=>Link().Attached==connect && (!connect || Link().OtherBlockId==peer),ct);
                     return true;

@@ -17,6 +17,7 @@ public sealed record ModelMarker(string Name,string? Type,CameraMatrix Matrix)
         Name.StartsWith("Conveyor_",StringComparison.OrdinalIgnoreCase) ||
         Name.StartsWith("ConveyorLarge_",StringComparison.OrdinalIgnoreCase) ||
         Name.StartsWith("ConveyorSmall_",StringComparison.OrdinalIgnoreCase) ||
+        Name is "ConveyorTop01" or "ConveyorBottom01" or "ConveyorFront01" or "ConveyorBack01" ||
         Name is "ConveyorLeft" or "ConveyorRight" or "ConveyorTop" or "ConveyorBottom" or "ConveyorFront" or "ConveyorBack";
 }
 public sealed record ConstructionStage(float LowerBound,string? AssetName);

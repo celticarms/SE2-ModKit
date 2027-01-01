@@ -104,6 +104,8 @@ internal sealed partial class ScriptWorld
                 if(port!=0)
                 {
                     Target(port);
+                    if(api.GetDockReservation(peer) is {} reserved && reserved.Port!=port)
+                        throw new InvalidOperationException("Approach reserved by another ship.");
                     var link=api.GetConnection(port);
                     if(api.DockGuidance(port,peer) is not {} guide || guide.Range>25 ||
                        api.GetConnection(peer) is not {Attached:false} target ||

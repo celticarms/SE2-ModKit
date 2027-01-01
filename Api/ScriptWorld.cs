@@ -7,6 +7,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
     private readonly Dictionary<string,long[]> matches=new(StringComparer.OrdinalIgnoreCase);
     private BlockInfo[]? blocks;
     private int calls;
+    private int priority=50;
     private readonly long revision=api.Revision(grid);
 
     private void Check()
@@ -74,6 +75,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
         }
         if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
         long id=Id(0);
+        if(name=="DockOwner")return (double)(api.GetDockReservation(id)?.Port??0);
         if(name=="GearLocked")return Gear(id).Attached;
         if(name=="GearReady")return Gear(id).Ready;
         if(name is "GearLock" or "GearRelease")return Defer(ct=>SetGear(id,name=="GearLock",ct));
@@ -129,6 +131,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "FuelPercent":case "FuelLiters":
                 var fuel=api.ReadTankLevel(id)??throw new InvalidOperationException("Choose a gas tank with a known capacity.");
                 return name=="FuelPercent"?fuel.Percent:fuel.Liters;
+            case "Mine":return Defer(ct=>api.MineAsync(id,(decimal)N(1),(int)Integer(2,1,120),ct));
             case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
             case "Service":return Defer(ct=>Service(id,Id(1),N(2),(int)Integer(3,1,300),ct));
             case "ReserveHome":return Defer(ct=>{
@@ -141,6 +144,29 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             });
             case "Traffic":return api.FleetConflict(grid);
             case "LandNear":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct,near:true));
+            case "FreightNext":return (double)LiveStation.Freight.Next;
+            case "FreightClear":return Defer(ct=>{
+                Target(id);
+                if(LiveStation.Freight.CheckTransfer)throw new InvalidOperationException("Inspect the last transfer first.");
+                LiveStation.SaveFreight(new([]));return Task.CompletedTask;
+            });
+            case "FreightResolve":return Defer(ct=>{
+                Target(id);
+                var plan=LiveStation.Freight;
+                if(!plan.CheckTransfer)throw new InvalidOperationException("No transfer awaiting review.");
+                LiveStation.SaveFreight(plan with {Next=plan.Next+(int)Integer(1,0,1),CheckTransfer=false});
+                return Task.CompletedTask;
+            });
+            case "FreightAdd":return Defer(ct=>{
+                Target(id);Target(Id(1));Target(Id(3));
+                var plan=LiveStation.Freight;
+                var stop=new FreightStop(Address(Id(1)),Address(Id(2)),Address(Id(3)),Index(4),Address(Id(5)),Index(6),Definition(S(7),false),(decimal)N(8));
+                LiveStation.SaveFreight(plan with {Stops=[..plan.Stops,stop]});return Task.CompletedTask;
+            });
+            case "FreightRun":return Defer(ct=>FreightRun(id,N(1),ct));
+            case "Priority":return Defer(ct=>{Target(id);priority=(int)Integer(1,0,100);return Task.CompletedTask;});
+            case "ReserveDock":return Defer(ct=>api.ReserveDockAsync(id,Id(1),priority,(int)Integer(2,1,300),ct));
+            case "ReleaseDock":return Defer(ct=>{Target(id);api.ReleaseDock(id,Id(1));return Task.CompletedTask;});
             case "CargoStop":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
                 Definition(S(7),false),(decimal)N(8),ct,true));
             case "Deliver":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),

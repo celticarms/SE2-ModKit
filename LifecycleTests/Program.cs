@@ -214,6 +214,29 @@ using SE2ML;
     Check(FlightMath.Sweep(new(12,0,-12),new(16,0,-16),new(2,2,2)));
     Check(!FlightMath.Sweep(new(12,5,-12),new(16,0,-16),new(2,2,2)));
     Console.WriteLine("Cargo stops, dock service, low reserves and crossing traffic passed.");
+    BlockScript.Compile("Priority(1,80); ReserveDock(2,3,20); ReleaseDock(2,3); Mine(4,10,5);");
+    BlockScript.Compile("FreightClear(1); FreightAdd(1,2,3,2,0,3,0,\"SteelPlate\",5); FreightRun(1,4);");
+    BlockScript.Compile("Echo(FreightNext(1)); Echo(DockOwner(3)); FreightResolve(1,1);");
+    var ship10=new FreightAddress("Courier",new(1,2,3),Guid.NewGuid());
+    var station10=ship10 with {Grid="Depot"};
+    var pending10=new FreightPlan([new FreightStop(ship10,station10,ship10,0,station10,0,Guid.NewGuid(),5)],0,true);
+    var saved10=System.Text.Json.JsonSerializer.Serialize(pending10.Validate());
+    var loaded10=System.Text.Json.JsonSerializer.Deserialize<FreightPlan>(saved10)!.Validate();
+    Check(loaded10.CheckTransfer && loaded10.Stops.Single()==pending10.Stops.Single());
+    try{(loaded10 with {Next=1}).Validate();Check(false);}catch(ArgumentException){}
+    using(var leaseWorld=new CancellationTokenSource())
+    {
+        var low10=DockQueue.Request(1,5,1,5,leaseWorld.Token,default);
+        var high10=DockQueue.Request(2,5,90,5,leaseWorld.Token,default);
+        Check(high10.GetAwaiter().GetResult().Port==2 && !low10.IsCompleted);
+        DockQueue.Release(1,5);
+        Check(DockQueue.Current(5)?.Port==2);
+        DockQueue.Release(2,5);
+        Check(low10.GetAwaiter().GetResult().Port==1);
+        leaseWorld.Cancel();
+        Check(DockQueue.Current(5)==null);
+    }
+    Console.WriteLine("Freight recovery, dock arbitration, lease cleanup and drill signature passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

@@ -210,6 +210,8 @@ public sealed partial class BlockObserver : SessionComponent
         OpenMissiles();
         OpenRadio();
         OpenGasTanks();
+        Volatile.Write(ref FlightDeviceAccess.Pump,PumpGas);
+        Volatile.Write(ref FlightDeviceAccess.Execute,FlightDevice);
         OpenPowerTimers();
         ModuleAccess.Edit=ServiceModule;
         DeformationAccess.Change=ChangeShape;
@@ -349,6 +351,8 @@ public sealed partial class BlockObserver : SessionComponent
         if(ModuleAccess.Edit?.Target==this)ModuleAccess.Edit=null;
         if(DeformationAccess.Change?.Target==this)DeformationAccess.Change=null;
         if(ConstructionAccess.Change?.Target==this)ConstructionAccess.Change=null;
+        if(FlightDeviceAccess.Execute?.Target==this)Volatile.Write(ref FlightDeviceAccess.Execute,null);
+        if(FlightDeviceAccess.Pump?.Target==this)Volatile.Write(ref FlightDeviceAccess.Pump,null);
         CloseGasTanks();
         CloseMissiles();
         CloseButtons();

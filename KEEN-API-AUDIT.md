@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.10
+
+Keen exposes drill mining through DrillComponent.TrySetPrimaryAction. SE2API uses soft activation and observes inventory growth. Battery and gas service now use simulation-thread charge readings. Dock ordering and route checkpoints belong to ModKit. Connector attachment alone did not establish gas flow in the Survival rig. The cross-grid pump is a ModKit feature. It debits and credits an identical fixed-point amount in the two resource containers on the simulation thread, after dock and local graph validation. It does not change tank capacity or global definitions.
+
 ## Follow-up in 0.35.9
 
 Cargo stops combine paired connector release, flight and inventory verification. Dock service uses native battery modes and gas stockpile writes, with live readings for completion. GasDischargeOnly distinguishes a discharge override from automatic operation. ModKit evaluates reserves, landing candidates and crossing traffic using the existing position, velocity, physics and resource snapshots. There is no shared traffic authority across clients.
