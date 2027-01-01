@@ -41,7 +41,7 @@ internal sealed partial class ScriptWorld
     private WorldPoint Location(long id)=>api.GetEntity(id)?.Position??throw new InvalidOperationException("Missing position.");
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long,byte> flying=new();
     private async Task Flight(long cockpit,WorldPoint goal,double speed,CancellationToken token,
-        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false)
+        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false)
     {
         if(!surface && !flying.TryAdd(grid,0))throw new InvalidOperationException("Grid is already under script control.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -59,6 +59,7 @@ internal sealed partial class ScriptWorld
             long until=Environment.TickCount64+seconds*1000L;
             bool detoured=false;
             var engines=Match("Thrust");
+            var gears=Match("LandingGear");
             double closest=double.PositiveInfinity;
             long progress=Environment.TickCount64;
             while(true)
@@ -67,7 +68,7 @@ internal sealed partial class ScriptWorld
                 Target(cockpit);
                 if(api.GetDevice(cockpit) is not {Occupied:false,Controller:{Parked:false,Dampeners:true,CanControlShip:true,AirDensity:{} density}} ||
                    api.GetGrid(grid) is not {Physics:{Motion:RigidBodyMotion.Dynamic,TotalMass:>0} body} ship ||
-                   body.Speed>6 || DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
+                   body.Speed>6 || gears.Any(i=>Gear(i).Attached) || DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
                     throw new InvalidOperationException("Requires an empty, undocked, stable cockpit with dampeners.");
                 var gravity=Guidance.Local(ship,body.Gravity??natural);
                 var a=Acceleration(engines,body.TotalMass.Value);
@@ -95,6 +96,7 @@ internal sealed partial class ScriptWorld
                 }
                 long? destination=null;
                 bool ready=false;
+                double? approachDistance=null;
                 WorldPoint drift=default;
                 if(port!=0)
                 {
@@ -104,17 +106,46 @@ internal sealed partial class ScriptWorld
                        api.GetConnection(peer) is not {Attached:false} target ||
                        api.GetGrid(target.GridId)?.Physics is not {} peerBody ||
                        peerBody.Speed>(moving?.25:.08) ||
-                       (moving && (DistanceVector.Length(peerBody.AngularVelocity)>.01 ||
+                       (moving && (DistanceVector.Length(peerBody.AngularVelocity)>(automatic?.05:.01) ||
                            api.GetGridOwnership(target.GridId)?.OwnerId!=api.Session?.LocalPlayerId)) ||
                        link is not {Attached:false} || (link.ReadyBlockId is {} other && other!=peer))
-                        throw new InvalidOperationException("Requires a free slow port within 25 m. Moving ports must be owned and nonrotating.");
+                        throw new InvalidOperationException("Requires free compatible ports within 25 m. Check ownership and peer speed and rotation.");
                     destination=target.GridId;
                     if(moving)drift=Guidance.Local(ship,peerBody.GetVelocityAtPoint(Location(peer)));
                     ready=link.Ready && link.ReadyBlockId==peer && guide.Range<=1.095;
                     var offset=guide.LocalOffset;
-                    if(Math.Sqrt(offset.X*offset.X+offset.Y*offset.Y)>.18 || offset.Z>=0)
+                    if(automatic)
+                    {
+                        if(api.GetBlockGeometry(port)?.Forward!=new GridCell(0,0,-1) ||
+                           api.GetBlockGeometry(peer) is not {} geometry || api.GetGrid(target.GridId) is not {} remote ||
+                           !Match("Gyroscope").Any(i=>api.GetDevice(i)?.Working==true))
+                            throw new InvalidOperationException("Use a forward connector and working gyro.");
+                        var outward=Guidance.WorldAxis(remote,geometry.Forward);
+                        var up=Guidance.WorldAxis(remote,geometry.Up);
+                        var error=Guidance.Error(ship,new(FlightMath.Scale(outward,-1),up));
+                        var angle=DistanceVector.Length(error);
+                        if(angle>.035)
+                        {
+                            if(guide.Range<1.7 && angle>.1)throw new InvalidOperationException("Insufficient room for rotation.");
+                            var lead=Guidance.Local(ship,peerBody.AngularVelocity);
+                            var spin=Guidance.Add(FlightMath.Scale(error,Math.Min(.2/angle,2.4)),FlightMath.Scale(lead,1.7));
+                            await api.PulseAsync(cockpit,default,spin,ct);
+                            progress=Environment.TickCount64;
+                            continue;
+                        }
+                        var correction=Guidance.Approach(DistanceVector.Sub(Location(peer),Location(port)),outward,1.055);
+                        // Switching from lateral alignment to closure changes the aim point.
+                        // Monitor the actual ports instead of the distance to that temporary point.
+                        approachDistance=guide.Range+DistanceVector.Length(Guidance.Cross(
+                            DistanceVector.Sub(Location(peer),Location(port)),outward));
+                        goal=Guidance.Add(Location(port),correction);
+                        var velocity=peerBody.GetVelocityAtPoint(Guidance.Add(Location(peer),FlightMath.Scale(outward,1.055)));
+                        if(DistanceVector.Length(velocity)>.5)throw new InvalidOperationException("Port moving too quickly.");
+                        drift=Guidance.Local(ship,velocity);
+                    }
+                    else if(Math.Sqrt(offset.X*offset.X+offset.Y*offset.Y)>.18 || offset.Z>=0)
                         throw new InvalidOperationException("Align the connector along grid forward first.");
-                    goal=Location(peer);
+                    if(!automatic)goal=Location(peer);
                 }
                 var origin=Location(port==0?cockpit:port);
                 if(track!=0)
@@ -150,13 +181,14 @@ internal sealed partial class ScriptWorld
                     }
                     return;
                 }
-                if(range<closest-(surface?.005:.025)){closest=range;progress=Environment.TickCount64;}
+                var remainingDistance=approachDistance??range;
+                if(remainingDistance<closest-(surface?.005:.025)){closest=remainingDistance;progress=Environment.TickCount64;}
                 if(!brake && track==0 && Environment.TickCount64-progress>5000)throw new InvalidOperationException("No progress toward goal.");
                 var motion=default(WorldPoint);
                 if(!stopping || moving)
                 {
-                    if(port!=0 && !ready && range<1.02)throw new InvalidOperationException("Connector did not become ready.");
-                    var path=port==0?delta:FlightMath.Scale(delta,Math.Max(0,range-1.21)/range);
+                    if(port!=0 && !automatic && !ready && range<1.02)throw new InvalidOperationException("Connector did not become ready.");
+                    var path=automatic?FlightMath.Scale(delta,Math.Max(0,range-.16)/Math.Max(.001,range)):port==0?delta:FlightMath.Scale(delta,Math.Max(0,range-1.21)/range);
                     if(await api.PathBlocked(ship,path,destination,peer,ct))
                     {
                         if(port!=0 || track!=0 || detoured || surface || combined)throw new InvalidOperationException("Approach blocked.");
@@ -176,8 +208,8 @@ internal sealed partial class ScriptWorld
                         double g=Guidance.Component(gravity,i);
                         double capacity=Math.Min(a[i*2]+g,a[i*2+1]-g);
                         if(!(capacity>0))throw new InvalidOperationException("Missing thrust or braking axis.");
-                        double remaining=port==0?Math.Abs(gap):Math.Max(.025,range-1.05);
-                        double wanted=FlightMath.ApproachSpeed(speed*Math.Abs(gap)/range,capacity,remaining);
+                        double remaining=port==0 || automatic?Math.Abs(gap):Math.Max(.025,range-1.05);
+                        double wanted=FlightMath.ApproachSpeed(speed*Math.Abs(gap)/Math.Max(.001,range),capacity,remaining);
                         if(moving)
                         {
                             double targetSpeed=Guidance.Component(drift,i)+(ready || Math.Abs(gap)<.015?0:Math.CopySign(wanted,gap));

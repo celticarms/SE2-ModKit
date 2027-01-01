@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.7-alpha](releases/0.35.7-alpha.md) | Dock alignment, rotating targets, gear, longer flights and return to base | [v0.35.7-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.7-alpha) |
 | [0.35.6-alpha](releases/0.35.6-alpha.md) | Combined flight, terrain following, moving docking, landing and route recovery | [v0.35.6-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.6-alpha) |
 | [0.35.5-alpha](releases/0.35.5-alpha.md) | Six-axis flight, alignment, detours, tracking, atmospheric control and saved routes | [v0.35.5-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.5-alpha) |
 | [0.35.4-alpha](releases/0.35.4-alpha.md) | Native flight, docking, gyro control and live breakpoints | [v0.35.4-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.4-alpha) |

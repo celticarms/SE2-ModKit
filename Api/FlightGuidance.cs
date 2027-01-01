@@ -3,7 +3,7 @@ using System.Numerics;
 namespace SE2ML;
 
 public sealed record FlightAttitude(WorldPoint Forward,WorldPoint Up);
-internal static class Guidance
+internal static partial class Guidance
 {
     internal static WorldPoint Add(WorldPoint a,WorldPoint b)=>new(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
     internal static WorldPoint Unit(WorldPoint a)

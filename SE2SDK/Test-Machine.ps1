@@ -71,5 +71,5 @@ public sealed class StudioTest : SE2Mod
 & dotnet build "$source/StudioTest.csproj" -c Release -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false *> "$run/companion.log"
 if($LASTEXITCODE){throw "Companion build failed. See $run/companion.log"}
 Copy-Item "$source/bin/Release/net9.0/StudioTest.mod.dll" $mods
-Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.35.6';maxApiExclusive='1.0.0';requires=@{}}
+Save-Json "$mods/StudioTest.mod.json" @{id='StudioTest';version='1.0.0';minApi='0.35.7';maxApiExclusive='1.0.0';requires=@{}}
 & "$run/Start-SE2.ps1" -GameDir $GameDir -ContentProject $projectPath -StudioWorld -PoweredRig:$PoweredRig -ExerciseBlock:$ExerciseBlock -ConveyorTest:$ConveyorTest -BatteryLoad:$BatteryLoad -ToolTest:$ToolTest -TimerTest:$TimerTest -GlowTest:$GlowTest -MachineryTest:$MachineryTest -BuildingTest:$BuildingTest -ImpactTest:$ImpactTest -SignalTest:$SignalTest -ModuleTest:$ModuleTest

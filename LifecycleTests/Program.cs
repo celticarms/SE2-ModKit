@@ -181,6 +181,16 @@ using SE2ML;
     Check(resumed.Next==1 && resumed.CockpitCell==checkpoint.CockpitCell &&
         resumed.CockpitDefinition==checkpoint.CockpitDefinition && resumed.Points.SequenceEqual(checkpoint.Points));
     Console.WriteLine("Combined flight, surface commands, moving docking and route checkpoint round trip passed.");
+    BlockScript.Compile("DockAlign(1,2,3); GearRelease(4); GearLock(4); Echo(GearLocked(4));");
+    BlockScript.Compile("SetHome(1,15)\nReturnHome(1,2)",BlockLanguage.Python);
+    BlockScript.Compile("LandLock(1,2,3,4,5);",BlockLanguage.JavaScript);
+    BlockScript.Compile("GearRelease(1)",BlockLanguage.FSharp);
+    Check(Guidance.Approach(new(1,0,-2),new(0,0,1),1)==new WorldPoint(1,0,0));
+    Check(Guidance.Approach(new(0,0,-2),new(0,0,1),1)==new WorldPoint(0,0,-1));
+    try{Guidance.Approach(new(0,0,2),new(0,0,1),1);Check(false);}catch(InvalidOperationException){}
+    try{new FlightBase(default,double.NaN).Validate();Check(false);}catch(ArgumentException){}
+    Check(new FlightBase(default,0).Validate().Clearance==0);
+    Console.WriteLine("Approach geometry, gear commands and home validation passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

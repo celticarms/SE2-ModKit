@@ -28,11 +28,13 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
     {
         if(matches.TryGetValue(name,out var found))return found;
         if(matches.Count>=16 || name.Length>128)throw new InvalidOperationException("Discovery limit reached.");
-        blocks??=api.GetBlocks().Where(b=>b.GridId==grid && b.Properties!=null && Allowed(b.Id))
+        blocks??=api.GetBlocks().Where(b=>b.GridId==grid && b.Properties!=null && (Allowed(b.Id) || api.GetConnection(b.Id)?.Kind==ConnectionKind.LandingGear))
             .OrderBy(b=>b.Properties!.Min.X).ThenBy(b=>b.Properties!.Min.Y).ThenBy(b=>b.Properties!.Min.Z).ThenBy(b=>b.Id).ToArray();
         bool Is(string? text)=>string.Equals(text,name,StringComparison.OrdinalIgnoreCase);
         return matches[name]=blocks.Where(b=>{
             var device=api.GetDevice(b.Id);
+            if(Is("LandingGear"))return api.GetConnection(b.Id)?.Kind==ConnectionKind.LandingGear;
+            if(!Allowed(b.Id))return false;
             return Is("*") || Is(b.Properties!.Name) || Is(device?.Name) || Is(device?.Kind.ToString()) ||
                 (Is("LCD") && api.GetTextSurface(b.Id)!=null) || (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
         }).Select(b=>b.Id).ToArray();
@@ -72,6 +74,9 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
         }
         if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
         long id=Id(0);
+        if(name=="GearLocked")return Gear(id).Attached;
+        if(name=="GearReady")return Gear(id).Ready;
+        if(name is "GearLock" or "GearRelease")return Defer(ct=>SetGear(id,name=="GearLock",ct));
         var block=Target(id);
         var device=api.GetDevice(id);
         switch(name)
@@ -120,6 +125,14 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 align:new(new(N(5),N(6),N(7)),new(N(8),N(9),N(10))),combined:true));
             case "FollowTerrain":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(5),false,ct));
             case "Land":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct));
+            case "DockAlign":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true,automatic:true));
+            case "LandLock":return Defer(ct=>LandLock(id,Id(1),new(N(2),N(3),N(4)),ct));
+            case "SetHome":return Defer(ct=>{
+                Target(id);
+                if(api.GetShipController(id)==null)throw new InvalidOperationException("Choose a cockpit.");
+                LiveStation.SaveHome(new(Location(id),N(1)));return Task.CompletedTask;
+            });
+            case "ReturnHome":return Defer(ct=>ReturnHome(id,N(1),ct));
             case "DockMoving":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true));
 
             case "Align":return Defer(ct=>Flight(id,default,1,ct,align:new(new(N(1),N(2),N(3)),new(N(4),N(5),N(6)))));

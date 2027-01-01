@@ -14,7 +14,7 @@ internal sealed partial class ScriptWorld
     private async Task SurfaceApproach(long cockpit,WorldPoint destination,double clearance,double speed,bool land,CancellationToken token)
     {
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(120));
+        limit.CancelAfter(TimeSpan.FromSeconds(land?120:900));
         var ct=limit.Token;
         Target(cockpit);
         var start=Location(cockpit);
@@ -52,14 +52,14 @@ internal sealed partial class ScriptWorld
             if(land && max-min>.35)throw new InvalidOperationException("Landing area is uneven.");
             return min;
         }
-        for(int i=0;i<64;i++)
+        for(int i=0;i<(land?64:512);i++)
         {
             var ship=Level();
             var here=Location(cockpit);
             var d=DistanceVector.Sub(destination,here);
             var lateral=DistanceVector.Sub(d,FlightMath.Scale(up,DistanceVector.Dot(d,up)));
             var distance=DistanceVector.Length(lateral);
-            if(!(distance<=100))throw new ArgumentException("Surface leg exceeds 100 m.");
+            if(!(distance<=(land?100:500)))throw new ArgumentException("Limit surface routes to 500 m and landings to 100 m.");
             double gap=await Gap(ship,default);
             if(distance<=.22 && Math.Abs(gap-clearance)<=.22)
             {
@@ -67,8 +67,12 @@ internal sealed partial class ScriptWorld
                 await TouchDown(cockpit,()=>Gap(Level(),default),ct);
                 return;
             }
-            var step=FlightMath.Scale(lateral,Math.Min(1,2/Math.Max(.01,distance)));
-            double ahead=await Gap(ship,step);
+            double length=Math.Min(distance,land?2:Math.Clamp(clearance*.8,2,12));
+            var step=FlightMath.Scale(lateral,length/Math.Max(.01,distance));
+            double ahead=gap;
+            int samples=(int)Math.Ceiling(length/2);
+            for(int sample=1;sample<=samples;sample++)
+                ahead=Math.Min(ahead,await Gap(ship,FlightMath.Scale(step,(double)sample/samples)));
             double rise=clearance-Math.Min(gap,ahead);
             if(Math.Abs(rise)>.22)step=default;
             else rise=0;

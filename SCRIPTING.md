@@ -1,4 +1,4 @@
-# SE2ML 0.35.6 scripting guide
+# SE2ML 0.35.7 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.6.0 with 0.35.6 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.7.0 with 0.35.7 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.6.0 and API 0.35.6 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.7.0 and API 0.35.7 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,7 +2188,33 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
-Surface flight uses the target's horizontal displacement in the local tangent plane. The vertical coordinate along gravity is replaced by measured clearance. Begin level in atmosphere, within 100 m of the surface and 100 m horizontally from the goal. Use a flat, unobstructed site with 1–32 bottom supports. Physical rays sample their centers and look up to 2 m ahead. Narrow obstacles, projections and gaps between samples may be missed. Commands time out after 120 seconds. Keep the pilot seat empty and dampeners enabled.
+### Return to base and docking
+
+Save the position of an empty cockpit at the base once. In space, pass zero for clearance. Over a planet, choose a safe height above the surface, such as 15 m. The saved value belongs to this station in the local world settings.
+
+```csharp
+var c = Find("Cockpit",0);
+SetHome(c,15);
+```
+
+Run a separate script after departure. Do not call SetHome again unless you want to replace the destination.
+
+```csharp
+ReturnHome(Find("Cockpit",0),2);
+```
+
+ReturnHome flies to the saved coordinates in space or hovers over the saved site at the specified clearance in atmosphere. It leaves docking and gear release to the caller. A script can call it on an event. It does not arm a background failsafe. The home point stays fixed if the base moves.
+
+| Call | Operation |
+|---|---|
+| DockAlign(c,port,peer) | In low gravity, face the other owned grid's connector, correct lateral offset, match point velocity and confirm the requested latch. Use a grid-forward local connector, approach the front of the target within 25 m and leave room to turn. Limits are 0.25 m/s grid speed, 0.05 rad/s rotation and 0.5 m/s at the approach point. These are refusal thresholds, not a guarantee of capture. |
+| GearReady(g), GearLocked(g) | Read native magnetic state. Find("LandingGear",0) includes magnetic plates. |
+| GearLock(g), GearRelease(g) | Wait for a confirmed lock or release. Release disables auto-lock if active. Check other gear before taking off. |
+| LandLock(c,g,x,y,z) | Approach the site, descend and confirm the selected magnetic gear locked. A refused lock can leave the ship on the ground unlocked. |
+
+### Atmospheric legs
+
+Surface flight uses the target's horizontal displacement in the local tangent plane. The vertical coordinate along gravity is replaced by measured clearance. Begin level in atmosphere, within 100 m of the surface. FollowTerrain and atmospheric ReturnHome support up to 500 m horizontally per leg. Land and LandLock support 100 m. Use a flat, unobstructed site with 1–32 bottom supports. Physical rays sample their centers and look ahead up to 12 m at intervals of at most 2 m. Narrow obstacles, projections and gaps between samples may be missed. Atmospheric cruise has a 15-minute limit and 512 steps. Each individual move and the landing approach have a 120-second limit. Keep the pilot seat empty and dampeners enabled.
 
 ```csharp
 var c = Find("Cockpit",0);
@@ -2197,7 +2223,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.6.0 with SE2API 0.35.6 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.7.0 with SE2API 0.35.7 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|
