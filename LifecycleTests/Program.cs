@@ -261,6 +261,14 @@ using SE2ML;
     BlockScript.Compile("MineOrder(1,\"ore\",\"Iron\",40,50);Echo(OreDue(1,\"ore\"));MineFleet(1,2,12,5,12,3,4,5);");
     BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
     var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
+    BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
+    BlockScript.Compile("ShuttleMine(2,16,5,12);ShuttleRun();ShuttleReturn();");
+    BlockScript.Compile("Echo(ShuttleStatus(1));ShuttleResolve(1,1);ShuttleReturn();ShuttleReset(1);");
+    var shuttle13=new MiningShuttle(ship10,ship10,ship10,ship10,station10,station10,order12.Item,2);
+    Check(shuttle13.Status=="Ready" && (shuttle13 with {Trip=pending10}).Status=="Review");
+    var arriving13=shuttle13 with {Trip=mission11 with {Next=1}};
+    Check(arriving13.Status=="Service" && (arriving13 with {Serviced=true}).Status=="Complete");
+    Check((arriving13 with {Serviced=true,Returning=true}).Status=="Returning");
     var urgent12=order12 with {Name="two",Priority=90};
     Check(MiningOrder.Choose([order12,urgent12],[order12.Item],_=>0)==urgent12);
     Check(MiningOrder.Choose([order12,urgent12],[order12.Item],j=>j=="two"?10:0)==order12);
@@ -745,6 +753,13 @@ catch(ArgumentException){}
 try{new HydraulicLeak(-1).Litres(20,TimeSpan.FromSeconds(1));throw new Exception("Negative leak accepted");}
 catch(ArgumentOutOfRangeException){}
 BlockScript.Compile("MineBuffered(1,2,16,5,12,4,3,3,4);FeedBuffer(4,3,\"Iron\",3);");
+var home13=new FreightAddress("Miner A",new(1,2,3),Guid.NewGuid());
+var plant13=home13 with {Grid="Ore depot"};
+var assignment13=new MiningShuttle(home13,home13,home13,home13,plant13,plant13,Guid.NewGuid(),2,
+    new ShuttleCare(home13,plant13,30,home13,home13),Origin:new(4,5,6));
+testMod.SaveShuttle(assignment13);
+try{testMod.SaveShuttle(assignment13 with {Terminal=home13 with {Cell=new(2,3,4)}});throw new Exception("Duplicate shuttle");}
+catch(InvalidOperationException){}
 var ore12=Guid.NewGuid();
 testMod.SetMiningOrder("fleet",ore12,8,50);
 var miners12=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>testMod.ClaimOre([ore12],5))));
@@ -783,6 +798,9 @@ Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
 Check(testMod.MiningOrders.Single() is {RemainingKg:4,Priority:95});
 testMod.Settings.Delete("MiningOrders.v1");
 Console.WriteLine("Concurrent mining claims, release, live edits and persistence passed.");
+Check(testMod.MiningShuttles.Single()==assignment13);
+testMod.Settings.Delete("MiningShuttles.v1");
+Console.WriteLine("Shuttle phase guards, panel exclusivity and persisted assignment passed.");
 var reopened=new MaintenanceLog(later);
 Check(new MaintenanceLog(later,Guid.NewGuid()).Read().Sequence==0);
 var recovered=reopened.Read();

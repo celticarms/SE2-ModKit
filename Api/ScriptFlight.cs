@@ -80,7 +80,7 @@ internal sealed partial class ScriptWorld
                    api.GetGrid(grid) is not {Physics:{Motion:RigidBodyMotion.Dynamic,TotalMass:>0} body} ship ||
                    body.Speed>6 || gears.Any(i=>Gear(i).Attached) || DistanceVector.Length(body.AngularVelocity)>.1 || Match("Connector").Any(i=>api.GetConnection(i)?.Attached==true))
                     throw new InvalidOperationException("Requires an empty, undocked, stable cockpit with dampeners.");
-                if(surface && DistanceVector.Dot(ship.Up,Guidance.Unit(FlightMath.Scale(natural,-1)))<.9999)
+                if(surface && DistanceVector.Length(natural)>.05 && DistanceVector.Dot(ship.Up,Guidance.Unit(FlightMath.Scale(natural,-1)))<.9999)
                     throw new InvalidOperationException("Lost level attitude during surface flight.");
                 var gravity=Guidance.Local(ship,body.Gravity??natural);
                 var a=Acceleration(engines,body.TotalMass.Value);

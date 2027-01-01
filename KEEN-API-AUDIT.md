@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.13
+
+Physics ray hits on tracked nonplanetary voxel bodies now carry their session map IDs. The prospecting controller joins those IDs to harvestable material samples and checks for a physical surface before starting an approach. Refinery shuttles resolve the native machine input slot and use the existing freight and dock checks. Service uses metered gas transfer and component-funded construction. Welding an incomplete block cannot repair every damage state.
+
 ## Follow-up in 0.35.12
 
 Mining orders reserve demand while a drill is working and credit only measured gains of the requested ore. Drill inventory relationships alone can include unreachable receivers. Check Keen's conveyor graph and a live transfer preview before routing material to the machine's input inventory.

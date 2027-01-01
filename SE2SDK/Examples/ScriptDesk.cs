@@ -4,11 +4,16 @@ public sealed class Entry : SE2Mod
 {
     private readonly Dictionary<long,ScriptStation> stations=new();
     private ScriptStation? station;
-    private HudWindow? editor;
+    private HudWindow? editor,fleet;
     private readonly object gate=new();
 
     protected override void OnLoad()
     {
+        Api.Terminal.Button("Fleet dashboard",(block,ct)=>{
+            ct.ThrowIfCancellationRequested();
+            lock(gate)Api.WriteToConsole(Command(["fleet"]));
+            return Task.CompletedTask;
+        },block=>Api.CanProgramBlock(block.Id));
         Api.Terminal.Button("Edit block script",(block,ct)=>{
             ct.ThrowIfCancellationRequested();
             lock(gate)Api.WriteToConsole(Command(["edit",block.Id.ToString()]));
@@ -29,6 +34,11 @@ public sealed class Entry : SE2Mod
 
     private string Command(string[] args)
     {
+        if(args.Length==1 && args[0]=="fleet")
+        {
+            fleet??=Api.CreateFleetDashboard();
+            return fleet.TryOpen()?"Fleet dashboard opened. Close the console.":"Close the other window first.";
+        }
         if(args.Length==0 || args[0]=="list")
         {
             var rows=Api.GetBlocks().Where(b=>Api.GetDevice(b.Id) is
@@ -66,12 +76,13 @@ public sealed class Entry : SE2Mod
             station.Schedule(TimeSpan.FromSeconds(seconds),string.Join(" ",args.Skip(2)));
             return $"Running every {seconds}s.";
         }
-        return "ScriptDesk list | edit ID | run [argument] | every 1-3600 [argument] | on EVENT ID | status | stop | release";
+        return "ScriptDesk list | fleet | edit ID | run [argument] | every 1-3600 [argument] | on EVENT ID | status | stop | release";
     }
     private void Release()
     {
         lock(gate)
         {
+            fleet?.Dispose();fleet=null;
             editor?.Dispose();editor=null;
             foreach(var item in stations.Values)item.Dispose();
             stations.Clear();station=null;

@@ -8,12 +8,15 @@ public sealed partial class ModContext
 {
     /// <summary>Nearest solid sample per harvestable yield in a local sphere. Cell counts are not a resource estimate.</summary>
     public async Task<ImmutableArray<OreSample>> ScanOreAsync(WorldPoint origin, double radius, CancellationToken token = default)
+        => await ScanSitesAsync(origin, radius, null, token);
+
+    internal async Task<ImmutableArray<OreSample>> ScanSitesAsync(WorldPoint origin, double radius, GridInfo? ship, CancellationToken token)
     {
         if (!double.IsFinite(DistanceVector.Length(origin)) || !(radius is > 0 and <= 24))
             throw new ArgumentException("Choose a finite point and a search radius through 24 m.");
         var names = RecipeCatalog.Items.Values.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First().DisplayName);
         var materials = VoxelMaterials.Where(m => m.Harvestable).GroupBy(m => m.Index).ToDictionary(g => g.Key, g => g.First());
-        var nearest = new Dictionary<Guid, OreSample>();
+        var nearest = new Dictionary<(Guid, long, int, int), OreSample>();
         var counts = new Dictionary<Guid, int>();
         long cells = 0;
         foreach (var map in VoxelMaps)
@@ -52,8 +55,11 @@ public sealed partial class ModContext
                                     double distance = DistanceVector.Length(DistanceVector.Sub(p, origin));
                                     if (distance > radius) continue;
                                     counts[item] = counts.GetValueOrDefault(item) + 1;
-                                    if (!nearest.TryGetValue(item, out var old) || distance < old.Distance)
-                                        nearest[item] = new(map.Id, p, item, names.GetValueOrDefault(item) ?? m.Name, m.Subtype, distance, 0);
+                                    var delta = DistanceVector.Sub(p, origin);
+                                    int Tile(WorldPoint axis) => (int)Math.Round(DistanceVector.Dot(delta, axis) / 3);
+                                    var key = ship == null ? (item, 0L, 0, 0) : (item, map.Id, Tile(ship.Right), Tile(ship.Backward));
+                                    if (!nearest.TryGetValue(key, out var old) || distance < old.Distance)
+                                        nearest[key] = new(map.Id, p, item, names.GetValueOrDefault(item) ?? m.Name, m.Subtype, distance, 0);
                                 }
                         }
                     }

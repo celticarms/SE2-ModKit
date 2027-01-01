@@ -73,6 +73,8 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="ShuttleReturn")return Defer(ReturnShuttle);
+        if(name=="ShuttleRun")return Defer(RunShuttle);
         if(name=="FreightResume")return Defer(FreightResume);
         if(name=="DispatchResume")return Defer(ct=>Dispatch(0,0,default,0,true,ct));
         if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
@@ -138,6 +140,22 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "OreName":case "OreRange":
                 var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
                 return name=="OreName"?sample.Name:sample.Distance;
+            case "ShuttleMine":return Defer(ct=>MineForShuttle(id,N(1),(decimal)N(2),(int)Integer(3,1,120),ct));
+            case "ShuttleAssign":return Defer(ct=>{AssignShuttle(id,Id(1),Id(2),Id(3),Id(4),Definition(S(5),false),N(6));return Task.CompletedTask;});
+            case "ShuttleCare":return Defer(ct=>{SetCare(id,Id(1),N(2),Id(3),Id(4));return Task.CompletedTask;});
+            case "ShuttleStatus":return Assignment().Status;
+            case "ShuttleResolve":case "ShuttleReset":return Defer(ct=>{
+                var assigned=Assignment();
+                if(name=="ShuttleReset"){
+                    if(assigned.Status=="Review" || assigned.Status=="Service" || api.GetConnectorPair(Locate(assigned.Port))!=null)
+                        throw new InvalidOperationException("Resolve the trip and undock first.");
+                    api.SaveShuttle(assigned with {Trip=null,Serviced=false,Origin=null,Returning=false});
+                }else{
+                    if(assigned.Status!="Review")throw new InvalidOperationException("No transfer to review.");
+                    api.SaveShuttle(assigned with {Trip=assigned.Trip! with {Next=(int)Integer(1,0,1),CheckTransfer=false}});
+                }
+                return Task.CompletedTask;
+            });
             case "MineOrder":return Defer(ct=>{Target(id);api.SetMiningOrder(S(1),Definition(S(2),false),(decimal)N(3),(int)Integer(4,0,100));return Task.CompletedTask;});
             case "OreDue":return (double)(api.MiningOrders.SingleOrDefault(j=>j.Name==S(1))?.RemainingKg??-1);
             case "MineLoop":return Defer(ct=>MineCycles(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),(int)Integer(6,1,32),0,0,ct));

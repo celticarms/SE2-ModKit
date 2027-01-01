@@ -30,6 +30,7 @@ public sealed partial class BlockObserver
             if(part is CubeBlockComponent block && ids.TryGetValue(block,out long id)) return id;
             if(part is VoxelPlanetComponent planet)
                 return ClientAccess.Current?.Session.Planets.FirstOrDefault(p=>p.Id==planet.Id)?.EntityId;
+            if(part is VoxelStorageComponentBase && voxelIds.TryGetValue(entity,out var map))return map;
         }
         return null;
     }

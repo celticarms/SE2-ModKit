@@ -1,4 +1,4 @@
-# SE2ML 0.35.12 scripting guide
+# SE2ML 0.35.13 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.12.0 with 0.35.12 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.13.0 with 0.35.13 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.12.0 and API 0.35.12 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.13.0 and API 0.35.13 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,9 +2188,54 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
+### Refinery shuttles
+
+Use ScriptDesk 1.13.0 in a backed-up single-player world. Give each loaded grid a unique name and replace the sample IDs with current IDs. Start with an empty cockpit, active dampeners and a clear approach in low gravity.
+
+On one panel per ship, configure the pilot, forward connector, ore hold, remote connector, remote refinery, item name or GUID and speed in m/s. Inventory zero of the hold must have a physical path to the connector. The remote station needs a conveyor path from the connector to the refinery input. The station and ship must be locally owned.
+
+```csharp
+ShuttleAssign(101,102,103,201,202,"Iron",2);
+ShuttleCare(104,203,5,105,106);
+```
+
+ShuttleCare is optional. It selects the ship tank, station supply tank, target percentage, block to weld and separate onboard parts inventory. Use matching gas types. At the dock the ship tops up to the target and tries to finish construction with real components. A fully built healthy block needs no work. Missing components, damage or prepaid materials may stop service. This does not replace destroyed blocks. Reassigning a route clears its previous service options.
+
+Save the assignment once. After loading ore into the designated hold, run the following from the same panel.
+
+```csharp
+ShuttleRun();
+ShuttleReturn();
+```
+
+If the ship has a drill already positioned over a deposit, prepend `ShuttleMine(107,18,5,12);` to that trip script. It selects a local site for the assigned ore, requests a 5 kg pass within an 18 m survey and a 12 second drill limit, then stages the ore in the hold. Connect drill 107 to the hold or assign the drill itself as the hold. Keep other automated transfers off the measured inventories. ShuttleRun sends **all** of that ore from the assigned hold, including earlier stock.
+
+The shuttle records the departure point, sends the selected stack type to the refinery and services the ship if configured. Return undocks, flies back to the departure coordinates and resets the trip for the next load. Leave off the second command to stay docked. The 5 km freight limit and automatic docking requirements apply. This script leaves the refinery queue unchanged.
+
+Read `ShuttleStatus(101)` from the original panel. The fleet dashboard also shows the saved state. No ship starts flying just because the world loads.
+
+| State | Action |
+|---|---|
+| Ready | Load ore and start ShuttleRun. |
+| Outbound | Resume ShuttleRun with the original hold and dock available. |
+| Review | Inspect both inventories. Use `ShuttleResolve(101,1);` if fully delivered, or 0 only if the entire load still needs shipping. Then resume ShuttleRun. |
+| Service | Correct the service issue and run ShuttleRun again. It skips the completed transfer. |
+| Complete | Use ShuttleReturn while docked, or manually depart and use `ShuttleReset(101);`. |
+| Returning | Resume ShuttleReturn after stopping the ship. |
+
+Restore the corresponding world settings along with a game backup. An older game snapshot can disagree with newer assignment data.
+
+### Asteroid sites
+
+Point the ship's downward drill at an exposed asteroid surface and stop within scan range. Excavate and MineLoop now check nearby samples in 3 m tiles and evaluate up to 24 candidates within 12 m horizontally. They require a ray hit on the selected voxel map and reject deeply buried ore. A barren surface can return no site. The ship does not search the entire system or rotate itself toward an asteroid. Leave space for the full hull to move and retreat.
+
+```csharp
+Excavate(101,107,"*",18,5,12);
+```
+
 ### Mining cycles
 
-In ScriptDesk 1.12.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
+In ScriptDesk 1.13.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
 
 For independent mining into the drill inventory, this requests three passes, each with a 16 m scan radius, a 5 kg batch target and a 12 second drilling limit.
 
@@ -2226,7 +2271,7 @@ Use `JobPriority(301,"run-01",95);` or `JobCancel(301,"run-01");` for open freig
 
 ### Fleet dispatch and mining
 
-Use ScriptDesk 1.12.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
+Use ScriptDesk 1.13.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
 
 #### Dispatch from a shared board
 
@@ -2266,7 +2311,7 @@ Run `ScanOre(104,12);` on drill 104. On a subsequent run use `OreCount(104)`, th
 Excavate(101,104,"Iron",12,5,12);
 ```
 
-This example rescans within 12 m, approaches a surface sample and runs the drill until it gains at least 5 kg or reaches the 12 second mining limit. Use a yield name, material subtype, item GUID or "*" for nearest. The mass limit counts all drill inventory gain, so check the actual contents afterwards. Use a 2–24 m radius and 1–120 seconds. Start level and stationary in atmosphere with dampeners, an empty cockpit, spare capacity and a powered downward drill projecting at least 1 m below the hull. Keep the horizontal offset within 12 m. Clear the entire hull path yourself. Terrain rays check the drill path only. The ship retreats upward after drilling. Check clearance before repeating. Sideways travel requires at least 1 m beyond the drill tip along the sampled path.
+This example rescans within 12 m, approaches a surface sample and runs the drill until it gains at least 5 kg or reaches the 12 second mining limit. Use a yield name, material subtype, item GUID or "*" for nearest. The mass limit counts all drill inventory gain, so check the actual contents afterwards. Use a 2–24 m radius and 1–120 seconds. For a planetary pass, start level and stationary in atmosphere with dampeners, an empty cockpit, spare capacity and a powered downward drill projecting at least 1 m below the hull. Keep the horizontal offset within 12 m. Clear the entire hull path yourself. Terrain rays check the drill path only. The ship retreats upward after drilling. Check clearance before repeating. Sideways travel requires at least 1 m beyond the drill tip along the sampled path.
 
 ### Persistent freight
 
@@ -2355,7 +2400,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.12.0 with SE2API 0.35.12 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.13.0 with SE2API 0.35.13 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|

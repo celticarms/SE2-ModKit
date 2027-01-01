@@ -13,9 +13,13 @@ internal sealed partial class ScriptWorld
             throw new InvalidOperationException("Use a hovering ship, a powered downward drill, spare capacity and a 2–24 m survey radius.");
         if (api.GetDevice(cockpit) is not { Occupied: false, Controller: { Dampeners: true, CanControlShip: true, Parked: false } })
             throw new InvalidOperationException("Use an unoccupied flight controller with dampeners on and parking off.");
-        var planet = api.GetClosestPlanet(Location(cockpit)) ?? throw new InvalidOperationException("Planet required.");
-        var up = Guidance.Unit(DistanceVector.Sub(Location(cockpit), planet.Center));
-        if (DistanceVector.Dot(up, ship.Up) < .9999 || api.GetDevice(cockpit)?.Controller?.AirDensity is not > 0)
+        var planet = api.GetClosestPlanet(Location(cockpit));
+        var gravity = ship.Physics.Gravity ?? (await api.GetGravitySourcesAsync(Location(cockpit), token))
+            .Where(f => f.Kind == GravitySourceKind.Planet).Aggregate(default(WorldPoint), (sum, f) => Guidance.Add(sum, f.Acceleration));
+        bool space = DistanceVector.Length(gravity) <= .05;
+        var up = space ? ship.Up : Guidance.Unit(DistanceVector.Sub(Location(cockpit),
+            planet?.Center ?? throw new InvalidOperationException("Planet required.")));
+        if (!space && (DistanceVector.Dot(up, ship.Up) < .9999 || api.GetDevice(cockpit)?.Controller?.AirDensity is not > 0))
             throw new InvalidOperationException("Start level in atmosphere.");
         var supports = api.GetBlocks().Where(b => b.GridId == grid && b.Id != drill)
             .Select(b => b.Properties ?? throw new InvalidOperationException("Missing hull geometry.")).ToArray();
@@ -27,13 +31,10 @@ internal sealed partial class ScriptWorld
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(240 + seconds));
             var ct = timeout.Token;
-            await Survey(drill, radius, ct);
-            var hit = LiveStation.Survey.FirstOrDefault(s => ore == "*" || s.Name.Equals(ore, StringComparison.OrdinalIgnoreCase) ||
-                s.Material.Equals(ore, StringComparison.OrdinalIgnoreCase) || s.Item.ToString().Equals(ore, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("No matching harvestable material in scan.");
-            if (!api.VoxelMaps.Any(m => m.Id == hit.Map && m.PlanetId == planet.Id))
-                throw new InvalidOperationException("Select a planetary deposit.");
+            LiveStation.PublishSurvey([]);
             var origin = Location(drill);
+            var hit = await SelectSite(ship, origin, up, space ? null : planet!.Id, ore, radius, ct);
+            long surfaceId = space ? hit.Map : planet!.EntityId;
             var delta = DistanceVector.Sub(hit.Position, origin);
             double depth = -DistanceVector.Dot(delta, up);
             var side = Guidance.Add(delta, FlightMath.Scale(up, depth));
@@ -46,7 +47,7 @@ internal sealed partial class ScriptWorld
                 foreach (var h in (await api.CastRayAsync(from, end, ct)).OrderBy(h => h.Distance))
                 {
                     if (h.EntityId == ship.EntityId || h.EntityId is > 0 && api.GetBlock(h.EntityId.Value)?.GridId == grid) continue;
-                    if (h.EntityId == planet.EntityId) return h.Distance;
+                    if (h.EntityId == surfaceId) return h.Distance;
                     break;
                 }
                 throw new InvalidOperationException("Drill approach obstructed or terrain unavailable.");

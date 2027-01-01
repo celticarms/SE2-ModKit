@@ -124,6 +124,11 @@ internal sealed partial class ScriptWorld
            api.DockGuidance(port,peer) is not {} ahead || ahead.Range>(freight?5000:20) ||
            api.GetConnection(peer) is not {Attached:false})
             throw new InvalidOperationException($"Cannot depart. Dock match {api.GetConnectorPair(port)==prior}, speed {api.GetGrid(grid)?.Physics?.Speed:F2}, range {api.DockGuidance(port,peer)?.Range:F1}, next port attached {api.GetConnection(peer)?.Attached}. Check cockpit and orientation.");
+        await Depart(cockpit,port,prior,ship,ct);
+    }
+
+    private async Task Depart(long cockpit,long port,ConnectorPair prior,GridInfo ship,CancellationToken ct)
+    {
         CheckReserve();
         var retreat=FlightMath.Scale(ship.Backward,4);
         if(await api.PathBlocked(ship,retreat,prior.RemoteGrid,prior.RemoteBlock,ct))

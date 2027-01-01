@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.13-alpha](releases/0.35.13-alpha.md) | Asteroid prospecting, mining shuttles, automatic service and fleet dashboard | [v0.35.13-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.13-alpha) |
 | [0.35.12-alpha](releases/0.35.12-alpha.md) | Mining cycles, shared ore demand and route recovery | [v0.35.12-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.12-alpha) |
 | [0.35.11-alpha](releases/0.35.11-alpha.md) | Ore surveys, excavation, shared freight jobs and recovery | [v0.35.11-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.11-alpha) |
 | [0.35.10-alpha](releases/0.35.10-alpha.md) | Persistent freight, dock priority, cross-grid gas and mining | [v0.35.10-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.10-alpha) |
