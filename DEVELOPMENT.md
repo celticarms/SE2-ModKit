@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.35.16-alpha](releases/0.35.16-alpha.md) | Fleet coordination, site records, automatic spares and shift recovery | [v0.35.16-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.16-alpha) |
 | [0.35.15-alpha](releases/0.35.15-alpha.md) | Mining shifts, site switching, fleet traffic and native health repair | [v0.35.15-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.15-alpha) |
 | [0.35.14-alpha](releases/0.35.14-alpha.md) | Asteroid travel, mining loops, dock competition, dispatch and welding | [v0.35.14-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.14-alpha) |
 | [0.35.13-alpha](releases/0.35.13-alpha.md) | Asteroid prospecting, mining shuttles, automatic service and fleet dashboard | [v0.35.13-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.13-alpha) |

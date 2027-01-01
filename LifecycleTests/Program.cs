@@ -262,6 +262,7 @@ using SE2ML;
     BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
     var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
     BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
+    BlockScript.Compile("RepairSupply(4,5);ResumeShift();FleetShift(2,5000,18,5,12,2);");
     BlockScript.Compile("MineShift(2,5000,18,5,12,3);");
     var lane15 = new TransitLane(new(-10,0,0), new(10,0,0), 1);
     foreach (var crossing15 in new TransitLane[] {
@@ -769,6 +770,15 @@ var assignment13=new MiningShuttle(home13,home13,home13,home13,plant13,plant13,G
 testMod.SaveShuttle(assignment13);
 try{testMod.SaveShuttle(assignment13 with {Terminal=home13 with {Cell=new(2,3,4)}});throw new Exception("Duplicate shuttle");}
 catch(InvalidOperationException){}
+var first16=assignment13 with { Mission=new(home13,5000,18,5,12,2,70), Supply=new(home13,plant13) };
+var second16=first16 with { Terminal=home13 with {Grid="Miner B"} };
+testMod.SaveShuttle(first16);
+testMod.SaveShuttle(second16);
+WorldPoint site16=new(100,200,300), alternate16=new(300,200,300);
+var claims16=await Task.WhenAll(new[]{first16,second16}.Select(a=>Task.Run(()=>testMod.ClaimSite(a,[site16,alternate16]))));
+Check(claims16.Contains(site16) && claims16.Contains(alternate16));
+testMod.RecordSite(first16.Ore,site16,DepositState.Available,true);
+testMod.RecordSite(first16.Ore,site16,DepositState.Depleted);
 var ore12=Guid.NewGuid();
 testMod.SetMiningOrder("fleet",ore12,8,50);
 var miners12=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>testMod.ClaimOre([ore12],5))));
@@ -807,6 +817,12 @@ Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
 Check(testMod.MiningOrders.Single() is {RemainingKg:4,Priority:95});
 testMod.Settings.Delete("MiningOrders.v1");
 Console.WriteLine("Concurrent mining claims, release, live edits and persistence passed.");
+Check(testMod.MiningShuttles.Length==2 && testMod.MiningShuttles.All(s=>s.Mission?.Remaining==2 &&
+    s.Supply==first16.Supply && s.Mission.Site!=null));
+Check(testMod.MiningSites.Single() is {State:DepositState.Depleted,Passes:1} && testMod.MiningSites.Single().Position==site16);
+testMod.Settings.Delete("MiningSites.v1");
+testMod.Settings.Delete("MiningShuttles.v1");
+testMod.SaveShuttle(assignment13);
 Check(testMod.MiningShuttles.Single()==assignment13);
 Check(!testMod.ReadDispatch(home13).Paused);
 testMod.SetDispatch(home13,new(true,97));

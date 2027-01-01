@@ -44,6 +44,12 @@ internal sealed partial class ScriptWorld
             Target(spares);
             var block = Target(b.Id);
             var step = await block.WeldAsync(stock, 1, true, ct);
+            if (step.Status == "MissingComponents" && api.MiningShuttles.FirstOrDefault(s =>
+                s.Terminal == Address(host.BlockId))?.Supply is { } supply && Locate(supply.Spares) == spares)
+            {
+                await Restock(supply, step, ct);
+                step = await block.WeldAsync(stock, 1, true, ct);
+            }
             if (step.Status == "Ready") step = await block.WeldAsync(stock, 1, false, ct);
             api.Log($"AutoRepair {b.Id}: {step.Status} {step.After:P1}");
             if (step.Status is not ("Limit" or "Welded") || step.After < .9999f)
@@ -120,10 +126,14 @@ internal sealed partial class ScriptWorld
         for (int i = 0; i < cycles; i++)
         {
             var a = Assignment();
+            if (search == null && a.Mission != null) throw new InvalidOperationException("Use ResumeShift for the saved mission.");
             if (a.Status == "Ready")
             {
                 if (api.ReadDispatch(a.Terminal).Paused) return;
-                if (a.Care != null) await AutoRepair(Locate(a.Care.Spares), 16, ct);
+                if ((a.Supply?.Spares ?? a.Care?.Spares) is { } spares) await AutoRepair(Locate(spares), 16, ct);
+                // A cancelled drill pass can leave ore in its input before cargo staging.
+                if (a.Mission != null && DrillBin(drill).Items.Any(item => item.Definition == a.Ore && item.Amount > 0))
+                    await MineForShuttle(drill, radius, kg, seconds, ct, stageOnly: true);
                 var hold = api.GetInventory(new(Locate(a.Hold), 0)) ?? throw new InvalidOperationException("Missing hold.");
                 if (!hold.Items.Any(item => item.Definition == a.Ore && item.Amount > 0))
                 {

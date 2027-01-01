@@ -38,12 +38,16 @@ internal sealed partial class ScriptWorld
             throw new ArgumentException("Choose range through 10 km, local radius 12–24 m and positive kg through 1 million.");
         var state = await api.CheckDepositAsync(Location(drill), a.Ore, radius, ct);
         api.Log($"Deposit {a.Terminal.Grid}: {state}.");
-        if (state != DepositState.Available)
+        var point = Location(drill);
+        api.RecordSite(a.Ore, point, state);
+        if (state != DepositState.Available || api.ClaimSite(a, [point]) == null)
         {
             if (api.ReadDispatch(a.Terminal).Paused) throw new InvalidOperationException("Dispatch paused.");
             await TravelSite(drill, range, ct, radius);
         }
         if (api.ReadDispatch(a.Terminal).Paused) throw new InvalidOperationException("Dispatch paused.");
+        var patch = Location(drill);
         await MineForShuttle(drill, radius, kg, seconds, ct);
+        api.RecordSite(a.Ore, patch, DepositState.Available, true);
     }
 }

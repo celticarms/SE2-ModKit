@@ -109,7 +109,7 @@ public sealed class BlockScript
             ["FreightClear"]=(null,"n"),["FreightResolve"]=(null,"nn"),["Priority"]=(null,"nn"),["ReserveDock"]=(null,"nnn"),["ReleaseDock"]=(null,"nn"),["DockOwner"]=(Kind.Number,"n"),
             ["CargoStop"]=(null,"nnnnnnnsn"),["ScanOre"]=(null,"nn"),["OreCount"]=(Kind.Number,"n"),["OreName"]=(Kind.Text,"nn"),["OreRange"]=(Kind.Number,"nn"),
             ["Prospect"]=(null,"nn"),["TravelSite"]=(null,"nn"),["AutoRepair"]=(null,"nn"),
-            ["MineShift"]=(null,"nnnnnn"),["ShuttleCycle"]=(null,""),["ShuttleRoute"]=(null,"nnnnn"),["ShuttleMine"]=(null,"nnnn"),["ShuttleAssign"]=(null,"nnnnnsn"),["ShuttleCare"]=(null,"nnnnn"),["ShuttleReturn"]=(null,""),["ShuttleRun"]=(null,""),
+            ["FleetShift"]=(null,"nnnnnn"),["ResumeShift"]=(null,""),["ShiftLeft"]=(Kind.Number,"n"),["RepairSupply"]=(null,"nn"),["MineShift"]=(null,"nnnnnn"),["ShuttleCycle"]=(null,""),["ShuttleRoute"]=(null,"nnnnn"),["ShuttleMine"]=(null,"nnnn"),["ShuttleAssign"]=(null,"nnnnnsn"),["ShuttleCare"]=(null,"nnnnn"),["ShuttleReturn"]=(null,""),["ShuttleRun"]=(null,""),
             ["ShuttleResolve"]=(null,"nn"),["ShuttleReset"]=(null,"n"),["ShuttleStatus"]=(Kind.Text,"n"),
             ["MineOrder"]=(null,"nssnn"),["OreDue"]=(Kind.Number,"ns"),
             ["MineLoop"]=(null,"nnsnnnn"),["MineBuffered"]=(null,"nnnnnnnnn"),["MineFleet"]=(null,"nnnnnnnn"),["FeedBuffer"]=(null,"nnsn"),["FeedOre"]=(null,"nnn"),

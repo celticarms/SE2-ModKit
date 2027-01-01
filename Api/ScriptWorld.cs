@@ -73,6 +73,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="ResumeShift")return Defer(ResumeShift);
         if(name=="ShuttleCycle")return Defer(ShuttleCycle);
         if(name=="ShuttleReturn")return Defer(ReturnShuttle);
         if(name=="ShuttleRun")return Defer(RunShuttle);
@@ -144,7 +145,10 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "Prospect":return Defer(ct=>Prospect(id,N(1),ct));
             case "TravelSite":return Defer(ct=>TravelSite(id,N(1),ct));
             case "AutoRepair":return Defer(ct=>AutoRepair(id,(int)Integer(1,1,64),ct));
-            case "MineShift":return Defer(ct=>ShuttleRoute(id,N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct,N(1)));
+            case "ShiftLeft":return (double)(Assignment().Mission?.Remaining ?? 0);
+            case "RepairSupply":return Defer(ct=>{SetRepairSupply(id,Id(1));return Task.CompletedTask;});
+            case "FleetShift":return Defer(ct=>FleetShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
+            case "MineShift":return Defer(ct=>StartShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
             case "ShuttleRoute":return Defer(ct=>ShuttleRoute(id,N(1),(decimal)N(2),(int)Integer(3,1,120),(int)Integer(4,1,32),ct));
             case "ShuttleMine":return Defer(ct=>MineForShuttle(id,N(1),(decimal)N(2),(int)Integer(3,1,120),ct));
             case "ShuttleAssign":return Defer(ct=>{AssignShuttle(id,Id(1),Id(2),Id(3),Id(4),Definition(S(5),false),N(6));return Task.CompletedTask;});
@@ -155,7 +159,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 if(name=="ShuttleReset"){
                     if(assigned.Status=="Review" || assigned.Status=="Service" || api.GetConnectorPair(Locate(assigned.Port))!=null)
                         throw new InvalidOperationException("Resolve the trip and undock first.");
-                    api.SaveShuttle(assigned with {Trip=null,Serviced=false,Origin=null,Returning=false});
+                    api.SaveShuttle(assigned with {Trip=null,Serviced=false,Origin=null,Returning=false,Mission=null});
                 }else{
                     if(assigned.Status!="Review")throw new InvalidOperationException("No transfer to review.");
                     api.SaveShuttle(assigned with {Trip=assigned.Trip! with {Next=(int)Integer(1,0,1),CheckTransfer=false}});

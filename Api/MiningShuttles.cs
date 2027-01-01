@@ -4,6 +4,8 @@ public sealed record ShuttleCare(FreightAddress Tank, FreightAddress Supply, dou
 public sealed record MiningShuttle(FreightAddress Terminal, FreightAddress Pilot, FreightAddress Port, FreightAddress Hold,
     FreightAddress Dock, FreightAddress Refinery, Guid Ore, double Speed, ShuttleCare? Care = null, FreightPlan? Trip = null, bool Serviced = false, WorldPoint? Origin = null, bool Returning = false)
 {
+    public MiningMission? Mission { get; init; }
+    public RepairSupply? Supply { get; init; }
     public string Status => Returning ? "Returning" : Trip switch
     {
         null => "Ready",
@@ -47,7 +49,7 @@ internal sealed partial class ScriptWorld
     {
         Target(pilot); Target(port); Target(hold);
         var terminal = Address(host.BlockId);
-        if (api.MiningShuttles.Any(a => a.Terminal == terminal && a.Status is not ("Ready" or "Complete")))
+        if (api.MiningShuttles.Any(a => a.Terminal == terminal && (a.Mission != null || a.Status is not ("Ready" or "Complete"))))
             throw new InvalidOperationException("Finish the current trip before changing assignment.");
         if (!(speed is > 0 and <= 5) || api.GetShipController(pilot) == null ||
            api.GetConnection(port)?.Kind != ConnectionKind.Connector || api.GetInventory(new(hold, 0)) == null ||
@@ -70,7 +72,7 @@ internal sealed partial class ScriptWorld
         api.SaveShuttle(shuttle with { Care = new(Address(tank), Address(supply), percent, Address(part), Address(spares)) });
     }
 
-    private async Task MineForShuttle(long drill, double radius, decimal kg, int seconds, CancellationToken ct)
+    private async Task MineForShuttle(long drill, double radius, decimal kg, int seconds, CancellationToken ct, bool stageOnly = false)
     {
         var a = Assignment();
         if (a.Status != "Ready") throw new InvalidOperationException("Finish the previous shuttle trip first.");
@@ -83,7 +85,7 @@ internal sealed partial class ScriptWorld
         decimal Count(InventoryKey key) => (api.GetInventory(key) ?? throw new InvalidOperationException("Inventory unavailable."))
             .Items.Where(i => i.Definition == a.Ore).Sum(i => i.Amount);
         decimal Mass() => (Count(source) + (source == cargo ? 0 : Count(cargo))) * api.RecipeCatalog.Items[a.Ore].MassPerUnit;
-        await Excavate(Locate(a.Pilot), drill, a.Ore.ToString(), radius, kg, seconds, ct, Mass);
+        if (!stageOnly) await Excavate(Locate(a.Pilot), drill, a.Ore.ToString(), radius, kg, seconds, ct, Mass);
         if (source == cargo) return;
         decimal remaining = Count(source);
         if (remaining > 0)
@@ -122,7 +124,9 @@ internal sealed partial class ScriptWorld
             var distance = DistanceVector.Length(delta);
             if (distance < .3)
             {
-                api.SaveShuttle(a with { Trip = null, Origin = null, Serviced = false, Returning = false });
+                // Advance the shift and clear the delivered trip in one settings replacement.
+                var next = a.Mission is { Remaining: > 1 } m ? m with { Remaining = m.Remaining - 1 } : null;
+                api.SaveShuttle(a with { Trip = null, Origin = null, Serviced = false, Returning = false, Mission = next });
                 return;
             }
             var step = FlightMath.Scale(delta, Math.Min(1, a.Speed * 120 / distance));
@@ -187,6 +191,12 @@ internal sealed partial class ScriptWorld
             var block = Target(part);
             var stock = new InventoryKey(spares, 0);
             var step = await block.WeldAsync(stock, 1, true, ct);
+            if (step.Status == "MissingComponents" && shuttle.Supply is { } partsSupply && partsSupply.Spares == care.Spares)
+            {
+                Docked();
+                await Restock(partsSupply, step, ct);
+                step = await block.WeldAsync(stock, 1, true, ct);
+            }
             if (step.Status == "Ready")
             {
                 Docked();

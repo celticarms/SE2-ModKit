@@ -80,9 +80,20 @@ internal sealed partial class ScriptWorld
         if (DistanceVector.Length(gravity) > .05) throw new InvalidOperationException("Use asteroid travel in space.");
         await Prospect(drill, range, ct);
         var dock = Location(Locate(a.Dock));
-        var site = LiveStation.Survey.FirstOrDefault(s => s.Item == a.Ore && (skipRadius == 0 ||
-            s.Distance > skipRadius && DistanceVector.Length(DistanceVector.Sub(s.Position, dock)) < 4900))
-            ?? throw new InvalidOperationException("No exposed crown matching the assigned ore.");
+        var candidates = LiveStation.Survey.Where(s => s.Item == a.Ore && (skipRadius == 0 ||
+            s.Distance > skipRadius && DistanceVector.Length(DistanceVector.Sub(s.Position, dock)) < 4900)).ToArray();
+        if (skipRadius > 0)
+        {
+            var history = api.MiningSites.Where(s => s.Ore == a.Ore).ToArray();
+            var ranked = candidates.OrderByDescending(s => a.Mission?.Site is { } old &&
+                DistanceVector.Length(DistanceVector.Sub(old,s.Position)) < 24)
+                .ThenBy(s => history.Any(h => h.State == DepositState.Depleted &&
+                    DistanceVector.Length(DistanceVector.Sub(h.Position,s.Position)) < 24));
+            var claim = api.ClaimSite(a, ranked.Select(s => s.Position));
+            if (claim == null) throw new SitesBusyException();
+            candidates = candidates.Where(s => s.Position == claim).ToArray();
+        }
+        var site = candidates.FirstOrDefault() ?? throw new InvalidOperationException("No unclaimed matching site in range.");
         WorldPoint Above(double clearance) => Guidance.Add(site.Position, FlightMath.Scale(ship.Up, clearance));
         var here = Location(drill);
         var rise = DistanceVector.Dot(DistanceVector.Sub(Above(16), here), ship.Up);
@@ -109,6 +120,7 @@ internal sealed partial class ScriptWorld
             await Approach(Above(8));
             if (!(await api.ScanOreAsync(Location(drill), 18, ct)).Any(s => s.Item == a.Ore && s.Map == site.Map))
                 throw new InvalidOperationException("Local survey could not verify the asteroid.");
+            api.RecordSite(a.Ore, site.Position, DepositState.Available);
         }, ct, via);
     }
 }
