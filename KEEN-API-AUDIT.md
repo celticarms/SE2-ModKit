@@ -1,4 +1,19 @@
-# SE2API exposure review for 0.34.0
+# SE2API exposure review
+
+## 0.36.0 native interface audit
+
+Inspected public instance members in installed Game2.Simulation 4.1.1.97 and compared the names with Native and Api. These are implementation candidates. Reflection establishes presence only. The Survival tests in this release exercise the existing flight, inventory, drill and repair paths.
+
+| Priority | Already available | Keen members to investigate | First verification |
+| --- | --- | --- | --- |
+| 1. Save consistency | World load, unload and per-world storage | SaveSessionComponent.OnSavePerformed(), AutosaveGame() | OnSavePerformed is a method. No public event was visible on this component. Find the authoritative completion signal and distinguish a successful save from cancellation before checkpointing. Never call the method to simulate success. |
+| 2. Grid operations | GetGridOwnership, GetBlockOwnership, action permissions and faction snapshots | PermissionsSessionComponent.CanLinkGrids and CanMergeGrids | Return separate permission results for two grids. Test foreign ownership and mechanical connection groups. Keep physical compatibility separate. |
+| 3. Mission readers | General world and entity queries | MissionSessionComponent.TryGetObjective, TryGetProgressTracker, GetContractForTrigger and MissionProgressTrackingSessionComponent.ProgressData | Compare snapshots on an active contract, after completion and in a world without missions. Expose stable IDs and values before permitting changes. |
+| 4. Ownership requests | OnOwnershipChanged and faction lookups | OwnershipSessionComponent.CanCreateTransferRequest, RequestCreateOwnershipTransfer, RequestAcceptOwnershipTransfer and RequestCancelOwnershipTransfer | Start with eligibility only. Verify player identity, authority and rejection paths before allowing requests. |
+
+The next separation pass should consider moving the remaining reserve, cargo route and flight policies out of the core. Keep native readings, permissions, actuators and cancellation available to every mod. The fleet scheduler, job board and waypoint runner already live in examples.
+
+## Original 0.34.0 review
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 

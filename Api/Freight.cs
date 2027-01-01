@@ -8,7 +8,7 @@ public sealed record FreightPlan(FreightStop[] Stops,int Next=0,bool CheckTransf
     public FreightAddress? Pilot {get;init;}
     public double CruiseSpeed {get;init;}=2;
     public int Priority {get;init;}=50;
-    internal FreightPlan Validate()
+    public FreightPlan Validate()
     {
         if(!(CruiseSpeed is >0 and <=5) || Priority is <0 or >100 || Stops==null || Stops.Length>32 || Next<0 || Next>Stops.Length || CheckTransfer && Next==Stops.Length)
             throw new ArgumentException("Invalid freight progress or more than 32 stops.");
@@ -47,7 +47,7 @@ public sealed partial class ScriptStation
 
 internal sealed partial class ScriptWorld
 {
-    private long Locate(FreightAddress address)
+    internal long Locate(FreightAddress address)
     {
         var list=api.GetBlocks().Where(b=>b.GridName==address.Grid).ToArray();
         var found=list.Where(b=>b.DefinitionId==address.Definition && b.Properties?.Min==address.Cell).ToArray();
@@ -56,7 +56,7 @@ internal sealed partial class ScriptWorld
         return found[0].Id;
     }
 
-    private FreightAddress Address(long id)
+    internal FreightAddress Address(long id)
     {
         if(api.GetBlock(id) is not {GridName:{} name,Properties:{} p} block)throw new InvalidOperationException("Named grid required.");
         var result=new FreightAddress(name,p.Min,block.DefinitionId);
@@ -71,7 +71,7 @@ internal sealed partial class ScriptWorld
         return FreightRun(Locate(plan.Pilot??throw new InvalidOperationException("No saved pilot.")),plan.CruiseSpeed,ct);
     }
 
-    private async Task FreightRun(long cockpit,double speed,CancellationToken ct,FreightPlan? assignment=null,Action<FreightPlan>? persist=null)
+    internal async Task FreightRun(long cockpit,double speed,CancellationToken ct,FreightPlan? assignment=null,Action<FreightPlan>? persist=null)
     {
         Target(cockpit);
         if(!(speed is >0 and <=5) || api.GetShipController(cockpit)==null)throw new ArgumentException("Use a cockpit and speed up to 5 m/s.");

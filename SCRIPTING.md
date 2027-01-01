@@ -1,4 +1,45 @@
-# SE2ML 0.35.17 scripting guide
+# SE2ML 0.36.0 scripting guide
+
+## Optional script libraries in 0.36.0
+
+Install ScriptDesk 2.0.0 first. It supplies the editor, script stations and built-in commands. Add only the libraries your scripts use. All three can run together. Each package requires ScriptDesk 2.0.0 or later.
+
+| Example | Commands supplied |
+| --- | --- |
+| [RoutePilot](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/RoutePilot-1.0.0.se2mod) | RouteResume, RouteCount, RouteNext, RouteAdd, RouteClear, RouteReset, RouteRun |
+| [FreightOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FreightOps-1.0.0.se2mod) | DispatchResume, PostJob, JobPriority, JobCancel, JobStatus, JobResolve, Dispatch, Unload |
+| [FleetOps](https://github.com/celticarms/SE2-ModKit/releases/download/v0.36.0-alpha/FleetOps-1.0.0.se2mod) | DutyOff, ResumeShift, ShuttleCycle, ShuttleReturn, ShuttleRun, TravelSite, AutoRepair, ShiftLeft, RepairSupply, FleetDuty, FleetStock, QueueShift, FleetShift, MineShift, ShuttleRoute, ShuttleMine, ShuttleAssign, ShuttleCare, ShuttleStatus, ShuttleResolve, ShuttleReset, MineOrder, OreDue, MineLoop, MineBuffered, MineFleet, FeedBuffer, FeedOre, Excavate |
+
+When upgrading from 0.35.17, back up your save and update the Player and ScriptDesk together. Keep existing panel scripts. Install the relevant libraries before running them. A missing command will fail compilation. FleetOps uses the host's saved assignments, so enrolled ships can launch when you load a world. Use DutyOff before upgrading if you want them grounded. The fleet console command is now `FleetOps`. FreightOps reports deliveries through JobStatus.
+
+## Write a script library
+
+This example adds a numeric function to opted-in script stations. Build it as a separate SDK project. Set the manifest's requires field to `{"ScriptDesk":"2.0.0"}` when targeting ScriptDesk.
+
+```csharp
+using System;
+using SE2ML;
+
+public sealed class Entry : SE2Mod
+{
+    private IDisposable? commands;
+    protected override void OnLoad()
+    {
+        commands = Api.RegisterScriptLibrary(
+            [new ScriptSignature("DoubleValue", "n", 'n')],
+            call => 2.0 * (double)call.Arguments[0]);
+    }
+    protected override void OnUnload() => commands?.Dispose();
+}
+```
+
+Run `Echo(DoubleValue(21));` in the C# profile. Parameters and return types use n for double, s for string and b for bool. Omit the result for an action. Names are shared across hosts. Duplicate names and built-in overrides are rejected. Only trusted DLLs should register commands. Keep queries side-effect free. Check targets with call.Target(call.Id(0)) and queue writes with call.Defer, passing its cancellation token through to native calls. Dispose registrations on unload. Recompile after changing signatures.
+
+Custom hosts call ModContext.OpenScriptHost and dispose the returned handle on world unload. The optional attach callback can return a per-host disposable service. ScriptCall.Api belongs to the host. Use your own mod context for private settings.
+
+### Migration from 0.35.17
+
+The fleet board, mining orders, saved sites, shuttle assignments, maintenance service and dashboard have moved out of ModContext. Rebuild C# callers against 0.36.0. See FleetOps and FreightOps in the SDK Examples folder for the state and workflows. Use RoutePilot for waypoint execution. The core still supplies flight control, station storage, cargo service, surveying, drills, repair primitives and docking reservations. This release covers selected workflows, with more separation planned.
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2102,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.17.0 with 0.35.17 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 2.0.0 with 0.36.0 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2139,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.17.0 and API 0.35.17 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 2.0.0 and API 0.36.0 with the libraries listed above support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2190,7 +2231,7 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Automatic fleet service
 
-ScriptDesk 1.17.0 starts the fleet service in each single-player world. Only shuttles explicitly enrolled with FleetDuty participate. Save the world after setup. A queued mission on an enrolled ship **can start flying after reload**. Use a backup world, keep grid names unique and leave the approach clear.
+FleetOps with ScriptDesk 2.0.0 starts the fleet service in each single-player world. Only shuttles explicitly enrolled with FleetDuty participate. Save the world after setup. A queued mission on an enrolled ship **can start flying after reload**. Use a backup world, keep grid names unique and leave the approach clear.
 
 1. Use ShuttleAssign on each ship with the same ore, station connector and refinery. Give each ship its own named grid and control panel.
 2. On the standby ship run `FleetDuty(207,30);` using its own drill ID. Leave it empty, undocked, powered and unoccupied.
@@ -2282,7 +2323,7 @@ The Dispatch tab sets a temporary hold or rank override for each assigned shuttl
 
 ### Refinery shuttles
 
-Use ScriptDesk 1.17.0 in a backed-up single-player world. Give each loaded grid a unique name and replace the sample IDs with current IDs. Start with an empty cockpit, active dampeners and a clear approach in low gravity.
+Use ScriptDesk 2.0.0 in a backed-up single-player world. Give each loaded grid a unique name and replace the sample IDs with current IDs. Start with an empty cockpit, active dampeners and a clear approach in low gravity.
 
 On one panel per ship, configure the pilot, forward connector, ore hold, remote connector, remote refinery, item name or GUID and speed in m/s. Inventory zero of the hold must have a physical path to the connector. The remote station needs a conveyor path from the connector to the refinery input. The station and ship must be locally owned.
 
@@ -2327,7 +2368,7 @@ Excavate(101,107,"*",18,5,12);
 
 ### Mining cycles
 
-In ScriptDesk 1.17.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
+In ScriptDesk 2.0.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
 
 For independent mining into the drill inventory, this requests three passes, each with a 16 m scan radius, a 5 kg batch target and a 12 second drilling limit.
 
@@ -2363,7 +2404,7 @@ Use `JobPriority(301,"run-01",95);` or `JobCancel(301,"run-01");` for open freig
 
 ### Fleet dispatch and mining
 
-Use ScriptDesk 1.17.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
+Use ScriptDesk 2.0.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
 
 #### Dispatch from a shared board
 
@@ -2492,7 +2533,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.17.0 with SE2API 0.35.17 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 2.0.0 with SE2API 0.36.0 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|

@@ -10,7 +10,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
     private int priority=50;
     private readonly long revision=api.Revision(grid);
 
-    private void Check()
+    internal void Check()
     {
         if(!host.Operational || api.GetBlock(host.BlockId)?.GridId!=grid || api.Revision(grid)!=revision ||
            api.Session?.LocalPlayerId is not long viewer || api.GetGridOwnership(grid) is not {CanBuild:true} owner ||
@@ -18,7 +18,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
     }
     private bool Allowed(long id)=>api.GetBlockOwnership(id) is {} access && access.GridId==grid &&
         access.ViewerId==api.Session?.LocalPlayerId && (access.BareBlock || access.UnrestrictedUse==true);
-    private Block Target(long id)
+    internal Block Target(long id)
     {
         Check();
         if(api.GetBlock(id)?.GridId!=grid || !Allowed(id) || api.Block(id) is not {} block)
@@ -40,7 +40,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 (Is("LCD") && api.GetTextSurface(b.Id)!=null) || (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
         }).Select(b=>b.Id).ToArray();
     }
-    private Guid Definition(string key,bool recipe)
+    internal Guid Definition(string key,bool recipe)
     {
         if(Guid.TryParse(key,out var id) && id!=Guid.Empty)return id;
         if(key.Length is 0 or >128)throw new ArgumentException("Invalid definition name.");
@@ -50,7 +50,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
         var candidates=ids.Take(2).ToArray();
         return candidates.Length==1?candidates[0]:throw new InvalidOperationException("Use a unique definition name or GUID.");
     }
-    internal object Invoke(string name,object[] args,int line,int column)
+    internal object Invoke(string name,object[] args,int line,int column,ScriptSignature? expected=null)
     {
         if(++calls>64)throw new InvalidOperationException("64 device calls per run.");
         Check();
@@ -67,20 +67,14 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             actions.Add((line,column,action));
             return true;
         }
+        if(expected!=null && ScriptLibraries.Resolve(api,expected,out var lib))return lib!.Invoke(new ScriptCall(this,name,args,Defer,lib.Stop.Token));
         if(name=="Count")return (double)Match(S(0)).Length;
         if(name=="Find")
         {
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
-        if(name=="DutyOff")return Defer(ct=>{api.SaveShuttle(Assignment() with {Duty=null,Stock=null});return Task.CompletedTask;});
-        if(name=="ResumeShift")return Defer(ResumeShift);
-        if(name=="ShuttleCycle")return Defer(ShuttleCycle);
-        if(name=="ShuttleReturn")return Defer(ReturnShuttle);
-        if(name=="ShuttleRun")return Defer(RunShuttle);
         if(name=="FreightResume")return Defer(FreightResume);
-        if(name=="DispatchResume")return Defer(ct=>Dispatch(0,0,default,0,true,ct));
-        if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
         long id=Id(0);
         if(name=="DockOwner")return (double)(api.GetDockReservation(id)?.Port??0);
         if(name=="GearLocked")return Gear(id).Attached;
@@ -115,21 +109,6 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 var guide=api.DockGuidance(id,Id(1))??throw new InvalidOperationException("Two connectors on different grids required.");
                 return name switch {"DockRange"=>guide.Range,"DockRight"=>guide.LocalOffset.X,"DockUp"=>guide.LocalOffset.Y,
                     "DockBack"=>guide.LocalOffset.Z,_=>guide.ClosingSpeed};
-            case "RouteCount":case "RouteNext":case "RouteAdd":case "RouteClear":case "RouteReset":case "RouteRun":
-                if(device?.Controller==null || station==null)throw new InvalidOperationException("Use a cockpit and a live station.");
-                if(name=="RouteCount")return (double)station.Route.Points.Length;
-                if(name=="RouteNext")return (double)station.Route.Next;
-                if(name=="RouteRun")return Defer(ct=>FollowRoute(id,ct));
-                return Defer(ct=>{
-                    Target(id);
-                    ScriptRoute Append(ScriptRoute r)=>r with {Points=[..r.Points,new ScriptWaypoint(new(N(1),N(2),N(3)),N(4))]};
-                    station.SaveRoute(name switch {
-                        "RouteClear"=>new ScriptRoute([]),
-                        "RouteReset"=>station.Route with {Next=0},
-                        _=>Append(station.Route)
-                    });
-                    return Task.CompletedTask;
-                });
             case "FlyTo":return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct,
                 align:new(new(N(5),N(6),N(7)),new(N(8),N(9),N(10))),combined:true));
             case "FollowTerrain":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(5),false,ct));
@@ -144,39 +123,6 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
                 return name=="OreName"?sample.Name:sample.Distance;
             case "Prospect":return Defer(ct=>Prospect(id,N(1),ct));
-            case "TravelSite":return Defer(ct=>TravelSite(id,N(1),ct));
-            case "AutoRepair":return Defer(ct=>AutoRepair(id,(int)Integer(1,1,64),ct));
-            case "ShiftLeft":return (double)(Assignment().Mission?.Remaining ?? 0);
-            case "RepairSupply":return Defer(ct=>{SetRepairSupply(id,Id(1));return Task.CompletedTask;});
-            case "FleetDuty":return Defer(ct=>{SetDuty(id,(int)Integer(1,5,3600));return Task.CompletedTask;});
-            case "FleetStock":return Defer(ct=>{SetStock(id,Id(1),Definition(S(2),false),(decimal)N(3),(decimal)N(4));return Task.CompletedTask;});
-            case "QueueShift":return Defer(ct=>StartShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct,true));
-            case "FleetShift":return Defer(ct=>FleetShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
-            case "MineShift":return Defer(ct=>StartShift(id,N(1),N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct));
-            case "ShuttleRoute":return Defer(ct=>ShuttleRoute(id,N(1),(decimal)N(2),(int)Integer(3,1,120),(int)Integer(4,1,32),ct));
-            case "ShuttleMine":return Defer(ct=>MineForShuttle(id,N(1),(decimal)N(2),(int)Integer(3,1,120),ct));
-            case "ShuttleAssign":return Defer(ct=>{AssignShuttle(id,Id(1),Id(2),Id(3),Id(4),Definition(S(5),false),N(6));return Task.CompletedTask;});
-            case "ShuttleCare":return Defer(ct=>{SetCare(id,Id(1),N(2),Id(3),Id(4));return Task.CompletedTask;});
-            case "ShuttleStatus":return Assignment().Status;
-            case "ShuttleResolve":case "ShuttleReset":return Defer(ct=>{
-                var assigned=Assignment();
-                if(name=="ShuttleReset"){
-                    if(assigned.Status=="Review" || assigned.Status=="Service" || api.GetConnectorPair(Locate(assigned.Port))!=null)
-                        throw new InvalidOperationException("Resolve the trip and undock first.");
-                    api.SaveShuttle(assigned with {Trip=null,Serviced=false,Origin=null,Returning=false,Mission=null});
-                }else{
-                    if(assigned.Status!="Review")throw new InvalidOperationException("No transfer to review.");
-                    api.SaveShuttle(assigned with {Trip=assigned.Trip! with {Next=(int)Integer(1,0,1),CheckTransfer=false}});
-                }
-                return Task.CompletedTask;
-            });
-            case "MineOrder":return Defer(ct=>{Target(id);api.SetMiningOrder(S(1),Definition(S(2),false),(decimal)N(3),(int)Integer(4,0,100));return Task.CompletedTask;});
-            case "OreDue":return (double)(api.MiningOrders.SingleOrDefault(j=>j.Name==S(1))?.RemainingKg??-1);
-            case "MineLoop":return Defer(ct=>MineCycles(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),(int)Integer(6,1,32),0,0,ct));
-            case "MineBuffered":case "MineFleet":return Defer(ct=>MineCycles(id,Id(1),null,N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,32),Id(6),Id(7),ct,name=="MineBuffered"?Id(8):0));
-            case "FeedBuffer":return Defer(ct=>FeedOre(id,Id(1),Id(3),ct,Definition(S(2),false)));
-            case "FeedOre":return Defer(ct=>FeedOre(id,Id(1),Id(2),ct));
-            case "Excavate":return Defer(ct=>Excavate(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),ct));
             case "Mine":return Defer(ct=>api.MineAsync(id,(decimal)N(1),(int)Integer(2,1,120),ct));
             case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
             case "Service":return Defer(ct=>Service(id,Id(1),N(2),(int)Integer(3,1,300),ct));
@@ -190,15 +136,6 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             });
             case "Traffic":return api.FleetConflict(grid);
             case "LandNear":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct,near:true));
-            case "PostJob":return Defer(ct=>{
-                Target(id);PostJob(S(1),Id(2),Id(3),Index(4),Definition(S(5),false),(decimal)N(6),(int)Integer(7,0,100));
-                return Task.CompletedTask;
-            });
-            case "JobPriority":case "JobCancel":return Defer(ct=>{Target(id);EditJob(S(1),name=="JobCancel"?null:(int)Integer(2,0,100));return Task.CompletedTask;});
-            case "JobStatus":return api.FleetJobs.FirstOrDefault(x=>x.Name==S(1))?.Status??"Unknown";
-            case "JobResolve":return Defer(ct=>{ResolveJob(S(1),Integer(2,0,1)==1);return Task.CompletedTask;});
-            case "Dispatch":return Defer(ct=>Dispatch(id,Id(1),new(Id(2),Index(3)),N(4),false,ct));
-            case "Unload":return Defer(ct=>Unload(id,Id(1),new(Id(2),Index(3)),new(Id(4),Index(5)),ct));
             case "FreightNext":return (double)LiveStation.Freight.Next;
             case "FreightClear":return Defer(ct=>{
                 Target(id);

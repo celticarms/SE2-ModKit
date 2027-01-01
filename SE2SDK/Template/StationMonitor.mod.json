@@ -1,7 +1,7 @@
 {
   "id": "StationMonitor",
   "version": "1.0.0",
-  "minApi": "0.35.17",
+  "minApi": "0.36.0",
   "maxApiExclusive": "1.0.0",
   "requires": {}
 }

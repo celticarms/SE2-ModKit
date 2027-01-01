@@ -10,7 +10,7 @@ public sealed partial class ModContext
     public async Task<ImmutableArray<OreSample>> ScanOreAsync(WorldPoint origin, double radius, CancellationToken token = default)
         => await ScanSitesAsync(origin, radius, null, token);
 
-    internal async Task<ImmutableArray<OreSample>> ScanSitesAsync(WorldPoint origin, double radius, GridInfo? ship, CancellationToken token)
+    public async Task<ImmutableArray<OreSample>> ScanSitesAsync(WorldPoint origin, double radius, GridInfo? ship, CancellationToken token)
     {
         if (!double.IsFinite(DistanceVector.Length(origin)) || !(radius is > 0 and <= 24))
             throw new ArgumentException("Choose a finite point and a search radius through 24 m.");
@@ -72,12 +72,12 @@ public sealed partial class ScriptStation
 {
     private ImmutableArray<OreSample> survey = [];
     public ImmutableArray<OreSample> Survey { get { lock (gate) return survey; } }
-    internal void PublishSurvey(ImmutableArray<OreSample> samples) { lock (gate) survey = samples; }
+    public void PublishSurvey(ImmutableArray<OreSample> samples) { lock (gate) survey = samples; }
 }
 
 internal sealed partial class ScriptWorld
 {
-    private async Task Survey(long block, double range, CancellationToken ct)
+    internal async Task Survey(long block, double range, CancellationToken ct)
     {
         Target(block);
         LiveStation.PublishSurvey([]);

@@ -4,6 +4,10 @@
 
 The project focuses on native Space Engineers 2 mods. Players should be able to install a trusted mod without a development environment. Authors should be able to build, debug and distribute one without depending on private game internals in their own code.
 
+## 0.36.0 · Script libraries
+
+[Released scope](releases/0.36.0-alpha.md) covers optional FleetOps, FreightOps and RoutePilot examples, the script registration API and SDK starters. Next, validate host reload and existing saves, separate remaining flight and cargo policies, and investigate save completion, link and merge permissions, mission snapshots and ownership requests. See the [native audit](KEEN-API-AUDIT.md).
+
 ## Available through 0.29
 
 - Native SE2ML host and C# scripting API with lifecycle events, scheduling, persistent settings, block inspection, inventory routing and production controls.

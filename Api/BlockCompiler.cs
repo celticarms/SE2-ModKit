@@ -55,7 +55,7 @@ public sealed class BlockScript
         {
             input.Trace?.Invoke(at.Line,value==null?label:label+" = "+Show(value));
         }
-        internal object Invoke(Token location,object[] args)
+        internal object Invoke(Token location,object[] args,ScriptSignature? expected)
         {
             Tick(location);
             if(location.Text=="Format")
@@ -65,7 +65,7 @@ public sealed class BlockScript
                 return ((double)args[0]).ToString("F"+(int)decimals,CultureInfo.InvariantCulture);
             }
             if(input.World==null)throw location.Error("A live script station is required.");
-            try{return input.World.Invoke(location.Text,args,location.Line,location.Column);}
+            try{return input.World.Invoke(location.Text,args,location.Line,location.Column,expected);}
             catch(Exception e) when(e is not OperationCanceledException and not BlockScriptError){throw location.Error(e.Message);}
         }
         internal readonly StringBuilder Output=new();
@@ -86,6 +86,7 @@ public sealed class BlockScript
     private static readonly Regex lexer=new(
         """[ \t]+|\n|//[^\n]*|\#[^\n]*|"(?:[^"\\\n]|\\["\\nt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+(?:\.[0-9]+)?|==|!=|>=|<=|<-|.""",
         RegexOptions.NonBacktracking|RegexOptions.CultureInvariant);
+    internal static bool BuiltIn(string name)=>Compiler.BuiltIn(name);
     private sealed class Compiler
     {
         private readonly List<Token> tokens=[];
@@ -101,24 +102,18 @@ public sealed class BlockScript
             ["Count"]=(Kind.Number,"s"),["Find"]=(Kind.Number,"sn"),["Name"]=(Kind.Text,"n"),
             ["Sensor"]=(Kind.Bool,"n"),["Brightness"]=(Kind.Number,"n"),["Position"]=(Kind.Number,"n"),
             ["Amount"]=(Kind.Number,"nns"),["Queued"]=(Kind.Number,"ns"),["Light"]=(null,"nn"),
-            ["Send"]=(null,"ns"),["RouteClear"]=(null,"n"),["RouteAdd"]=(null,"nnnnn"),["RouteRun"]=(null,"n"),
-            ["RouteReset"]=(null,"n"),["RouteCount"]=(Kind.Number,"n"),["RouteNext"]=(Kind.Number,"n"),
+            ["Send"]=(null,"ns"),
             ["FlyTo"]=(null,"nnnnnnnnnnn"),["FollowTerrain"]=(null,"nnnnnn"),["Land"]=(null,"nnnn"),
-            ["FreightResume"]=(null,""),["DispatchResume"]=(null,""),["Dispatch"]=(null,"nnnnn"),["PostJob"]=(null,"nsnnnsnn"),
-            ["JobPriority"]=(null,"nsn"),["JobCancel"]=(null,"ns"),["JobStatus"]=(Kind.Text,"ns"),["JobResolve"]=(null,"nsn"),["Unload"]=(null,"nnnnnn"),["FreightAdd"]=(null,"nnnnnnnsn"),["FreightRun"]=(null,"nn"),["FreightNext"]=(Kind.Number,"n"),
+            ["FreightResume"]=(null,""),
+            ["FreightAdd"]=(null,"nnnnnnnsn"),["FreightRun"]=(null,"nn"),["FreightNext"]=(Kind.Number,"n"),
             ["FreightClear"]=(null,"n"),["FreightResolve"]=(null,"nn"),["Priority"]=(null,"nn"),["ReserveDock"]=(null,"nnn"),["ReleaseDock"]=(null,"nn"),["DockOwner"]=(Kind.Number,"n"),
             ["CargoStop"]=(null,"nnnnnnnsn"),["ScanOre"]=(null,"nn"),["OreCount"]=(Kind.Number,"n"),["OreName"]=(Kind.Text,"nn"),["OreRange"]=(Kind.Number,"nn"),
-            ["Prospect"]=(null,"nn"),["TravelSite"]=(null,"nn"),["AutoRepair"]=(null,"nn"),
-            ["FleetDuty"]=(null,"nn"),["DutyOff"]=(null,""),["FleetStock"]=(null,"nnsnn"),["QueueShift"]=(null,"nnnnnn"),
-            ["FleetShift"]=(null,"nnnnnn"),["ResumeShift"]=(null,""),["ShiftLeft"]=(Kind.Number,"n"),["RepairSupply"]=(null,"nn"),["MineShift"]=(null,"nnnnnn"),["ShuttleCycle"]=(null,""),["ShuttleRoute"]=(null,"nnnnn"),["ShuttleMine"]=(null,"nnnn"),["ShuttleAssign"]=(null,"nnnnnsn"),["ShuttleCare"]=(null,"nnnnn"),["ShuttleReturn"]=(null,""),["ShuttleRun"]=(null,""),
-            ["ShuttleResolve"]=(null,"nn"),["ShuttleReset"]=(null,"n"),["ShuttleStatus"]=(Kind.Text,"n"),
-            ["MineOrder"]=(null,"nssnn"),["OreDue"]=(Kind.Number,"ns"),
-            ["MineLoop"]=(null,"nnsnnnn"),["MineBuffered"]=(null,"nnnnnnnnn"),["MineFleet"]=(null,"nnnnnnnn"),["FeedBuffer"]=(null,"nnsn"),["FeedOre"]=(null,"nnn"),
-            ["Excavate"]=(null,"nnsnnn"),["Mine"]=(null,"nnn"),["Refuel"]=(null,"nnnnn"),["Service"]=(null,"nnnn"),["ReserveHome"]=(null,"nnnn"),
+            ["Prospect"]=(null,"nn"),
+            ["Mine"]=(null,"nnn"),["Refuel"]=(null,"nnnnn"),["Service"]=(null,"nnnn"),["ReserveHome"]=(null,"nnnn"),
             ["LandNear"]=(null,"nnnn"),["Traffic"]=(Kind.Bool,"n"),["Deliver"]=(null,"nnnnnnnsn"),["EnergyPercent"]=(Kind.Number,"n"),["FuelPercent"]=(Kind.Number,"n"),
             ["FuelLiters"]=(Kind.Number,"n"),["Corridor"]=(null,"nnnnnnn"),["EmergencyLand"]=(null,"n"),["DockAlign"]=(null,"nnn"),["GearLocked"]=(Kind.Bool,"n"),["GearReady"]=(Kind.Bool,"n"),
             ["GearLock"]=(null,"n"),["GearRelease"]=(null,"n"),["LandLock"]=(null,"nnnnn"),
-            ["SetHome"]=(null,"nn"),["ReturnHome"]=(null,"nn"),["DockMoving"]=(null,"nnn"),["RouteResume"]=(null,""),["Align"]=(null,"nnnnnnn"),["Track"]=(null,"nnnnnnn"),
+            ["SetHome"]=(null,"nn"),["ReturnHome"]=(null,"nn"),["DockMoving"]=(null,"nnn"),["Align"]=(null,"nnnnnnn"),["Track"]=(null,"nnnnnnn"),
             ["Navigate"]=(null,"nnnnn"),["Brake"]=(null,"n"),["AutoDock"]=(null,"nnn"),["Gyro"]=(null,"nnnn"),["Speed"]=(Kind.Number,"n"),["InAtmosphere"]=(Kind.Bool,"n"),
             ["AirDensity"]=(Kind.Number,"n"),["HasAirSample"]=(Kind.Bool,"n"),["Altitude"]=(Kind.Number,"n"),["Planet"]=(Kind.Text,"n"),
             ["WorldX"]=(Kind.Number,"n"),["WorldY"]=(Kind.Number,"n"),["WorldZ"]=(Kind.Number,"n"),
@@ -147,7 +142,8 @@ public sealed class BlockScript
                 args.Add(arg);
             }
             Need(")");
-            return state=>state.Invoke(token,args.Select(a=>a.Eval(state)).ToArray());
+            var expected=ScriptLibraries.Lookup(token.Text);
+            return state=>state.Invoke(token,args.Select(a=>a.Eval(state)).ToArray(),expected);
         }
         private Token Current=>tokens[pos];
         private bool Take(string s)
@@ -161,6 +157,14 @@ public sealed class BlockScript
             if(!Take(s))throw Current.Error($"Expected '{s}'.");
         }
         private bool Lines=>lang is BlockLanguage.Python or BlockLanguage.FSharp;
+        internal static bool BuiltIn(string name)=>Calls.ContainsKey(name);
+        private static bool Signature(string name,out (Kind? Result,string Parameters) spec)
+        {
+            if(Calls.TryGetValue(name,out spec))return true;
+            if(ScriptLibraries.Lookup(name) is not { } extension)return false;
+            spec=(extension.Result switch { 'n'=>Kind.Number,'s'=>Kind.Text,'b'=>Kind.Bool,_=>(Kind?)null },extension.Parameters);
+            return true;
+        }
         internal Compiler(string text,BlockLanguage language)
         {
             lang=language;
@@ -258,7 +262,7 @@ public sealed class BlockScript
                     BlockLanguage.FSharp=>Take("printfn"),
                     _=>Take("Echo")
                 };
-                if(!print && Calls.TryGetValue(start.Text,out var cmd) && cmd.Result==null)
+                if(!print && Signature(start.Text,out var cmd) && cmd.Result==null)
                 {
                     pos++;terms=0;
                     var apply=Call(start,cmd.Parameters,0);
@@ -290,7 +294,7 @@ public sealed class BlockScript
                     bool writable=declare && lang==BlockLanguage.FSharp && Take("mutable");
                     string name=Current.Text;
                     if(writable)mutable.Add(name);
-                    if(Calls.ContainsKey(name))throw Current.Error("Reserved function name.");
+                    if(Signature(name,out _))throw Current.Error("Reserved function name.");
                     if(name.Length==0 || !(char.IsAsciiLetter(name[0]) || name[0]=='_') ||
                        name is "true" or "false" or "True" or "False")throw Current.Error("Expected a variable.");
                     pos++;
@@ -322,7 +326,7 @@ public sealed class BlockScript
             if(depth==0)terms=0;
             if(++terms>64)throw t.Error("Expression too long.");
             Expr left;
-            if(Calls.TryGetValue(t.Text,out var fn) && fn.Result is {} kind)
+            if(Signature(t.Text,out var fn) && fn.Result is {} kind)
             {
                 pos++;left=new(kind,Call(t,fn.Parameters,depth));
             }

@@ -68,7 +68,7 @@ public sealed partial class HudWindow : IDisposable
     }
 
     private IDisposable? refreshJob;
-    internal void AttachRefresh(IDisposable job)
+    public void AttachRefresh(IDisposable job)
     {
         refreshJob=job;
         if(Volatile.Read(ref disposed)!=0) Interlocked.Exchange(ref refreshJob,null)?.Dispose();

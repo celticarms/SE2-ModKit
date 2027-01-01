@@ -17,7 +17,7 @@ internal sealed partial class ScriptWorld
     private long homeCockpit;
     private ConnectorPair? previousStop;
 
-    private void CheckReserve()
+    internal void CheckReserve()
     {
         if(reserve is not {} r)return;
         if(r.TankId!=0)Target(r.TankId);
@@ -26,7 +26,7 @@ internal sealed partial class ScriptWorld
         if(r.ShouldReturn(level))throw new Divert();
     }
 
-    private async Task Service(long port,long id,double target,int seconds,CancellationToken ct,long supply=0)
+    internal async Task Service(long port,long id,double target,int seconds,CancellationToken ct,long supply=0)
     {
         if(!(target is >0 and <=100))throw new ArgumentException("Use a service target above 0 and up to 100 percent.");
         Target(port);Target(id);
@@ -127,7 +127,7 @@ internal sealed partial class ScriptWorld
         await Depart(cockpit,port,prior,ship,ct);
     }
 
-    private async Task Depart(long cockpit,long port,ConnectorPair prior,GridInfo ship,CancellationToken ct)
+    internal async Task Depart(long cockpit,long port,ConnectorPair prior,GridInfo ship,CancellationToken ct)
     {
         CheckReserve();
         var retreat=FlightMath.Scale(ship.Backward,4);

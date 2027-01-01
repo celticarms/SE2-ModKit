@@ -4,6 +4,7 @@ Each tag pins the source for that build. Open the version for implementation and
 
 | Version | Focus | Source |
 | --- | --- | --- |
+| [0.36.0-alpha](releases/0.36.0-alpha.md) | Script libraries, three optional gameplay mods and native API audit | [v0.36.0-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.36.0-alpha) |
 | [0.35.17-alpha](releases/0.35.17-alpha.md) | Save recovery, standby ships, shared depot stock and scheduled maintenance | [v0.35.17-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.17-alpha) |
 | [0.35.16-alpha](releases/0.35.16-alpha.md) | Fleet coordination, site records, automatic spares and shift recovery | [v0.35.16-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.16-alpha) |
 | [0.35.15-alpha](releases/0.35.15-alpha.md) | Mining shifts, site switching, fleet traffic and native health repair | [v0.35.15-alpha](https://github.com/celticarms/SE2-ModKit/tree/v0.35.15-alpha) |

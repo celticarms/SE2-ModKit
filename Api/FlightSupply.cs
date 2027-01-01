@@ -37,7 +37,7 @@ public sealed partial class ModContext
 
 internal sealed partial class ScriptWorld
 {
-    private async Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
+    internal async Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
         decimal amount,CancellationToken ct,bool route=false,Action? beforeSend=null,bool dockedOnly=false)
     {
         if(amount is <=0 or >1000000)throw new ArgumentException("Invalid shipment quantity.");

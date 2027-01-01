@@ -36,6 +36,9 @@ public sealed class GridStock
         bool preview=true,CancellationToken token=default) =>
         TransferCoreAsync(from,to,item,amount,false,preview,token);
 
+    public Task<RouteResult> TransferConnectedAsync(InventoryKey from,InventoryKey to,Guid item,decimal amount,bool preview=true,CancellationToken token=default) =>
+        TransferCoreAsync(from,to,item,amount,true,preview,token);
+
     internal async Task<RouteResult> TransferCoreAsync(InventoryKey from,InventoryKey to,Guid item,decimal amount,bool requirePath,
         bool preview=true,CancellationToken token=default)
     {

@@ -18,7 +18,7 @@ public sealed partial class ModContext
     public Task<decimal> MineAsync(long drill,decimal kilograms,int seconds,CancellationToken token=default) =>
         MineMeasuredAsync(drill,kilograms,seconds,null,token);
 
-    internal async Task<decimal> MineMeasuredAsync(long drill,decimal kilograms,int seconds,Func<decimal>? measured,CancellationToken token)
+    public async Task<decimal> MineMeasuredAsync(long drill,decimal kilograms,int seconds,Func<decimal>? measured,CancellationToken token)
     {
         if(kilograms is <=0 or >1000000 || seconds is <1 or >120)throw new ArgumentOutOfRangeException();
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,token);

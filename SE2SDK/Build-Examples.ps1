@@ -4,7 +4,7 @@ $root=(Resolve-Path $Kit).Path
 $templates=New-Item -ItemType Directory -Force -Path "$root/VisualStudio"
 $examples=New-Item -ItemType Directory -Force -Path "$root/Examples"
 $stage=[IO.Directory]::CreateTempSubdirectory("se2-starters-").FullName
-foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','SpatialWatch','GroupReport','GridLogistics','StockPlanner','FleetManager','ProductionDesk','SupplyDesk','UpgradeBench','RequestDesk','ScriptDesk','StationMonitor'){
+foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','SpatialWatch','GroupReport','GridLogistics','StockPlanner','FleetManager','ProductionDesk','SupplyDesk','UpgradeBench','RequestDesk','ScriptDesk','FleetOps','FreightOps','RoutePilot','StationMonitor'){
     $src=if($name -eq 'StationMonitor'){"$PSScriptRoot/Template/Mod.cs"}else{"$PSScriptRoot/Examples/$name.cs"}
     $folder=New-Item -ItemType Directory "$stage/$name"
     $null=New-Item -ItemType Directory "$folder/lib"
@@ -17,13 +17,21 @@ foreach($name in 'Pulse','GridEvents','StockReport','PowerWatch','Shuttle','Spat
     $manifest=Get-Content "$PSScriptRoot/Template/StationMonitor.mod.json" -Raw
     $project.Replace('StationMonitor',$name)|Set-Content "$folder/$name.csproj"
     $exampleManifest=$manifest.Replace('StationMonitor',$name)
-    if($name -eq 'ScriptDesk'){$exampleManifest=$exampleManifest.Replace('"version": "1.0.0"','"version": "1.17.0"')}
+    if($name -eq 'ScriptDesk'){$exampleManifest=$exampleManifest.Replace('"version": "1.0.0"','"version": "2.0.0"')}
+    $extraItems=''
+    if($name -in 'FleetOps','FreightOps','RoutePilot'){
+        $exampleManifest=$exampleManifest.Replace('"requires": {}','"requires": {"ScriptDesk":"2.0.0"}')
+        foreach($part in (Get-ChildItem "$PSScriptRoot/Examples/$name" -Filter '*.cs')){
+            Copy-Item -LiteralPath $part.FullName -Destination $folder.FullName
+            $extraItems+="<ProjectItem>$($part.Name)</ProjectItem>"
+        }
+    }
     $exampleManifest|Set-Content "$folder/$name.mod.json"
     Copy-Item $folder.FullName $examples -Recurse
     $project.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.csproj"
     $manifest.Replace('StationMonitor','$safeprojectname$')|Set-Content "$folder/$name.mod.json"
     $version=([xml](Get-Content "$PSScriptRoot/../Directory.Build.props" -Raw)).Project.PropertyGroup.Version
-    (Get-Content "$PSScriptRoot/Starter.vstemplate" -Raw).Replace('STARTER',$name).Replace('KITVERSION',$version)|Set-Content "$folder/$name.vstemplate"
+    (Get-Content "$PSScriptRoot/Starter.vstemplate" -Raw).Replace('STARTER',$name).Replace('KITVERSION',$version).Replace('<ProjectItem>Package.cmd</ProjectItem>',($extraItems+'<ProjectItem>Package.cmd</ProjectItem>'))|Set-Content "$folder/$name.vstemplate"
     [IO.Compression.ZipFile]::CreateFromDirectory($folder.FullName,"$templates/SE2-$name.zip")
     $check="$stage/check-$name"
     [IO.Compression.ZipFile]::ExtractToDirectory("$templates/SE2-$name.zip",$check)

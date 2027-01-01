@@ -54,7 +54,7 @@ public sealed partial class ModContext
 
 internal sealed partial class ScriptWorld
 {
-    private async Task Prospect(long drill, double radius, CancellationToken ct)
+    internal async Task Prospect(long drill, double radius, CancellationToken ct)
     {
         Target(drill);
         LiveStation.PublishSurvey([]);
@@ -65,62 +65,4 @@ internal sealed partial class ScriptWorld
         api.Log($"Prospect {drill}: " + string.Join(", ", sites.Select(s => $"{s.Name} {s.Distance:F1} m")));
     }
 
-    private async Task TravelSite(long drill, double range, CancellationToken ct, double skipRadius = 0)
-    {
-        var a = Assignment();
-        var pilot = Locate(a.Pilot);
-        Target(pilot); Target(drill);
-        if (a.Status != "Ready" || api.GetConnectorPair(Locate(a.Port)) != null ||
-            api.GetGrid(grid) is not { Physics: { Speed: < .1 } } ship ||
-            api.GetDevice(drill) is not { Kind: DeviceKind.Drill, Working: true } ||
-            api.GetBlockGeometry(drill)?.Forward != new GridCell(0,-1,0))
-            throw new InvalidOperationException("Start undocked and stationary with a powered downward drill.");
-        var gravity = ship.Physics.Gravity ?? (await api.GetGravitySourcesAsync(Location(pilot), ct))
-            .Where(f => f.Kind == GravitySourceKind.Planet).Aggregate(default(WorldPoint), (sum, f) => Guidance.Add(sum, f.Acceleration));
-        if (DistanceVector.Length(gravity) > .05) throw new InvalidOperationException("Use asteroid travel in space.");
-        await Prospect(drill, range, ct);
-        var dock = Location(Locate(a.Dock));
-        var candidates = LiveStation.Survey.Where(s => s.Item == a.Ore && (skipRadius == 0 ||
-            s.Distance > skipRadius && DistanceVector.Length(DistanceVector.Sub(s.Position, dock)) < 4900)).ToArray();
-        if (skipRadius > 0)
-        {
-            var history = api.MiningSites.Where(s => s.Ore == a.Ore).ToArray();
-            var ranked = candidates.OrderByDescending(s => a.Mission?.Site is { } old &&
-                DistanceVector.Length(DistanceVector.Sub(old,s.Position)) < 24)
-                .ThenBy(s => history.Any(h => h.State == DepositState.Depleted &&
-                    DistanceVector.Length(DistanceVector.Sub(h.Position,s.Position)) < 24));
-            var claim = api.ClaimSite(a, ranked.Select(s => s.Position));
-            if (claim == null) throw new SitesBusyException();
-            candidates = candidates.Where(s => s.Position == claim).ToArray();
-        }
-        var site = candidates.FirstOrDefault() ?? throw new InvalidOperationException("No unclaimed matching site in range.");
-        WorldPoint Above(double clearance) => Guidance.Add(site.Position, FlightMath.Scale(ship.Up, clearance));
-        var here = Location(drill);
-        var rise = DistanceVector.Dot(DistanceVector.Sub(Above(16), here), ship.Up);
-        WorldPoint? via = rise > 1 && site.Distance > 24 ? Guidance.Add(here, FlightMath.Scale(ship.Up, rise)) : null;
-        async Task Approach(WorldPoint point)
-        {
-            for (int i = 0; i < 128; i++)
-            {
-                Target(drill); Target(pilot);
-                var delta = DistanceVector.Sub(point, Location(drill));
-                double distance = DistanceVector.Length(delta);
-                if (distance < .35) return;
-                var step = FlightMath.Scale(delta, Math.Min(1, a.Speed * 120 / distance));
-                await Flight(pilot, Guidance.Add(Location(pilot), step), a.Speed, ct, cruise: true);
-            }
-            throw new InvalidOperationException("Site approach leg budget exhausted.");
-        }
-        await WithLane(a, site.Position, async () =>
-        {
-            if (api.GetConnectorPair(Locate(a.Port)) != null || api.GetGrid(grid)?.Physics is not { Speed: < .1 })
-                throw new InvalidOperationException("Ship moved while awaiting clearance.");
-            if (via is { } lift) await Approach(lift);
-            if (site.Distance > 24) await Approach(Above(16));
-            await Approach(Above(8));
-            if (!(await api.ScanOreAsync(Location(drill), 18, ct)).Any(s => s.Item == a.Ore && s.Map == site.Map))
-                throw new InvalidOperationException("Local survey could not verify the asteroid.");
-            api.RecordSite(a.Ore, site.Position, DepositState.Available);
-        }, ct, via);
-    }
 }

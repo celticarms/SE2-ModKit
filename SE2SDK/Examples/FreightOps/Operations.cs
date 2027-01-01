@@ -1,4 +1,6 @@
-namespace SE2ML;
+using SE2ML;
+using System.Collections.Concurrent;
+namespace FreightOps;
 
 public sealed record FleetJob(string Name, FreightAddress Peer, FreightAddress Destination, int Index, Guid Item,
     decimal Amount, int Priority, FreightAddress? Terminal = null, FreightPlan? Mission = null)
@@ -16,17 +18,17 @@ public sealed record FleetJob(string Name, FreightAddress Peer, FreightAddress D
     };
 }
 
-public sealed partial class ModContext
+internal sealed partial class State
 {
     internal static readonly object JobGate = new();
     public FleetJob[] FleetJobs
     {
-        get { lock (JobGate) return Settings.Read("FleetJobs.v1", Array.Empty<FleetJob>()); }
+        get { lock (JobGate) return owner.Settings.Read("FleetJobs.v1", Array.Empty<FleetJob>()); }
     }
-    internal void SaveJobs(FleetJob[] jobs) => Settings.Write("FleetJobs.v1", jobs);
+    internal void SaveJobs(FleetJob[] jobs) => owner.Settings.Write("FleetJobs.v1", jobs);
 }
 
-internal sealed partial class ScriptWorld
+internal sealed partial class Actions
 {
     private void PostJob(string name, long peer, long destination, int index, Guid item, decimal amount, int rank)
     {
@@ -36,25 +38,25 @@ internal sealed partial class ScriptWorld
            api.GetGridOwnership(dock.GridId) is not { CanBuild: true } owner || owner.OwnerId != api.Session?.LocalPlayerId)
             throw new InvalidOperationException("Use a job name, positive cargo quantity and owned receiving dock.");
         var job = new FleetJob(name, Address(peer), Address(destination), index, item, amount, rank);
-        lock (ModContext.JobGate)
+        lock (State.JobGate)
         {
-            var jobs = api.FleetJobs;
+            var jobs = state.FleetJobs;
             if (jobs.Any(j => j.Name == name)) throw new InvalidOperationException("Job already posted.");
             if (jobs.Length >= 128) jobs = jobs.Where(j => j.Status != "Delivered").ToArray();
             if (jobs.Length >= 128) throw new InvalidOperationException("Job board full.");
-            api.SaveJobs([.. jobs, job]);
+            state.SaveJobs([.. jobs, job]);
         }
     }
 
     private void EditJob(string name, int? priority)
     {
         Check();
-        lock (ModContext.JobGate)
+        lock (State.JobGate)
         {
-            var jobs = api.FleetJobs;
+            var jobs = state.FleetJobs;
             var job = jobs.SingleOrDefault(j => j.Name == name && j.Mission == null)
                 ?? throw new InvalidOperationException("Only open orders can be changed.");
-            api.SaveJobs(priority is int rank ? jobs.Select(j => j==job ? j with { Priority=rank } : j).ToArray()
+            state.SaveJobs(priority is int rank ? jobs.Select(j => j==job ? j with { Priority=rank } : j).ToArray()
                 : jobs.Where(j => j!=job).ToArray());
         }
     }
@@ -63,13 +65,13 @@ internal sealed partial class ScriptWorld
     {
         Check();
         var terminal = Address(host.BlockId);
-        lock (ModContext.JobGate)
+        lock (State.JobGate)
         {
-            var jobs = api.FleetJobs;
+            var jobs = state.FleetJobs;
             var job = jobs.SingleOrDefault(j => j.Name == name && j.Terminal == terminal && j.Status is "Review" or "Assigned")
                 ?? throw new InvalidOperationException("Choose an unfinished job assigned to this panel.");
             if (delivered && job.Status != "Review") throw new InvalidOperationException("No transfer to confirm.");
-            api.SaveJobs(jobs.Select(j => j != job ? j : delivered ?
+            state.SaveJobs(jobs.Select(j => j != job ? j : delivered ?
                 j with { Mission = j.Mission! with { Next = 1, CheckTransfer = false } } : j with { Terminal = null, Mission = null }).ToArray());
         }
     }
@@ -78,9 +80,9 @@ internal sealed partial class ScriptWorld
     {
         var terminal = Address(host.BlockId);
         FleetJob job;
-        lock (ModContext.JobGate)
+        lock (State.JobGate)
         {
-            var jobs = api.FleetJobs;
+            var jobs = state.FleetJobs;
             var active = jobs.SingleOrDefault(j => j.Terminal == terminal && j.Status is "Assigned" or "Review");
             if (resume) job = active ?? throw new InvalidOperationException("No unfinished job on this terminal.");
             else
@@ -120,7 +122,7 @@ internal sealed partial class ScriptWorld
                         Priority = candidate.Priority
                     }
                 };
-                api.SaveJobs(jobs.Select(j => j == candidate ? job : j).ToArray());
+                state.SaveJobs(jobs.Select(j => j == candidate ? job : j).ToArray());
             }
         }
         var mission = job.Mission!.Validate();
@@ -128,12 +130,12 @@ internal sealed partial class ScriptWorld
         priority = job.Priority;
         await FreightRun(Locate(mission.Pilot!), mission.CruiseSpeed, ct, mission, progress =>
         {
-            lock (ModContext.JobGate)
+            lock (State.JobGate)
             {
-                var current = api.FleetJobs;
+                var current = state.FleetJobs;
                 if (!current.Any(j => j.Name == job.Name && j.Terminal == terminal && j.Status is "Assigned" or "Review"))
                     throw new InvalidOperationException("Job assignment changed.");
-                api.SaveJobs(current.Select(j => j.Name == job.Name ? j with { Mission = progress } : j).ToArray());
+                state.SaveJobs(current.Select(j => j.Name == job.Name ? j with { Mission = progress } : j).ToArray());
             }
         });
     }
