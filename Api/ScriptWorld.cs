@@ -144,6 +144,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "Prospect":return Defer(ct=>Prospect(id,N(1),ct));
             case "TravelSite":return Defer(ct=>TravelSite(id,N(1),ct));
             case "AutoRepair":return Defer(ct=>AutoRepair(id,(int)Integer(1,1,64),ct));
+            case "MineShift":return Defer(ct=>ShuttleRoute(id,N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,128),ct,N(1)));
             case "ShuttleRoute":return Defer(ct=>ShuttleRoute(id,N(1),(decimal)N(2),(int)Integer(3,1,120),(int)Integer(4,1,32),ct));
             case "ShuttleMine":return Defer(ct=>MineForShuttle(id,N(1),(decimal)N(2),(int)Integer(3,1,120),ct));
             case "ShuttleAssign":return Defer(ct=>{AssignShuttle(id,Id(1),Id(2),Id(3),Id(4),Definition(S(5),false),N(6));return Task.CompletedTask;});

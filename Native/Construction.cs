@@ -34,12 +34,14 @@ public sealed partial class BlockObserver
            permissionBlocks.ContainsKey(id) && !MayUseUnrestricted(id,player))
             throw new InvalidOperationException("Grid ownership and build access required.");
 
-        float before=block.BuildProgress;
-        var costs=ImmutableArray.CreateBuilder<ConstructionCost>();
-        ConstructionStep Result(string status)=>new(status,before,block.BuildProgress,costs.ToImmutable());
-        if(block.HealthIntegrity!=1 || block.Definition.Items.Any(i=>(decimal)block.CountPrepaidItem(i.Item)>0))
-            return Result("DamagedOrPrepaid");
         bool weld=delta>0;
+        // Keen prices both construction and damage against effective build progress.
+        float Progress() => weld ? block.EffectiveBuildProgress : block.BuildProgress;
+        float before=Progress();
+        var costs=ImmutableArray.CreateBuilder<ConstructionCost>();
+        ConstructionStep Result(string status)=>new(status,before,Progress(),costs.ToImmutable());
+        if((!weld && block.HealthIntegrity!=1) || block.Definition.Items.Any(i=>(decimal)block.CountPrepaidItem(i.Item)>0))
+            return Result("DamagedOrPrepaid");
         if(!weld && before<=.05f || weld && before>=1)return Result("Limit");
         delta=(weld?Math.Min(1,before+delta):Math.Max(.05f,before+delta))-before;
         var buffer=new Buffer<ItemAmount>(Allocator.Pool,"SE2ML.Construction");
@@ -80,12 +82,12 @@ public sealed partial class BlockObserver
                 if((decimal)inv.CountItem(def)!=count+(weld?-n:n))return Result("InventoryRejected");
             }
             block.ChangeBuildProgress(delta);
-            if(block.BuildProgress==before)return Result("Blocked");
-            if(Math.Abs(block.BuildProgress-before-delta)>.00001f)throw new InvalidOperationException("Unexpected build delta. Refresh the inventory.");
+            if(Progress()==before)return Result("Blocked");
+            if(Math.Abs(Progress()-before-delta)>.00001f)throw new InvalidOperationException("Unexpected build delta. Refresh the inventory.");
             return Result(weld?"Welded":"Ground");
         }finally{
             try{
-                if(block.BuildProgress==before){
+                if(Progress()==before){
                     foreach(var (def,count) in prior){
                         decimal diff=count-(decimal)inv.CountItem(def);
                         if(diff>0)inv.AddItemByDef(def,null,(FixedPoint)diff,false);

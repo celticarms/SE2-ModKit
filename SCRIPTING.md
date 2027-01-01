@@ -1,4 +1,4 @@
-# SE2ML 0.35.14 scripting guide
+# SE2ML 0.35.15 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -1863,7 +1863,7 @@ if (preview.Status == "Ready")
 
 - OnTimer filters native activations by block and detaches on disposal or world cancellation. Timer actions require local authority. A timer without individual permissions requires grid ownership and build access.
 - MeasureLoadAsync samples every 250 ms for 1 second to 30 minutes. DeliveredMWh is negative during net charging. AverageOutputMW uses wall time. Capacity changes abort the measurement.
-- GrindAsync and WeldAsync preview by default. Each commit recomputes native component costs. Use an undamaged block without prepaid items and an editable separate inventory on the same locally owned grid in single player. Only supported stackable items qualify. Grinding leaves at least 5%. Check Status and Components after each call. Each step is immediate and independent.
+- GrindAsync and WeldAsync preview by default. Each commit recomputes native component costs. WeldAsync repairs health and construction and reports effective progress. Grinding requires an undamaged block. Use a block without prepaid items and an editable separate inventory on the same locally owned grid in single player. Only supported stackable items qualify. Grinding leaves at least 5%. Check Status and Components after each call. Each step is immediate and independent.
 - ProbeCollisionAsync samples the grid along three axes in both directions. Neighbouring blocks can intercept rays. Isolate the block for model tests.
 - GetAppliedEmission reads the last local renderer override. Pass null to TrySetEmissive to release it. See SE2SDK/StudioDiagnostics.cs.txt for a timed pulse with cleanup.
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.14.0 with 0.35.14 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.15.0 with 0.35.15 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.14.0 and API 0.35.14 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.15.0 and API 0.35.15 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,6 +2188,21 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
+### Sustained mining
+
+Use a uniquely named, owned ship and refinery. Follow [shuttle setup](#refinery-shuttles) first. Start stationary in space with an unoccupied cockpit, dampeners, a powered downward drill and conveyor-connected cargo. Leave a clear return lane and check fuel and spare components before dispatch.
+
+```csharp
+Priority(101,75);
+MineShift(107,5000,18,5,12,3);
+```
+
+This requests three complete cycles. The parameters are drill ID, search radius (up to 10000 m), patch radius (12–24 m), target kg per pass, drill time (1–120 seconds) and cycle count (1–128). To run recurring shifts, install the script and select `ScriptDesk every 30`. The next interval begins after the current invocation. Stop scheduling with `ScriptDesk stop`. Dispatch Hold prevents the next launch. Checkpoints cover the freight trip. Restart the schedule after loading a world.
+
+Each empty departure checks the assigned ore again. When two scans 300 ms apart find no matching samples, the ship searches for the nearest eligible crown outside the patch within 4.9 km of its refinery. It climbs before crossing to a higher site. A depleted patch can still contain buried ore outside the sample or another usable deposit on the same asteroid. The ship stops for blocked approaches, insufficient supplies, missing destinations and uncertain deliveries. A drill timeout alone never proves depletion.
+
+Shuttles reserve flight paths for site transfers and refinery round trips. Overlapping paths and shared docks queue by priority with arrival order breaking ties. Flight safety checks still run during motion. Keep parked ships off the lane. Manual pilots, unrelated scripts, obstacles and unexpected detours are outside the reservation system.
+
 ### Asteroid routes
 
 Start from a [shuttle assignment](#refinery-shuttles) with a downward drill, an empty hold and an owned refinery within 5 km of the mining site. Keep the approach clear of parked ships. Run each stage separately so you can inspect the survey before committing to flight.
@@ -2210,7 +2225,7 @@ Priority(101,75);
 ShuttleRoute(107,18,5,12,2);
 ```
 
-ShuttleRoute takes drill, local radius in metres, target kg per pass, drilling seconds and 1–32 cycles. Each cycle mines, docks, unloads, services and returns. Existing selected cargo skips mining. A configured ShuttleCare spares bin also funds a preflight pass over up to 16 blocks. AutoRepair accepts a spares block and a limit of 1–64 blocks. It starts with the least complete block and consumes inventory zero components. Damage, prepaid parts and missing supplies can stop the pass. Destroyed blocks need replacement.
+ShuttleRoute takes drill, local radius in metres, target kg per pass, drilling seconds and 1–32 cycles. Each cycle mines, docks, unloads, services and returns. Existing selected cargo skips mining. A configured ShuttleCare spares bin also funds a preflight pass over up to 16 blocks. AutoRepair accepts a spares block and a limit of 1–64 blocks. It starts with the least complete block and consumes inventory zero components. Native welds also repair lost health. Prepaid parts and missing supplies can stop the pass. Destroyed blocks need replacement.
 
 For a loaded courier use `ShuttleCycle();` to deliver once and return. Both commands queue for the destination before launching, highest rank first with arrival order breaking ties. A waiting ship times out after ten minutes. The winner keeps its turn through return. Other pilots and manual flights can still obstruct the lane. A stopped or cancelled route keeps trip checkpoints, but the remaining cycle count is local to the invocation. Resolve uncertain transfers before restarting. For continuous operation, install just `ShuttleRoute(107,18,5,12,1);` and use `ScriptDesk every 30` on the selected station. The scheduler waits for the run to finish and stops on errors. Use `ScriptDesk stop` to stop scheduling.
 
@@ -2218,7 +2233,7 @@ The Dispatch tab sets a temporary hold or rank override for each assigned shuttl
 
 ### Refinery shuttles
 
-Use ScriptDesk 1.14.0 in a backed-up single-player world. Give each loaded grid a unique name and replace the sample IDs with current IDs. Start with an empty cockpit, active dampeners and a clear approach in low gravity.
+Use ScriptDesk 1.15.0 in a backed-up single-player world. Give each loaded grid a unique name and replace the sample IDs with current IDs. Start with an empty cockpit, active dampeners and a clear approach in low gravity.
 
 On one panel per ship, configure the pilot, forward connector, ore hold, remote connector, remote refinery, item name or GUID and speed in m/s. Inventory zero of the hold must have a physical path to the connector. The remote station needs a conveyor path from the connector to the refinery input. The station and ship must be locally owned.
 
@@ -2227,7 +2242,7 @@ ShuttleAssign(101,102,103,201,202,"Iron",2);
 ShuttleCare(104,203,5,105,106);
 ```
 
-ShuttleCare is optional. It selects the ship tank, station supply tank, target percentage, block to weld and separate onboard parts inventory. Use matching gas types. At the dock the ship tops up to the target and tries to finish construction with real components. A fully built healthy block needs no work. Missing components, damage or prepaid materials may stop service. This does not replace destroyed blocks. Reassigning a route clears its previous service options.
+ShuttleCare is optional. It selects the ship tank, station supply tank, target percentage, block to weld and separate onboard parts inventory. Use matching gas types. At the dock the ship tops up to the target and tries to finish construction with real components. A fully built healthy block needs no work. Missing components or prepaid materials may stop service. This does not replace destroyed blocks. Reassigning a route clears its previous service options.
 
 Save the assignment once. After loading ore into the designated hold, run the following from the same panel.
 
@@ -2263,7 +2278,7 @@ Excavate(101,107,"*",18,5,12);
 
 ### Mining cycles
 
-In ScriptDesk 1.14.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
+In ScriptDesk 1.15.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
 
 For independent mining into the drill inventory, this requests three passes, each with a 16 m scan radius, a 5 kg batch target and a 12 second drilling limit.
 
@@ -2299,7 +2314,7 @@ Use `JobPriority(301,"run-01",95);` or `JobCancel(301,"run-01");` for open freig
 
 ### Fleet dispatch and mining
 
-Use ScriptDesk 1.14.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
+Use ScriptDesk 1.15.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
 
 #### Dispatch from a shared board
 
@@ -2428,7 +2443,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.14.0 with SE2API 0.35.14 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.15.0 with SE2API 0.35.15 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|

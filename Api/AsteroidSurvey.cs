@@ -65,7 +65,7 @@ internal sealed partial class ScriptWorld
         api.Log($"Prospect {drill}: " + string.Join(", ", sites.Select(s => $"{s.Name} {s.Distance:F1} m")));
     }
 
-    private async Task TravelSite(long drill, double range, CancellationToken ct)
+    private async Task TravelSite(long drill, double range, CancellationToken ct, double skipRadius = 0)
     {
         var a = Assignment();
         var pilot = Locate(a.Pilot);
@@ -79,11 +79,16 @@ internal sealed partial class ScriptWorld
             .Where(f => f.Kind == GravitySourceKind.Planet).Aggregate(default(WorldPoint), (sum, f) => Guidance.Add(sum, f.Acceleration));
         if (DistanceVector.Length(gravity) > .05) throw new InvalidOperationException("Use asteroid travel in space.");
         await Prospect(drill, range, ct);
-        var site = LiveStation.Survey.FirstOrDefault(s => s.Item == a.Ore)
+        var dock = Location(Locate(a.Dock));
+        var site = LiveStation.Survey.FirstOrDefault(s => s.Item == a.Ore && (skipRadius == 0 ||
+            s.Distance > skipRadius && DistanceVector.Length(DistanceVector.Sub(s.Position, dock)) < 4900))
             ?? throw new InvalidOperationException("No exposed crown matching the assigned ore.");
-        async Task Approach(double clearance)
+        WorldPoint Above(double clearance) => Guidance.Add(site.Position, FlightMath.Scale(ship.Up, clearance));
+        var here = Location(drill);
+        var rise = DistanceVector.Dot(DistanceVector.Sub(Above(16), here), ship.Up);
+        WorldPoint? via = rise > 1 && site.Distance > 24 ? Guidance.Add(here, FlightMath.Scale(ship.Up, rise)) : null;
+        async Task Approach(WorldPoint point)
         {
-            var point = Guidance.Add(site.Position, FlightMath.Scale(ship.Up, clearance));
             for (int i = 0; i < 128; i++)
             {
                 Target(drill); Target(pilot);
@@ -95,9 +100,15 @@ internal sealed partial class ScriptWorld
             }
             throw new InvalidOperationException("Site approach leg budget exhausted.");
         }
-        if (site.Distance > 24) await Approach(16);
-        await Approach(8);
-        if (!(await api.ScanOreAsync(Location(drill), 18, ct)).Any(s => s.Item == a.Ore && s.Map == site.Map))
-            throw new InvalidOperationException("Local survey could not verify the asteroid.");
+        await WithLane(a, site.Position, async () =>
+        {
+            if (api.GetConnectorPair(Locate(a.Port)) != null || api.GetGrid(grid)?.Physics is not { Speed: < .1 })
+                throw new InvalidOperationException("Ship moved while awaiting clearance.");
+            if (via is { } lift) await Approach(lift);
+            if (site.Distance > 24) await Approach(Above(16));
+            await Approach(Above(8));
+            if (!(await api.ScanOreAsync(Location(drill), 18, ct)).Any(s => s.Item == a.Ore && s.Map == site.Map))
+                throw new InvalidOperationException("Local survey could not verify the asteroid.");
+        }, ct, via);
     }
 }

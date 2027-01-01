@@ -262,6 +262,14 @@ using SE2ML;
     BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
     var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
     BlockScript.Compile("ShuttleAssign(1,2,3,4,5,\"Iron\",2);ShuttleCare(6,7,50,8,9);ShuttleRun();");
+    BlockScript.Compile("MineShift(2,5000,18,5,12,3);");
+    var lane15 = new TransitLane(new(-10,0,0), new(10,0,0), 1);
+    foreach (var crossing15 in new TransitLane[] {
+        new(new(0,-10,0), new(0,10,0), 1), new(new(8,2,0), new(12,2,0), 1),
+        new(new(12,0,0), new(12,0,0), 1), new(new(15,0,0), new(-15,0,0), 0) })
+        Check(lane15.Conflicts(crossing15) && crossing15.Conflicts(lane15));
+    Check(!lane15.Conflicts(new(new(0,-10,3),new(0,10,3),1)));
+    Check(!lane15.Conflicts(new(new(13,0,0),new(30,0,0),1)));
     BlockScript.Compile("Prospect(2,5000);TravelSite(2,5000);ShuttleRoute(2,18,5,12,2);AutoRepair(3,8);ShuttleCycle();");
     BlockScript.Compile("ShuttleMine(2,16,5,12);ShuttleRun();ShuttleReturn();");
     BlockScript.Compile("Echo(ShuttleStatus(1));ShuttleResolve(1,1);ShuttleReturn();ShuttleReset(1);");

@@ -18,9 +18,16 @@ public sealed partial class ModContext
 
 internal sealed partial class ScriptWorld
 {
-    private sealed record RequestTicket(long Dock, int Rank);
+    private sealed class RequestTicket(long dock, int rank, TransitLane[] lanes)
+    {
+        internal readonly int Rank = rank;
+        internal readonly long Dock = dock;
+        internal readonly TransitLane[] Lanes = lanes;
+        internal bool Conflicts(RequestTicket other) => (Dock != 0 && Dock == other.Dock) ||
+            Lanes.Any(lane => other.Lanes.Any(lane.Conflicts));
+    }
     private static readonly List<RequestTicket> waiting = [];
-    private static readonly HashSet<long> busyDocks = [];
+    private static readonly HashSet<RequestTicket> inTransit = [];
 
     private async Task AutoRepair(long spares, int limit, CancellationToken ct)
     {
@@ -44,15 +51,30 @@ internal sealed partial class ScriptWorld
         }
     }
 
-    private async Task ShuttleCycle(CancellationToken ct)
+    private Task ShuttleCycle(CancellationToken ct)
     {
         var a = Assignment();
+        return WithLane(a, null, async () =>
+        {
+            if (!a.Serviced) await RunShuttle(ct);
+            await ReturnShuttle(ct);
+        }, ct);
+    }
+
+    private async Task WithLane(MiningShuttle a, WorldPoint? site, Func<Task> fly, CancellationToken ct, WorldPoint? via = null)
+    {
         var port = Locate(a.Port);
         var dock = Locate(a.Dock);
         var control = api.ReadDispatch(a.Terminal);
         if (control.Paused && a.Status == "Ready") throw new InvalidOperationException("Dispatch paused.");
         priority = control.Priority ?? priority;
-        var ticket = new RequestTicket(dock, priority);
+        var ship = api.GetGrid(grid) ?? throw new InvalidOperationException("Missing shuttle.");
+        var extent = DistanceVector.Length(ship.Bounds.SizeMetres) + 1;
+        var start = a.Origin ?? Location(Locate(a.Pilot));
+        var end = site ?? Location(dock);
+        var ticket = new RequestTicket(site.HasValue ? 0 : dock, priority, via is { } turn
+            ? [new(start, turn, extent), new(turn, end, extent)]
+            : [new(start, end, extent)]);
         var acquired = false;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -65,31 +87,35 @@ internal sealed partial class ScriptWorld
                 Target(port);
                 if (api.ReadDispatch(a.Terminal).Paused && a.Status == "Ready")
                     throw new InvalidOperationException("Dispatch paused.");
-                bool resident = api.GetConnectorPair(port)?.RemoteBlock == dock;
-                if (!resident && api.GetConnection(dock) is not { Attached: false }) continue;
+                bool resident = site == null && api.GetConnectorPair(port)?.RemoteBlock == dock;
+                if (site == null && !resident && api.GetConnection(dock) is not { Attached: false }) continue;
                 lock (waiting)
                 {
-                    if (resident || ReferenceEquals(waiting.Where(t => t.Dock == dock).OrderByDescending(t => t.Rank).First(), ticket))
-                        acquired = busyDocks.Add(dock);
+                    if (!inTransit.Any(ticket.Conflicts) && (resident || a.Returning ||
+                        waiting.Where(ticket.Conflicts).OrderByDescending(t => t.Rank).First() == ticket))
+                    {
+                        waiting.Remove(ticket);
+                        acquired = inTransit.Add(ticket);
+                    }
                 }
             } while (!acquired);
             var current = Assignment();
             if (current.Dock != a.Dock || current.Port != a.Port || current.Status != a.Status)
                 throw new InvalidOperationException("Assignment changed.");
-            if (!a.Serviced) await RunShuttle(ct);
-            await ReturnShuttle(ct);
+            ct.ThrowIfCancellationRequested();
+            await fly();
         }
         finally
         {
             lock (waiting)
             {
-                waiting.RemoveAll(t => ReferenceEquals(t, ticket));
-                if (acquired) busyDocks.Remove(dock);
+                waiting.Remove(ticket);
+                if (acquired) inTransit.Remove(ticket);
             }
         }
     }
 
-    private async Task ShuttleRoute(long drill, double radius, decimal kg, int seconds, int cycles, CancellationToken ct)
+    private async Task ShuttleRoute(long drill, double radius, decimal kg, int seconds, int cycles, CancellationToken ct, double? search = null)
     {
         for (int i = 0; i < cycles; i++)
         {
@@ -100,7 +126,10 @@ internal sealed partial class ScriptWorld
                 if (a.Care != null) await AutoRepair(Locate(a.Care.Spares), 16, ct);
                 var hold = api.GetInventory(new(Locate(a.Hold), 0)) ?? throw new InvalidOperationException("Missing hold.");
                 if (!hold.Items.Any(item => item.Definition == a.Ore && item.Amount > 0))
-                    await MineForShuttle(drill, radius, kg, seconds, ct);
+                {
+                    if (search is double range) await ShiftMine(drill, range, radius, kg, seconds, ct);
+                    else await MineForShuttle(drill, radius, kg, seconds, ct);
+                }
             }
             await ShuttleCycle(ct);
             api.Log($"Shuttle route {a.Terminal.Grid} completed {i+1}/{cycles}.");

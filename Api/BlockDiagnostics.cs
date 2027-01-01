@@ -18,7 +18,7 @@ public sealed record FaceProbe(string Face,WorldPoint Start,WorldPoint End,Colli
 
 public sealed partial class Block
 {
-    /// <summary>Plan or perform a component-funded build step on an undamaged block.</summary>
+    /// <summary>Plan or perform native damage repair and construction. Before and After measure effective build progress.</summary>
     public Task<ConstructionStep> WeldAsync(InventoryKey supply,float fraction,bool preview=true,CancellationToken token=default)
         => BuildStep(supply,fraction,true,preview,token);
     /// <summary>Recover components without dismantling the final 5% of a block.</summary>
