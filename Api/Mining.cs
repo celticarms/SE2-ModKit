@@ -15,7 +15,10 @@ public sealed partial class ModContext
         return apply(id,viewer,mine,ct);
     }
 
-    public async Task<decimal> MineAsync(long drill,decimal kilograms,int seconds,CancellationToken token=default)
+    public Task<decimal> MineAsync(long drill,decimal kilograms,int seconds,CancellationToken token=default) =>
+        MineMeasuredAsync(drill,kilograms,seconds,null,token);
+
+    internal async Task<decimal> MineMeasuredAsync(long drill,decimal kilograms,int seconds,Func<decimal>? measured,CancellationToken token)
     {
         if(kilograms is <=0 or >1000000 || seconds is <1 or >120)throw new ArgumentOutOfRangeException();
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(JobStopping,token);
@@ -35,6 +38,7 @@ public sealed partial class ModContext
         }
         var initial=Read();
         if(initial.MassLimit-initial.Mass<kilograms)throw new InvalidOperationException("Insufficient drill capacity.");
+        decimal start=measured?.Invoke()??initial.Mass;
         if(await FlightDevice(drill,true,ct)!=1)throw new InvalidOperationException("Drill refused mining.");
         try
         {
@@ -43,7 +47,7 @@ public sealed partial class ModContext
             {
                 await Task.Delay(100,ct);
                 var bin=Read();
-                var gain=bin.Mass-initial.Mass;
+                var gain=(measured?.Invoke()??bin.Mass)-start;
                 if(gain>=kilograms)return gain;
                 if(bin.Mass>=bin.MassLimit || Environment.TickCount64>=end)
                     throw new InvalidOperationException($"Mining stopped after collecting {gain} kg. Check reach and capacity.");

@@ -258,6 +258,15 @@ using SE2ML;
     Check(FleetJob.Select(backlog11,"Courier",_=>4,_=>true)==null);
     Check(FleetJob.Select([restored11],"Courier",_=>5,_=>true)==null);
     Console.WriteLine("Shared freight persistence, dispatch priority, status transitions and mining command signatures passed.");
+    BlockScript.Compile("MineOrder(1,\"ore\",\"Iron\",40,50);Echo(OreDue(1,\"ore\"));MineFleet(1,2,12,5,12,3,4,5);");
+    BlockScript.Compile("MineLoop(1,2,\"Iron\",12,5,12,2);FeedOre(2,4,5);JobPriority(1,\"km\",75);JobCancel(1,\"local\");");
+    var order12=new MiningOrder("one",Guid.NewGuid(),10,50);
+    var urgent12=order12 with {Name="two",Priority=90};
+    Check(MiningOrder.Choose([order12,urgent12],[order12.Item],_=>0)==urgent12);
+    Check(MiningOrder.Choose([order12,urgent12],[order12.Item],j=>j=="two"?10:0)==order12);
+    Check(MiningOrder.Choose([order12,urgent12],[],_=>0)==null);
+    Check((urgent12 with {MinedKg=11}).RemainingKg==0);
+    Console.WriteLine("Mining order selection, reserved demand, overshoot and script signatures passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));
@@ -735,6 +744,18 @@ try{service.Record(ServiceAction.Stroke,new RodLife());throw new Exception("Wear
 catch(ArgumentException){}
 try{new HydraulicLeak(-1).Litres(20,TimeSpan.FromSeconds(1));throw new Exception("Negative leak accepted");}
 catch(ArgumentOutOfRangeException){}
+BlockScript.Compile("MineBuffered(1,2,16,5,12,4,3,3,4);FeedBuffer(4,3,\"Iron\",3);");
+var ore12=Guid.NewGuid();
+testMod.SetMiningOrder("fleet",ore12,8,50);
+var miners12=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Task.Run(()=>testMod.ClaimOre([ore12],5))));
+Check(miners12.Count(m=>m.HasValue)==2 && miners12.Sum(m=>m?.kg??0)==8);
+testMod.SetMiningOrder("fleet",ore12,12,95);
+var extra12=testMod.ClaimOre([ore12],5)!.Value;
+Check(extra12.kg==4 && extra12.job.Priority==95);
+testMod.FinishOre(extra12.job,extra12.kg,0);
+foreach(var claimed12 in miners12.OfType<(MiningOrder job,decimal kg)>())
+    testMod.FinishOre(claimed12.job,claimed12.kg,claimed12.kg);
+Check(testMod.MiningOrders.Single().RemainingKg==4);
 testMod.Settings.Write("limit", 12);
 Check(retained.Read("limit", -1) == 41 && testMod.Settings.Read("limit", -1) == 12);
 var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -759,6 +780,9 @@ var laterWorld = Bridge.SetSession([settingsBlock])! with { StorageId = settings
 testMod.Transition(laterWorld, true);
 var later = testMod.Blocks().Single();
 Check(later.Id != selected.Id && later.Settings.Read("limit", -1) == 41);
+Check(testMod.MiningOrders.Single() is {RemainingKg:4,Priority:95});
+testMod.Settings.Delete("MiningOrders.v1");
+Console.WriteLine("Concurrent mining claims, release, live edits and persistence passed.");
 var reopened=new MaintenanceLog(later);
 Check(new MaintenanceLog(later,Guid.NewGuid()).Read().Sequence==0);
 var recovered=reopened.Read();

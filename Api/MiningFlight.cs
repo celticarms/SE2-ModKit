@@ -2,7 +2,7 @@ namespace SE2ML;
 
 internal sealed partial class ScriptWorld
 {
-    private async Task Excavate(long cockpit, long drill, string ore, double radius, decimal kg, int seconds, CancellationToken token)
+    private async Task Excavate(long cockpit, long drill, string ore, double radius, decimal kg, int seconds, CancellationToken token, Func<decimal>? measure = null)
     {
         Target(cockpit); Target(drill);
         if (kg is <= 0 or > 1000000 || string.IsNullOrWhiteSpace(ore) || !(radius is >= 2 and <= 24) ||
@@ -69,8 +69,23 @@ internal sealed partial class ScriptWorld
             if (distance < reach - .1 || distance > aim + .35 || api.GetDevice(cockpit) is not { Occupied: false, Controller: { Dampeners: true } })
                 throw new InvalidOperationException("Unable to confirm safe drill reach.");
             CheckReserve();
-            var gained = await api.MineAsync(drill, kg, seconds, ct);
-            api.Log($"Excavation at {hit.Material} collected {gained} kg.");
+            try
+            {
+                var gained = await api.MineMeasuredAsync(drill, kg, seconds, measure, ct);
+                api.Log($"Excavation at {hit.Material} collected {gained} kg.");
+            }
+            finally
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    // Rise vertically before a new survey can request sideways travel.
+                    Target(cockpit);
+                    var climbed = DistanceVector.Dot(DistanceVector.Sub(origin, Location(drill)), up);
+                    var lift = Math.Max(climbed, reach + 2 - distance);
+                    if (lift > .21)
+                        await Flight(cockpit, Guidance.Add(Location(cockpit), FlightMath.Scale(up, lift)), .75, ct, surface: true);
+                }
+            }
         }
         finally { flying.TryRemove(grid, out _); }
     }

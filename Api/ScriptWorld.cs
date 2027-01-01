@@ -138,6 +138,12 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "OreName":case "OreRange":
                 var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
                 return name=="OreName"?sample.Name:sample.Distance;
+            case "MineOrder":return Defer(ct=>{Target(id);api.SetMiningOrder(S(1),Definition(S(2),false),(decimal)N(3),(int)Integer(4,0,100));return Task.CompletedTask;});
+            case "OreDue":return (double)(api.MiningOrders.SingleOrDefault(j=>j.Name==S(1))?.RemainingKg??-1);
+            case "MineLoop":return Defer(ct=>MineCycles(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),(int)Integer(6,1,32),0,0,ct));
+            case "MineBuffered":case "MineFleet":return Defer(ct=>MineCycles(id,Id(1),null,N(2),(decimal)N(3),(int)Integer(4,1,120),(int)Integer(5,1,32),Id(6),Id(7),ct,name=="MineBuffered"?Id(8):0));
+            case "FeedBuffer":return Defer(ct=>FeedOre(id,Id(1),Id(3),ct,Definition(S(2),false)));
+            case "FeedOre":return Defer(ct=>FeedOre(id,Id(1),Id(2),ct));
             case "Excavate":return Defer(ct=>Excavate(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),ct));
             case "Mine":return Defer(ct=>api.MineAsync(id,(decimal)N(1),(int)Integer(2,1,120),ct));
             case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
@@ -156,6 +162,7 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
                 Target(id);PostJob(S(1),Id(2),Id(3),Index(4),Definition(S(5),false),(decimal)N(6),(int)Integer(7,0,100));
                 return Task.CompletedTask;
             });
+            case "JobPriority":case "JobCancel":return Defer(ct=>{Target(id);EditJob(S(1),name=="JobCancel"?null:(int)Integer(2,0,100));return Task.CompletedTask;});
             case "JobStatus":return api.FleetJobs.FirstOrDefault(x=>x.Name==S(1))?.Status??"Unknown";
             case "JobResolve":return Defer(ct=>{ResolveJob(S(1),Integer(2,0,1)==1);return Task.CompletedTask;});
             case "Dispatch":return Defer(ct=>Dispatch(id,Id(1),new(Id(2),Index(3)),N(4),false,ct));

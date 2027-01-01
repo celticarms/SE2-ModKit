@@ -61,6 +61,7 @@ internal sealed partial class ScriptWorld
         return a;
     }
 
+    private sealed class NoDetourException():InvalidOperationException("No clear detour within 48 m.");
     private async Task<WorldPoint[]> Detour(GridInfo ship,WorldPoint delta,CancellationToken token)
     {
         var forward=Guidance.Unit(delta);
@@ -79,6 +80,6 @@ internal sealed partial class ScriptWorld
                !await api.PathBlocked(Shift(far),FlightMath.Scale(side,-1),null,0,token))
                 return [side,far];
         }
-        throw new InvalidOperationException("No clear detour within 48 m.");
+        throw new NoDetourException();
     }
 }

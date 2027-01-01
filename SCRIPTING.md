@@ -1,4 +1,4 @@
-# SE2ML 0.35.11 scripting guide
+# SE2ML 0.35.12 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.11.0 with 0.35.11 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.12.0 with 0.35.12 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.11.0 and API 0.35.11 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.12.0 and API 0.35.12 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,9 +2188,45 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
+### Mining cycles
+
+In ScriptDesk 1.12.0, replace sample IDs with live block IDs. Start hovering above a clear patch of exposed ore. Leave room overhead for the entire ship. After drilling, Excavate now climbs vertically toward its starting altitude before another survey. A cancelled script stops controlling the ship immediately. Check its position before restarting.
+
+For independent mining into the drill inventory, this requests three passes, each with a 16 m scan radius, a 5 kg batch target and a 12 second drilling limit.
+
+```csharp
+MineLoop(101,104,"Iron",16,5,12,3);
+```
+
+For coordinated work, set a target on a dispatcher panel. Use a local block ID, a unique order name, an unambiguous item name or GUID, total kg and priority from 0 to 100.
+
+```csharp
+MineOrder(301,"plates","Iron",80,90);
+```
+
+On each mining ship, run the following with its own cockpit, drill, survey radius, batch kg, drilling seconds, pass limit, primary refinery and alternate refinery. Repeat the primary ID when there is only one machine.
+
+```csharp
+MineFleet(101,104,16,5,12,4,105,106);
+```
+
+The board is scoped to this mod and saved world. Each pass reserves an available batch of the highest-priority nearby order. Miners can split a large order. Updating the same name and item changes the total and priority for subsequent passes. A zero target suspends new claims. Current batches can finish. Read `OreDue(301,"plates")` on a later run for outstanding kg or -1 if absent. Progress counts newly mined material of the requested type even if delivery later fails. Native batches may overshoot. The board stores up to 128 orders and can prune completed orders when full.
+
+Each worker runs 1–32 passes and returns early if no matching unclaimed ore remains. Use the scheduler for recurring runs. Workers drain the drill before starting and after each pass. Use dedicated drills and keep other automation away from their contents. The receivers must be on the same grid. To drain a drill separately, use `FeedOre(104,105,106);`. Each transfer checks the physical conveyor path and native inventory limits. If the first receiver cannot accept the entire stack, the worker tries available capacity and then the alternate. If both are unavailable it waits in half-second intervals for about ten seconds. Check remaining contents and retry FeedOre after a persistent failure. This command feeds the input inventory and leaves production queue management to the refinery operator.
+
+If Keen automatically moves drill output into a cargo container, use a dedicated buffer on the same grid. Append the cargo ID to the worker call.
+
+```csharp
+MineBuffered(101,104,16,5,12,4,105,106,107);
+```
+
+This worker measures the requested ore across the drill and cargo inventory zero. It routes only the increase above the buffer's starting quantity each pass. Keep unrelated transfers off that container. If a delivery stops, inspect both inventories. To explicitly send **all** iron from the container, including old stock, run `FeedBuffer(107,105,"Iron",106);`. If there is no alternate input, repeat 105. Neither command creates items.
+
+Use `JobPriority(301,"run-01",95);` or `JobCancel(301,"run-01");` for open freight jobs. Assigned deliveries keep their existing terms. Freight cruise, automatic docking and surface flight can brake and recheck a temporary obstruction. If the path remains blocked, inspect the route before resuming. A docked delivery retries a failed preview before submitting any inventory change.
+
 ### Fleet dispatch and mining
 
-Use ScriptDesk 1.11.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
+Use ScriptDesk 1.12.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
 
 #### Dispatch from a shared board
 
@@ -2230,7 +2266,7 @@ Run `ScanOre(104,12);` on drill 104. On a subsequent run use `OreCount(104)`, th
 Excavate(101,104,"Iron",12,5,12);
 ```
 
-This example rescans within 12 m, approaches a surface sample and runs the drill until it gains at least 5 kg or reaches the 12 second mining limit. Use a yield name, material subtype, item GUID or "*" for nearest. The mass limit counts all drill inventory gain, so check the actual contents afterwards. Use a 2–24 m radius and 1–120 seconds. Start level and stationary in atmosphere with dampeners, an empty cockpit, spare capacity and a powered downward drill projecting at least 1 m below the hull. Keep the horizontal offset within 12 m. Clear the entire hull path yourself. Terrain rays check the drill path only. The ship stays at the excavation site after one pass. Before repeating, rise into clear air. Sideways travel requires at least 1 m beyond the drill tip along the sampled path.
+This example rescans within 12 m, approaches a surface sample and runs the drill until it gains at least 5 kg or reaches the 12 second mining limit. Use a yield name, material subtype, item GUID or "*" for nearest. The mass limit counts all drill inventory gain, so check the actual contents afterwards. Use a 2–24 m radius and 1–120 seconds. Start level and stationary in atmosphere with dampeners, an empty cockpit, spare capacity and a powered downward drill projecting at least 1 m below the hull. Keep the horizontal offset within 12 m. Clear the entire hull path yourself. Terrain rays check the drill path only. The ship retreats upward after drilling. Check clearance before repeating. Sideways travel requires at least 1 m beyond the drill tip along the sampled path.
 
 ### Persistent freight
 
@@ -2319,7 +2355,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.11.0 with SE2API 0.35.11 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.12.0 with SE2API 0.35.12 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|

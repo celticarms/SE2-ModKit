@@ -67,8 +67,18 @@ internal sealed partial class ScriptWorld
         var before=CountItem(from);
         var received=CountItem(to);
         if(before<amount)throw new InvalidOperationException("Cargo changed during approach.");
-        var preview=await api.RouteConnectorAsync(pair,from,to,item,amount,true,ct);
-        if(new ConveyorPlan(preview.Requested,preview.Preview,preview.Steps).Allocated!=amount)throw new InvalidOperationException($"Delivery unavailable: {preview.Steps.FirstOrDefault()?.Status}");
+        for(int attempt=0;;attempt++)
+        {
+            Access();
+            if(api.GetConnectorPair(port)!=pair)throw new InvalidOperationException("Dock changed.");
+            before=CountItem(from);
+            received=CountItem(to);
+            if(before<amount)throw new InvalidOperationException("Cargo changed during wait.");
+            var preview=await api.RouteConnectorAsync(pair,from,to,item,amount,true,ct);
+            if(new ConveyorPlan(preview.Requested,preview.Preview,preview.Steps).Allocated==amount)break;
+            if(attempt>=20)throw new InvalidOperationException($"Delivery unavailable: {preview.Steps.FirstOrDefault()?.Status}");
+            await Task.Delay(500,ct);
+        }
         Access();
         beforeSend?.Invoke();
         var result=await api.RouteConnectorAsync(pair,from,to,item,amount,false,ct);

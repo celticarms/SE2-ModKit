@@ -46,6 +46,19 @@ internal sealed partial class ScriptWorld
         }
     }
 
+    private void EditJob(string name, int? priority)
+    {
+        Check();
+        lock (ModContext.JobGate)
+        {
+            var jobs = api.FleetJobs;
+            var job = jobs.SingleOrDefault(j => j.Name == name && j.Mission == null)
+                ?? throw new InvalidOperationException("Only open orders can be changed.");
+            api.SaveJobs(priority is int rank ? jobs.Select(j => j==job ? j with { Priority=rank } : j).ToArray()
+                : jobs.Where(j => j!=job).ToArray());
+        }
+    }
+
     private void ResolveJob(string name, bool delivered)
     {
         Check();

@@ -58,10 +58,20 @@ internal sealed partial class ScriptWorld
             var offsetGoal=goal;
             long until=Environment.TickCount64+seconds*1000L;
             bool detoured=false;
+            long progress=Environment.TickCount64;
+            int holds=0;
+            async Task Hold()
+            {
+                if(++holds>20)throw new InvalidOperationException("Route still blocked. Clear the path before resuming.");
+                if(holds==1)api.Log($"Grid {grid} waiting for route clearance.");
+                await api.PulseAsync(cockpit,default,default,ct);
+                await Task.Delay(500,ct);
+                progress=Environment.TickCount64;
+            }
             var engines=Match("Thrust");
             var gears=Match("LandingGear");
             double closest=double.PositiveInfinity;
-            long progress=Environment.TickCount64;
+
             while(true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -197,13 +207,17 @@ internal sealed partial class ScriptWorld
                     if(!brake && api.Crossing(ship,FlightMath.Scale(delta,Math.Min(1,4*speed/Math.Max(range,.001))/4),destination))
                     {
                         await api.PulseAsync(cockpit,default,default,ct);
+                        if(surface || cruise || automatic){await Hold();continue;}
                         throw new InvalidOperationException("Crossing traffic within four seconds. Braking and cancelling leg.");
                     }
                     if(await api.PathBlocked(ship,path,destination,departing?.RemoteBlock??peer,ct))
                     {
+                        if(surface || automatic || cruise && detoured){await Hold();continue;}
                         if(port!=0 || track!=0 || detoured || surface || combined)throw new InvalidOperationException("Approach blocked.");
                         if(body.Speed>.035){await api.PulseAsync(cockpit,default,default,ct);continue;}
-                        var bypass=await Detour(ship,delta,ct);
+                        WorldPoint[] bypass;
+                        try{bypass=await Detour(ship,delta,ct);}
+                        catch(NoDetourException) when(cruise){await Hold();continue;}
                         detoured=true;
                         legs.Enqueue(Guidance.Add(origin,bypass[1]));legs.Enqueue(goal);
                         goal=Guidance.Add(origin,bypass[0]);closest=double.PositiveInfinity;

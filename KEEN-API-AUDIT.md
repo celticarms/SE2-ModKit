@@ -2,6 +2,10 @@
 
 The first priority is production and resource accounting. A mod can change a converter and read its resulting inventories, but cannot yet attribute every resource unit to an individual recipe. The next independent modding area to open is mission and contract scripting.
 
+## Follow-up in 0.35.12
+
+Mining orders reserve demand while a drill is working and credit only measured gains of the requested ore. Drill inventory relationships alone can include unreachable receivers. Check Keen's conveyor graph and a live transfer preview before routing material to the machine's input inventory.
+
 ## Follow-up in 0.35.11
 
 The scanner joins voxel material indices to harvestable yield definitions. Positioning uses planet geometry, physics rays and the existing flight controller. Only the powered drill performs excavation. Fleet assignments are ModKit settings shared within a mod and world. Docking and inventory changes still require a native connector and a valid conveyor route.
