@@ -16,6 +16,7 @@ try
         !File.Exists(Path.Combine(game, "SpaceEngineers2.runtimeconfig.json")))
         throw new InvalidOperationException("Set Game2.txt to the full path of the installed SE2 Game2 directory.");
     if (plugin.Contains(';') || !File.Exists(plugin) || !File.Exists(Path.Combine(folder, "SE2ML.dll")) ||
+        !File.Exists(Path.Combine(folder, "SE2ML.ScriptRuntime.dll")) ||
         !File.Exists(Path.Combine(folder, "SE2ML.Loader.dll")))
         throw new InvalidOperationException("Run this launcher beside the SE2ML plugin and loader in a folder without semicolons.");
     if (!checkOnly && Process.GetProcessesByName("SpaceEngineers2").Length != 0)

@@ -5,7 +5,7 @@ $game = (Resolve-Path -LiteralPath $GameDir).Path
 $exe = Join-Path $game 'SpaceEngineers2.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Specify the installed Game2 directory.' }
 if ($PSScriptRoot.Contains(';')) { throw 'Extract the kit to a path without semicolons.' }
-foreach ($name in 'SE2ML.Native.dll','SE2ML.Loader.dll','SE2ML.dll') {
+foreach ($name in 'SE2ML.Native.dll','SE2ML.Loader.dll','SE2ML.ScriptRuntime.dll','SE2ML.dll') {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing $name" }
 }
 $start = [Diagnostics.ProcessStartInfo]::new($exe)

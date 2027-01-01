@@ -1,5 +1,11 @@
 # SE2API exposure review
 
+## 0.36.1 native verification
+
+Keen's IWorldSaveTracker.OnSaveCompleted already reached the client adapter. The former storage equality check dropped Save As. Destination now reports the written container independently of the active world settings. Verified both same-slot and separate-slot saves.
+
+ReadGridPermissionsAsync uses CanMergeGrids and CanLinkGrids with live mechanical connection groups. ReadMissionAsync combines MissionSessionComponent.Objectives, GetContractsStateFor and GetContractsForPlayer on loaded boards. The Survival fixture had zero contracts in player history but seven offers. RequestOwnershipAsync uses the native request flow. Invalid recipients were rejected. A positive handoff needs another eligible identity. The previous review below records the original candidates.
+
 ## 0.36.0 native interface audit
 
 Inspected public instance members in installed Game2.Simulation 4.1.1.97 and compared the names with Native and Api. These are implementation candidates. Reflection establishes presence only. The Survival tests in this release exercise the existing flight, inventory, drill and repair paths.

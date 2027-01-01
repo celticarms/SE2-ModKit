@@ -2,7 +2,7 @@ namespace SE2ML;
 
 public static class ScriptingApi
 {
-    public static Version Version { get; } = new(0, 36, 0);
+    public static Version Version { get; } = new(0, 36, 1);
 }
 
 public interface IMod
@@ -59,6 +59,7 @@ public sealed partial class ModContext(string id, Action<string> write)
     public BlockInfo? GetBlock(long id) => Host?.GetBlock(id);
     internal void Transition(WorldInfo world, bool loaded)
     {
+        Volatile.Write(ref latestSave,null);
         if (loaded) BeginWorld(world);
         else EndWorld();
         NotifyEach(loaded ? WorldLoaded : WorldUnloaded, world, "World");

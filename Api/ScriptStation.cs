@@ -73,7 +73,7 @@ public sealed partial class ScriptStation : IDisposable
                 compiled??=BlockScript.Compile(document.Source,document.Language);
                 var block=api.GetBlock(self.BlockId)??throw new InvalidOperationException("Block removed.");
                 var power=api.GetResourceSupply(block.GridId)?.Consumed??0;
-                var result=compiled.Run(new(argument,document.Storage,power,block.GridName??"",trigger.ToString()){World=new(api,self,block.GridId,false)},token:self.Lifetime);
+                var result=compiled.Run(new(argument,document.Storage,power,block.GridName??"",trigger.ToString()){World=ScriptWorld.Create(api,self,block.GridId,false)},token:self.Lifetime);
                 self.DemandAccess();
                 if(document.Storage!=result.Storage)
                 {
@@ -101,7 +101,7 @@ public sealed partial class ScriptStation : IDisposable
             if(frames.Count<128)frames.Add(new(line,value.Length>160?value[..160]:value));
         }
         var input=new ScriptInput(argument,Document.Storage,api.GetResourceSupply(block.GridId)?.Consumed??0,block.GridName??""){
-            World=new(api,Program,block.GridId,true,this),Trace=Trace};
+            World=ScriptWorld.Create(api,Program,block.GridId,true,this),Trace=Trace};
         try
         {
             var result=BlockScript.Compile(source,language).Run(input,token:Program.Lifetime);
@@ -130,7 +130,7 @@ public sealed partial class ScriptStation : IDisposable
         try
         {
             var block=api.GetBlock(Program.BlockId)??throw new InvalidOperationException("Block removed.");
-            var world=new ScriptWorld(api,Program,block.GridId,true,this);
+            var world=ScriptWorld.Create(api,Program,block.GridId,true,this);
             var input=new ScriptInput(argument,saved.Storage,api.GetResourceSupply(block.GridId)?.Consumed??0,
                 block.GridName??"",trigger??(expected.HasValue?"Scheduled":"Terminal")){World=world,SourceId=sourceId,Debug=debug};
             var result=await Task.Run(()=>code.Run(input,token:stop.Token),stop.Token).ConfigureAwait(false);

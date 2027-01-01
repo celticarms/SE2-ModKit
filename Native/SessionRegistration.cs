@@ -45,6 +45,7 @@ public sealed partial class BlockObserver : SessionComponent
     private void Bind(CubeBlockComponent block, long id, bool hasInventory)
     {
         ids.Add(block,id);
+        if(block.Entity.TryGet<ContractBlockComponent>()!=null)contractBoards[block]=id;
         InteractionPairs.Server.AddOrUpdate(block.Entity,new(id));
         TrackDevice(block,id);
         TrackEntity(block,id);
@@ -171,6 +172,9 @@ public sealed partial class BlockObserver : SessionComponent
         Volatile.Write(ref PowerAccess.Edit,EditEnabled);
         Volatile.Write(ref BlockNaming.Access,NameBlock);
         Volatile.Write(ref EntityNaming.Apply,RenameEntity);
+        SessionQueries.Mission=ReadMission;
+        SessionQueries.Permissions=ReadPermissions;
+        SessionQueries.Transfer=RequestTransfer;
         Volatile.Write(ref GridConversion.Apply,ConvertGrid);
         Volatile.Write(ref ProjectileAccess.Shoot,ShootProjectile);
         Volatile.Write(ref Inspection.Inspect,InspectBlock);
@@ -376,6 +380,9 @@ public sealed partial class BlockObserver : SessionComponent
         foreach (var id in listeners.Keys.ToArray()) Unwatch(id);
         Volatile.Write(ref BlockNaming.Access,null);
         Volatile.Write(ref EntityNaming.Apply,null);
+        SessionQueries.Mission=null;
+        SessionQueries.Permissions=null;
+        SessionQueries.Transfer=null;
         Volatile.Write(ref GridConversion.Apply,null);
         Volatile.Write(ref ProjectileAccess.Shoot,null);
         Volatile.Write(ref Inspection.Inspect,null);

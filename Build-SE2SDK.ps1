@@ -18,7 +18,7 @@ try {
     dotnet build DevConsole -c Release
     if ($LASTEXITCODE) { throw 'Console build failed' }
     Copy-Item -LiteralPath "dist/SE2SDK/SE2ML.SE2SDK.$version.nupkg",SE2SDK/README.md,SE2SDK/BodyAssets.ps1,SE2SDK/Layout.ps1,SE2SDK/UtilityBlock.ps1,SE2SDK/HydraulicAssets.ps1,SE2SDK/JointAssets.ps1,SE2SDK/ShaftAssets.ps1,SE2SDK/Composition.ps1,SE2SDK/Test-Machine.ps1,SE2SDK/StudioDiagnostics.cs.txt,SE2SDK/Build-Body.py,SE2SDK/Preview-Fbx.py,SE2SDK/New-SE2Content.ps1,SE2SDK/Start-SE2.ps1,SCRIPTING.md,Verify-Lift.ps1 -Destination $out
-    Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
+    Copy-Item -LiteralPath Api/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,ScriptRuntime/bin/Release/net9.0/SE2ML.ScriptRuntime.dll,Native/bin/Release/net9.0/SE2ML.Native.dll -Destination $out
     Copy-Item -LiteralPath DevConsole/bin/Release/net9.0-windows/DevConsole.dll -Destination "$mods/DevConsole.mod.dll"
     & "$out/Start-SE2.ps1" -GameDir $game -Check
     dotnet publish SE2SDK/BlockStudio -c Release --no-self-contained -o "$out/Studio"

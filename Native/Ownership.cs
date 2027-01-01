@@ -95,6 +95,7 @@ public sealed partial class BlockObserver
 
     private void ForgetOwner(CubeBlockComponent block,long id)
     {
+        contractBoards.Remove(block);
         permissionBlocks.Remove(id);
         OwnershipAccess.Blocks.TryRemove(id,out _);
         if(grids.TryGetValue(block.Grid,out var key) &&

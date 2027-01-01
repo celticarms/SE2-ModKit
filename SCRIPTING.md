@@ -1,4 +1,30 @@
-# SE2ML 0.36.0 scripting guide
+# SE2ML 0.36.1 scripting guide
+
+## Native session queries in 0.36.1
+
+The Player and SDK now include SE2ML.ScriptRuntime.dll. Upgrade the whole folder together. Mods still reference only SE2ML.dll. The runtime executes flight, cargo, docking, service and other script commands. ScriptDesk and the three gameplay libraries remain independent downloads.
+
+```csharp
+// From an async mod command, with a caller cancellation token.
+using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+limit.CancelAfter(TimeSpan.FromMinutes(2));
+var mission = await Api.ReadMissionAsync(limit.Token);
+if (mission != null)
+    foreach (var contract in mission.Contracts)
+        Api.Log($"{contract.Id} offered at {contract.OfferedAt.Length} boards");
+
+var save = await Api.WaitForSaveAsync(limit.Token);
+Api.Log($"Saved {save.Destination} at {save.SavedAt:O}");
+```
+
+WaitForSaveAsync waits for a new native completion. It never starts a save. LastWorldSave reads the latest observed completion and resets on unload. The WorldSaved event uses the same callback. Save As can change Destination while World.StorageId still identifies the active mod settings scope. Settings are stored separately from the game archive. A cancelled wait leaves the game save alone.
+
+ReadMissionAsync snapshots the local player's current objectives, contract history and offers from loaded boards. IDs are session values. Definition is a GUID when available. Name and TitleKey are internal identifiers. Read on demand and avoid polling every frame.
+
+Call `await Api.ReadGridPermissionsAsync(firstGrid, secondGrid, jointBlock, token)` with distinct grid IDs. CanMerge checks the two grids. CanLink uses the first grid's actual mechanical connection groups. A missing or unsuitable joint yields null for CanLink. Permission alone does not establish alignment, clearance or build access.
+
+`await Api.RequestOwnershipAsync(grid, recipient)` checks eligibility only. Pass OwnershipRequest.Create explicitly to submit, OwnershipRequest.Cancel with peer zero to cancel as owner, or OwnershipRequest.Accept with the expected owner's ID as recipient. Use identity IDs, including signed IDs. A successful request does not prove ownership changed. Observe GetGridOwnership or OnOwnershipChanged. These calls require a local, non-dedicated single-player server. Multiplayer and successful two-player transfers are unverified.
+
 
 ## Optional script libraries in 0.36.0
 

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Api/SE2ML.csproj" />
+    <InternalsVisibleTo Include="SE2ML.Loader" />
+  </ItemGroup>
+</Project>

@@ -26,7 +26,7 @@ public sealed partial class ScriptStation
             Program.DemandAccess();
             if(busy)throw new InvalidOperationException("Script busy.");
             var grid=api.GetBlock(Program.BlockId)!.GridId;
-            var scope=new ScriptWorld(api,Program,grid,false);
+            var scope=ScriptWorld.Create(api,Program,grid,false);
             foreach(var item in sources)scope.ValidateSource(item.Source,item.Kind);
             StopSchedule();
             long version=generation;
@@ -81,7 +81,7 @@ public sealed partial class ScriptStation
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        var live=new ScriptWorld(api,Program,grid,false);
+                        var live=ScriptWorld.Create(api,Program,grid,false);
                         foreach(var binding in bindings)live.ValidateSource(binding.Source,binding.Kind);
                         KeyValuePair<ScriptListener,string>[] batch;
                         lock(sync){batch=pending.ToArray();pending.Clear();}

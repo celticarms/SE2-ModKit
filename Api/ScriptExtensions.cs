@@ -163,12 +163,3 @@ public abstract class ScriptActions(ScriptCall call)
     protected Task Deliver(long pilot,long port,long peer,InventoryKey from,InventoryKey to,Guid item,decimal amount,CancellationToken ct,bool dockedOnly)
         =>call.World.Deliver(pilot,port,peer,from,to,item,amount,ct,dockedOnly:dockedOnly);
 }
-
-internal sealed partial class ScriptWorld
-{
-    internal ModContext Context => api;
-    internal BlockProgram Program => host;
-    internal long GridId => grid;
-    internal ScriptStation? Station => station;
-    internal int Priority {get=>priority;set=>priority=value;}
-}

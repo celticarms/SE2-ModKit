@@ -74,15 +74,3 @@ public sealed partial class ScriptStation
     public ImmutableArray<OreSample> Survey { get { lock (gate) return survey; } }
     public void PublishSurvey(ImmutableArray<OreSample> samples) { lock (gate) survey = samples; }
 }
-
-internal sealed partial class ScriptWorld
-{
-    internal async Task Survey(long block, double range, CancellationToken ct)
-    {
-        Target(block);
-        LiveStation.PublishSurvey([]);
-        var samples = await api.ScanOreAsync(Location(block), range, ct);
-        LiveStation.PublishSurvey(samples);
-        api.Log($"Survey {block}: " + string.Join(", ", samples.Take(12).Select(s => $"{s.Name} {s.Distance:F2} m")));
-    }
-}

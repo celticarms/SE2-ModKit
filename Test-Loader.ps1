@@ -16,7 +16,7 @@ foreach ($project in 'Loader','HelloWorld','SmokeHost','BlockReader') {
 $root = Join-Path $PSScriptRoot "dist/$([guid]::NewGuid())"
 New-Item -ItemType Directory "$root/Mods" -Force | Out-Null
 Copy-Item BlockReader/bin/Release/net9.0 "$root/Reader" -Recurse
-Copy-Item Loader/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll $root
+Copy-Item Loader/bin/Release/net9.0/SE2ML.dll,Loader/bin/Release/net9.0/SE2ML.Loader.dll,Loader/bin/Release/net9.0/SE2ML.ScriptRuntime.dll $root
 if (!$Launch -or !$ModPath.Count) {
     Copy-Item HelloWorld/bin/Release/net9.0/HelloWorld.dll "$root/Mods/HelloWorld.mod.dll"
 }

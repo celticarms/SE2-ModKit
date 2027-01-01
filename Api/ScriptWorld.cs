@@ -1,258 +1,43 @@
 namespace SE2ML;
 
-/// <summary>One evaluation on one owned grid. Writes are deferred until evaluation succeeds.</summary>
-internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long grid,bool allowWrites,ScriptStation? station=null)
+// The loader supplies the implementation. Mods reference only the API assembly.
+internal abstract class ScriptWorld
 {
-    private readonly List<(int Line,int Column,Func<CancellationToken,Task> Apply)> actions=[];
-    private readonly Dictionary<string,long[]> matches=new(StringComparer.OrdinalIgnoreCase);
-    private BlockInfo[]? blocks;
-    private int calls;
-    private int priority=50;
-    private readonly long revision=api.Revision(grid);
-
-    internal void Check()
+    internal static Func<ModContext,BlockProgram,long,bool,ScriptStation?,ScriptWorld>? Factory;
+    internal static ScriptWorld Create(ModContext api,BlockProgram program,long grid,bool writes,ScriptStation? station=null) =>
+        (Factory ?? throw new InvalidOperationException("No script runtime loaded."))(api,program,grid,writes,station);
+    internal abstract ModContext Context {get;}
+    internal abstract BlockProgram Program {get;}
+    internal abstract long GridId {get;}
+    internal abstract ScriptStation? Station {get;}
+    internal abstract int Priority {get;set;}
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<long,byte> flying=new();
+    internal abstract Task Prospect(long drill, double radius, CancellationToken ct);
+    internal abstract void CheckReserve();
+    internal abstract Task Service(long port,long id,double target,int seconds,CancellationToken ct,long supply=0);
+    internal abstract Task Depart(long cockpit,long port,ConnectorPair prior,GridInfo ship,CancellationToken ct);
+    internal abstract Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
+        decimal amount,CancellationToken ct,bool route=false,Action? beforeSend=null,bool dockedOnly=false);
+    internal abstract long Locate(FreightAddress address);
+    internal abstract FreightAddress Address(long id);
+    internal abstract Task FreightRun(long cockpit,double speed,CancellationToken ct,FreightPlan? assignment=null,Action<FreightPlan>? persist=null);
+    internal abstract Task Survey(long block, double range, CancellationToken ct);
+    internal abstract WorldPoint Location(long id);
+    internal abstract Task Flight(long cockpit,WorldPoint goal,double speed,CancellationToken token,
+        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false,ConnectorPair? departing=null,bool cruise=false);
+    internal abstract void ValidateSource(long id,ScriptEvent kind);
+    internal abstract void Check();
+    internal abstract Block Target(long id);
+    internal abstract Guid Definition(string key,bool recipe);
+    internal abstract object Invoke(string name,object[] args,int line,int column,ScriptSignature? expected=null);
+    internal abstract Task ApplyAsync(CancellationToken token);
+    internal static async Task WaitUntil(Func<bool> ready,CancellationToken token)
     {
-        if(!host.Operational || api.GetBlock(host.BlockId)?.GridId!=grid || api.Revision(grid)!=revision ||
-           api.Session?.LocalPlayerId is not long viewer || api.GetGridOwnership(grid) is not {CanBuild:true} owner ||
-           owner.ViewerId!=viewer || owner.OwnerId!=viewer)throw new InvalidOperationException("Grid changed or owner access lost.");
-    }
-    private bool Allowed(long id)=>api.GetBlockOwnership(id) is {} access && access.GridId==grid &&
-        access.ViewerId==api.Session?.LocalPlayerId && (access.BareBlock || access.UnrestrictedUse==true);
-    internal Block Target(long id)
-    {
-        Check();
-        if(api.GetBlock(id)?.GridId!=grid || !Allowed(id) || api.Block(id) is not {} block)
-            throw new InvalidOperationException("Unavailable block on this grid.");
-        return block;
-    }
-    private long[] Match(string name)
-    {
-        if(matches.TryGetValue(name,out var found))return found;
-        if(matches.Count>=16 || name.Length>128)throw new InvalidOperationException("Discovery limit reached.");
-        blocks??=api.GetBlocks().Where(b=>b.GridId==grid && b.Properties!=null && (Allowed(b.Id) || api.GetConnection(b.Id)?.Kind==ConnectionKind.LandingGear))
-            .OrderBy(b=>b.Properties!.Min.X).ThenBy(b=>b.Properties!.Min.Y).ThenBy(b=>b.Properties!.Min.Z).ThenBy(b=>b.Id).ToArray();
-        bool Is(string? text)=>string.Equals(text,name,StringComparison.OrdinalIgnoreCase);
-        return matches[name]=blocks.Where(b=>{
-            var device=api.GetDevice(b.Id);
-            if(Is("LandingGear"))return api.GetConnection(b.Id)?.Kind==ConnectionKind.LandingGear;
-            if(!Allowed(b.Id))return false;
-            return Is("*") || Is(b.Properties!.Name) || Is(device?.Name) || Is(device?.Kind.ToString()) ||
-                (Is("LCD") && api.GetTextSurface(b.Id)!=null) || (Is("Light") && device?.Light!=null) || (Is("Machine") && api.GetMachineRecipes(b.Id)!=null);
-        }).Select(b=>b.Id).ToArray();
-    }
-    internal Guid Definition(string key,bool recipe)
-    {
-        if(Guid.TryParse(key,out var id) && id!=Guid.Empty)return id;
-        if(key.Length is 0 or >128)throw new ArgumentException("Invalid definition name.");
-        bool Is(string name)=>string.Equals(key,name,StringComparison.OrdinalIgnoreCase);
-        var ids=recipe?api.RecipeCatalog.Recipes.Values.Where(x=>Is(x.Subtype)||Is(x.DisplayName)).Select(x=>x.Id):
-            api.RecipeCatalog.Items.Values.Where(x=>Is(x.Subtype)||Is(x.DisplayName)).Select(x=>x.Id);
-        var candidates=ids.Take(2).ToArray();
-        return candidates.Length==1?candidates[0]:throw new InvalidOperationException("Use a unique definition name or GUID.");
-    }
-    internal object Invoke(string name,object[] args,int line,int column,ScriptSignature? expected=null)
-    {
-        if(++calls>64)throw new InvalidOperationException("64 device calls per run.");
-        Check();
-        double N(int i)=>(double)args[i];
-        string S(int i)=>(string)args[i];
-        long Integer(int i,long min=0,long max=int.MaxValue)=>
-            N(i)>=min && N(i)<=max && N(i)==Math.Truncate(N(i))?(long)N(i):throw new ArgumentException("Expected an integer in range.");
-        long Id(int i)=>Integer(i,1,9007199254740991);
-        int Index(int i)=>(int)Integer(i,0,255);
-        object Defer(Func<CancellationToken,Task> action)
+        long until=Environment.TickCount64+6000;
+        while(!ready())
         {
-            if(!allowWrites)throw new InvalidOperationException("Use RunAsync for device commands.");
-            if(actions.Count>=8)throw new InvalidOperationException("Eight commands per run.");
-            actions.Add((line,column,action));
-            return true;
-        }
-        if(expected!=null && ScriptLibraries.Resolve(api,expected,out var lib))return lib!.Invoke(new ScriptCall(this,name,args,Defer,lib.Stop.Token));
-        if(name=="Count")return (double)Match(S(0)).Length;
-        if(name=="Find")
-        {
-            var ids=Match(S(0));int i=(int)Integer(1);
-            return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
-        }
-        if(name=="FreightResume")return Defer(FreightResume);
-        long id=Id(0);
-        if(name=="DockOwner")return (double)(api.GetDockReservation(id)?.Port??0);
-        if(name=="GearLocked")return Gear(id).Attached;
-        if(name=="GearReady")return Gear(id).Ready;
-        if(name is "GearLock" or "GearRelease")return Defer(ct=>SetGear(id,name=="GearLock",ct));
-        var block=Target(id);
-        var device=api.GetDevice(id);
-        switch(name)
-        {
-            case "Send":
-                if(id==host.BlockId || S(1).Length>256)throw new ArgumentException("Choose another station and up to 256 characters.");
-                return Defer(ct=>{
-                    Target(id);
-                    if(api.GetBlockProgram(id) is not {Operational:true} receiver || receiver.Owner!=api)
-                        throw new InvalidOperationException("Receiver unavailable.");
-                    api.Deliver(host.BlockId,id,S(1));
-                    return Task.CompletedTask;
-                });
-            case "WorldX":return Location(id).X;
-            case "WorldY":return Location(id).Y;
-            case "WorldZ":return Location(id).Z;
-            case "HasAirSample":return device?.Controller?.AirDensity!=null;
-            case "AirDensity":return (double)(device?.Controller?.AirDensity??throw new InvalidOperationException("Missing cockpit air sample."));
-            case "InAtmosphere":return (device?.Controller?.AirDensity??throw new InvalidOperationException("Missing cockpit air sample."))>0;
-            case "Planet":case "Altitude":
-                var air=api.PlanetAltitudeAt(Location(id))??throw new InvalidOperationException("No planet sample.");
-                return name=="Planet"?air.Planet:air.MeanAltitude;
-            case "Peer":
-                var link=api.GetConnection(id);
-                return (double)(link?.OtherBlockId??link?.ReadyBlockId??0);
-            case "DockRange":case "DockRight":case "DockUp":case "DockBack":case "Closing":
-                var guide=api.DockGuidance(id,Id(1))??throw new InvalidOperationException("Two connectors on different grids required.");
-                return name switch {"DockRange"=>guide.Range,"DockRight"=>guide.LocalOffset.X,"DockUp"=>guide.LocalOffset.Y,
-                    "DockBack"=>guide.LocalOffset.Z,_=>guide.ClosingSpeed};
-            case "FlyTo":return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct,
-                align:new(new(N(5),N(6),N(7)),new(N(8),N(9),N(10))),combined:true));
-            case "FollowTerrain":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(5),false,ct));
-            case "Land":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct));
-            case "EnergyPercent":return api.ReadFlightEnergy(grid).Percent;
-            case "FuelPercent":case "FuelLiters":
-                var fuel=api.ReadTankLevel(id)??throw new InvalidOperationException("Choose a gas tank with a known capacity.");
-                return name=="FuelPercent"?fuel.Percent:fuel.Liters;
-            case "ScanOre":return Defer(ct=>Survey(id,N(1),ct));
-            case "OreCount":return (double)LiveStation.Survey.Length;
-            case "OreName":case "OreRange":
-                var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
-                return name=="OreName"?sample.Name:sample.Distance;
-            case "Prospect":return Defer(ct=>Prospect(id,N(1),ct));
-            case "Mine":return Defer(ct=>api.MineAsync(id,(decimal)N(1),(int)Integer(2,1,120),ct));
-            case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
-            case "Service":return Defer(ct=>Service(id,Id(1),N(2),(int)Integer(3,1,300),ct));
-            case "ReserveHome":return Defer(ct=>{
-                Target(id);
-                if(api.GetShipController(id)==null || LiveStation.Home==null)throw new InvalidOperationException("Set a cockpit home first.");
-                homeCockpit=id;
-                reserve=new(Integer(1,0,9007199254740991),N(2),N(3));
-                CheckReserve();
-                return Task.CompletedTask;
-            });
-            case "Traffic":return api.FleetConflict(grid);
-            case "LandNear":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct,near:true));
-            case "FreightNext":return (double)LiveStation.Freight.Next;
-            case "FreightClear":return Defer(ct=>{
-                Target(id);
-                if(LiveStation.Freight.CheckTransfer)throw new InvalidOperationException("Inspect the last transfer first.");
-                LiveStation.SaveFreight(new([]));return Task.CompletedTask;
-            });
-            case "FreightResolve":return Defer(ct=>{
-                Target(id);
-                var plan=LiveStation.Freight;
-                if(!plan.CheckTransfer)throw new InvalidOperationException("No transfer awaiting review.");
-                LiveStation.SaveFreight(plan with {Next=plan.Next+(int)Integer(1,0,1),CheckTransfer=false});
-                return Task.CompletedTask;
-            });
-            case "FreightAdd":return Defer(ct=>{
-                Target(id);Target(Id(1));Target(Id(3));
-                var plan=LiveStation.Freight;
-                var stop=new FreightStop(Address(Id(1)),Address(Id(2)),Address(Id(3)),Index(4),Address(Id(5)),Index(6),Definition(S(7),false),(decimal)N(8));
-                LiveStation.SaveFreight(plan with {Stops=[..plan.Stops,stop]});return Task.CompletedTask;
-            });
-            case "FreightRun":return Defer(ct=>FreightRun(id,N(1),ct));
-            case "Priority":return Defer(ct=>{Target(id);priority=(int)Integer(1,0,100);return Task.CompletedTask;});
-            case "ReserveDock":return Defer(ct=>api.ReserveDockAsync(id,Id(1),priority,(int)Integer(2,1,300),ct));
-            case "ReleaseDock":return Defer(ct=>{Target(id);api.ReleaseDock(id,Id(1));return Task.CompletedTask;});
-            case "CargoStop":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
-                Definition(S(7),false),(decimal)N(8),ct,true));
-            case "Deliver":return Defer(ct=>Deliver(id,Id(1),Id(2),new(Id(3),Index(4)),new(Id(5),Index(6)),
-                Definition(S(7),false),(decimal)N(8),ct));
-            case "Corridor":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),N(4),N(6),false,ct,N(5)));
-            case "EmergencyLand":return Defer(ct=>SurfaceFlight(id,Location(id),3,.6,true,ct,emergency:true));
-            case "DockAlign":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true,automatic:true));
-            case "LandLock":return Defer(ct=>LandLock(id,Id(1),new(N(2),N(3),N(4)),ct));
-            case "SetHome":return Defer(ct=>{
-                Target(id);
-                if(api.GetShipController(id)==null)throw new InvalidOperationException("Choose a cockpit.");
-                LiveStation.SaveHome(new(Location(id),N(1)));return Task.CompletedTask;
-            });
-            case "ReturnHome":return Defer(ct=>ReturnHome(id,N(1),ct));
-            case "DockMoving":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2),moving:true));
-
-            case "Align":return Defer(ct=>Flight(id,default,1,ct,align:new(new(N(1),N(2),N(3)),new(N(4),N(5),N(6)))));
-            case "Track":return Defer(ct=>Flight(id,new(N(2),N(3),N(4)),N(5),ct,track:Id(1),seconds:(int)Integer(6,1,60)));
-            case "Navigate":
-                return Defer(ct=>Flight(id,new(N(1),N(2),N(3)),N(4),ct));
-            case "Speed":return api.GetGrid(grid)?.Physics?.Speed??throw new InvalidOperationException("Physics unavailable.");
-            case "Brake":return Defer(ct=>Flight(id,default,1,ct,brake:true));
-            case "AutoDock":return Defer(ct=>Flight(id,default,.35,ct,Id(1),Id(2)));
-            case "Gyro":return Defer(ct=>Flight(id,default,1,ct,turn:new(N(1),N(2),N(3))));
-            case "Name":return device?.Name??block.Name;
-            case "Sensor":return device?.Sensor?.Active??throw new InvalidOperationException("Expected a sensor.");
-            case "Brightness":return (double)(device?.Light?.Brightness??throw new InvalidOperationException("Expected a lamp."));
-            case "Position":return (double)(device?.Piston?.Position??api.GetConnection(id)?.Hinge?.Angle??
-                throw new InvalidOperationException("Expected a piston or rotary joint."));
-            case "Amount":
-                var bin=api.GetInventory(new(id,Index(1)))??throw new InvalidOperationException("Inventory unavailable.");
-                var item=Definition(S(2),false);
-                return (double)bin.Items.Where(x=>x.Definition==item).Sum(x=>x.Amount);
-            case "Queued":
-                var recipe=Definition(S(1),true);
-                var state=api.GetMachineRecipes(id)?.State??throw new InvalidOperationException("Queue unavailable.");
-                return (double)state.Queue.Where(x=>x.Recipe==recipe).Sum(x=>(long)x.Batches);
-            case "Light":
-                if(device?.Light is not {} light || N(1)<0 || N(1)>light.Spec.MaximumBrightness)
-                    throw new ArgumentException("Invalid lamp or brightness.");
-                return Defer(async ct=>{
-                    if(!await Target(id).TrySetLightAsync(new(Brightness:(float)N(1)),ct).ConfigureAwait(false))
-                        throw new InvalidOperationException("Lamp refused change.");
-                });
-            case "Drive":
-                var time=TimeSpan.FromMilliseconds(Integer(2,100,2000));
-                if(!float.IsFinite((float)N(1)) || api.GetConnection(id)?.Attached!=true ||
-                    (N(1)!=0 && !block.AllowsSpeed((float)N(1))))throw new ArgumentException("Joint unavailable or speed outside limits.");
-                return Defer(async ct=>{
-                    if(!await Target(id).DriveJointAsync((float)N(1),time,ct).ConfigureAwait(false))
-                        throw new InvalidOperationException("Joint refused motion.");
-                });
-            case "Queue":
-                var key=Definition(S(1),true);int batches=(int)Integer(2,1,100);
-                if(api.GetMachineRecipes(id)?.Recipes.Contains(key)!=true)throw new ArgumentException("Recipe unsupported.");
-                return Defer(async ct=>{
-                    var queue=await Target(id).ReadQueueAsync(ct).ConfigureAwait(false);
-                    if(queue==null || await Target(id).AppendAsync(queue,key,batches,ct).ConfigureAwait(false)==null)
-                        throw new InvalidOperationException("Queue changed or request refused.");
-                });
-            case "Transfer":
-                InventoryKey from=new(id,Index(1)),to=new(Id(2),Index(3));
-                Target(to.BlockId);
-                var type=Definition(S(4),false);
-                if(from==to || N(5)<=0 || N(5)>1000000 || (decimal)N(5)<=0)throw new ArgumentException("Invalid transfer.");
-                decimal amount=(decimal)N(5);
-                return Defer(async ct=>{
-                    var stock=await api.ReadGridLogisticsAsync(grid,ct).ConfigureAwait(false);
-                    Target(id);Target(to.BlockId);
-                    var result=await stock.TransferCoreAsync(from,to,type,amount,true,false,ct).ConfigureAwait(false);
-                    if(result.Moved!=amount)throw new InvalidOperationException($"Moved {result.Moved}/{amount}. {result.Steps.FirstOrDefault()?.Status}");
-                });
-            default:return ShipCall(name,args,id,device,Defer);
-        }
-    }
-    internal async Task ApplyAsync(CancellationToken token)
-    {
-        int done=0;
-        foreach(var command in actions)
-        {
-            token.ThrowIfCancellationRequested();
-            try{await command.Apply(token).ConfigureAwait(false);done++;}
-            catch(Divert)
-            {
-                var speed=reserve!.Speed;
-                reserve=null;
-                api.Log($"Reserve reached on grid {grid}. Cancelling remaining commands and returning home.");
-                try{await ReturnHome(homeCockpit,speed,token);}
-                catch(Exception e) when(e is not OperationCanceledException)
-                {throw new BlockScriptError(command.Line,command.Column,$"Reserve diversion failed. {e.Message}");}
-                return;
-            }
-            catch(Exception e) when(e is not OperationCanceledException)
-            {throw new BlockScriptError(command.Line,command.Column,$"{done} prior commands applied. {e.Message}");}
+            if(Environment.TickCount64>=until)throw new TimeoutException("Native state not confirmed within six seconds.");
+            await Task.Delay(50,token).ConfigureAwait(false);
         }
     }
 }

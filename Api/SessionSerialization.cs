@@ -1,7 +1,11 @@
 namespace SE2ML;
 
 /// <summary>A completed local save. BackupId identifies an autosave when supplied by SE2.</summary>
-public sealed record WorldSave(WorldInfo World,DateTime SavedAt,string? BackupId);
+public sealed record WorldSave(WorldInfo World,DateTime SavedAt,string? BackupId)
+{
+    /// <summary>Actual destination, including Save As. World identifies the active settings scope.</summary>
+    public string? Destination {get;init;}=World.StorageId;
+}
 
 public sealed partial class ModContext
 {
@@ -10,9 +14,11 @@ public sealed partial class ModContext
 
     internal void PublishSave(string storageId,DateTime savedAt,string? backupId)
     {
-        if(World is not { } world || string.IsNullOrWhiteSpace(storageId) || world.StorageId!=storageId ||
+        if(World is not { } world || string.IsNullOrWhiteSpace(storageId) || world.StorageId==null ||
             Session is not { LocalOnly:true,IsServer:true,IsDedicated:false } || WorldStopping.IsCancellationRequested)
             return;
-        NotifyEach(WorldSaved,new WorldSave(world,savedAt,backupId),"World save");
+        var save=new WorldSave(world,savedAt,backupId){ Destination=storageId };
+        Volatile.Write(ref latestSave,save);
+        NotifyEach(WorldSaved,save,"World save");
     }
 }

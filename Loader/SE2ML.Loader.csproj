@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Api/SE2ML.csproj" />
+    <ProjectReference Include="../ScriptRuntime/SE2ML.ScriptRuntime.csproj" />
   </ItemGroup>
 </Project>

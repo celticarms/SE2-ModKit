@@ -15,8 +15,8 @@ try {
     Copy-Item Manager/bin/Release/net9.0-windows/ModManager.* -Exclude *.pdb -Destination $stage
     Copy-Item LICENSE $stage
     Copy-Item Players/README.md "$stage/Readme.txt"
-    foreach($project in 'Api','Loader','Native'){
-        $dll=@{Api='SE2ML';Loader='SE2ML.Loader';Native='SE2ML.Native'}[$project]
+    foreach($project in 'Api','Loader','ScriptRuntime','Native'){
+        $dll=@{Api='SE2ML';Loader='SE2ML.Loader';ScriptRuntime='SE2ML.ScriptRuntime';Native='SE2ML.Native'}[$project]
         Copy-Item "$project/bin/Release/net9.0/$dll.dll" $stage
     }
     & "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /r:System.Windows.Forms.dll "/out:$stage\Play-SE2.exe" "$PSScriptRoot\Play.cs"

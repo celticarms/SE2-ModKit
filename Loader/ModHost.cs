@@ -4,7 +4,7 @@ namespace SE2ML;
 internal sealed class ModHost : IModHost
 {
     private static readonly ModHost Instance = new();
-    private ModHost() { }
+    private ModHost() { ScriptWorld.Factory=(api,program,grid,writes,station)=>new GameplayWorld(api,program,grid,writes,station); }
     public string SettingsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SE2ML", "Settings");
 
     internal static ModContext Create(string id, Action<string> log) => new(id, log) { Host = Instance };

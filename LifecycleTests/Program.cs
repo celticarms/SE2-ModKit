@@ -680,6 +680,27 @@ var testMod = ModHost.Create("SettingsFixture-" + Guid.NewGuid().ToString("N"), 
 var settingsBlock = saved with { GridName = "Demo", Properties = properties with { Name = "Refinery" } };
 var settingsWorld = Bridge.SetSession([settingsBlock])! with { StorageId = Guid.NewGuid().ToString("N") };
 testMod.Transition(settingsWorld, true);
+ClientAccess.Open(new("fixture",true,false,false,null,null,1,null){LocalOnly=true},[]);
+try
+{
+    var saveWait=testMod.WaitForSaveAsync();
+    testMod.PublishSave("",DateTime.UtcNow,null);
+    Check(!saveWait.IsCompleted && testMod.LastWorldSave==null);
+    testMod.PublishSave("another-slot",DateTime.UtcNow,"backup");
+    var saved361=await saveWait.WaitAsync(TimeSpan.FromSeconds(1));
+    Check(saved361==testMod.LastWorldSave && saved361.Destination=="another-slot" && saved361.World==settingsWorld);
+    using var cancel361=new CancellationTokenSource();
+    var pending361=testMod.WaitForSaveAsync(cancel361.Token);
+    Check(!pending361.IsCompleted);
+    cancel361.Cancel();
+    try { await pending361;Check(false); } catch(OperationCanceledException) {}
+    Check(await testMod.ReadGridPermissionsAsync(1,1)==null);
+    Check(!await testMod.RequestOwnershipAsync(1,0,OwnershipRequest.Create));
+    Check(!await testMod.RequestOwnershipAsync(1,1,(OwnershipRequest)999));
+    Check(ScriptWorld.Factory!=null);
+}
+finally { ClientAccess.Close(); }
+Console.WriteLine("Save destination, cancellation, session query guards and script runtime registration passed.");
 var selected = testMod.Blocks("refinery","demo").Single();
 Check(testMod.Block(selected.Id)?.Name == "Refinery");
 {
@@ -743,7 +764,10 @@ using var schedule = testMod.Every(TimeSpan.FromMilliseconds(5), async token =>
 await fired.Task.WaitAsync(TimeSpan.FromSeconds(2));
 await Task.Delay(30);
 Check(calls == 1);
+var unloading361=testMod.WaitForSaveAsync();
 testMod.Transition(settingsWorld, false);
+try { await unloading361.WaitAsync(TimeSpan.FromSeconds(1));Check(false); } catch(OperationCanceledException) {}
+Check(testMod.LastWorldSave==null);
 Bridge.SetSession(null);
 await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(2));
 try { retained.Write("limit", 42); throw new Exception("Stale settings accepted"); }

@@ -27,7 +27,7 @@ internal static class Play
                 !Path.GetFileName(game).Equals("SpaceEngineers2.exe",StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Select SpaceEngineers2.exe in Game2.");
             if ((home+game).Contains(";")) throw new IOException("Choose paths without semicolons.");
-            foreach (string dll in new[]{"SE2ML.Native.dll","SE2ML.Loader.dll","SE2ML.dll"})
+            foreach (string dll in new[]{"SE2ML.Native.dll","SE2ML.Loader.dll","SE2ML.ScriptRuntime.dll","SE2ML.dll"})
                 if (!File.Exists(Path.Combine(home,dll))) throw new IOException("Extract the complete Player ZIP. Missing "+dll);
             var mods=Directory.CreateDirectory(Path.Combine(home,"Mods"));
             if(File.Exists(Path.Combine(mods.FullName,"sources.json")))
