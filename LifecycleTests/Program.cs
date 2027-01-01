@@ -237,6 +237,27 @@ using SE2ML;
         Check(DockQueue.Current(5)==null);
     }
     Console.WriteLine("Freight recovery, dock arbitration, lease cleanup and drill signature passed.");
+    BlockScript.Compile("ScanOre(1,12);Excavate(1,2,\"*\",12,5,12);");
+    BlockScript.Compile("PostJob(1,\"km\",3,3,0,\"Iron\",2,90);Dispatch(1,2,2,0,5);Unload(1,2,2,0,3,0);");
+    BlockScript.Compile("DispatchResume();FreightResume();Echo(JobStatus(1,\"km\"));");
+    var job11=new FleetJob("km",station10,station10,0,pending10.Stops[0].Item,5,90);
+    Check(job11.Status=="Open");
+    var mission11=pending10 with {CheckTransfer=false,Pilot=ship10,CruiseSpeed=5,Priority=90};
+    var saved11=System.Text.Json.JsonSerializer.Serialize(job11 with {Terminal=ship10,Mission=mission11});
+    var restored11=System.Text.Json.JsonSerializer.Deserialize<FleetJob>(saved11)!;
+    Check(restored11.Status=="Assigned" && restored11.Terminal==ship10 &&
+        restored11.Mission!.Validate() is {Priority:90,CruiseSpeed:5} && restored11.Mission.Pilot==ship10);
+    Check((job11 with {Mission=pending10}).Status=="Review");
+    Check((job11 with {Mission=mission11 with {Next=1}}).Status=="Delivered");
+    var low11=job11 with {Name="local",Priority=5};
+    var tie11=job11 with {Name="same-priority"};
+    var backlog11=new[]{restored11,low11,job11,tie11};
+    Check(FleetJob.Select(backlog11,"Courier",_=>5,_=>true)==job11);
+    Check(FleetJob.Select(backlog11,"Courier",_=>5,j=>j.Priority<90)==low11);
+    Check(FleetJob.Select(backlog11,"Depot",_=>5,_=>true)==null);
+    Check(FleetJob.Select(backlog11,"Courier",_=>4,_=>true)==null);
+    Check(FleetJob.Select([restored11],"Courier",_=>5,_=>true)==null);
+    Console.WriteLine("Shared freight persistence, dispatch priority, status transitions and mining command signatures passed.");
     Console.WriteLine("Block script languages, diagnostics, bounds and cancellation passed.");
     CellBounds body=new(new(-5,-5,-5),new(4,4,4));
     Check(ModContext.Touches(body,new(new(5,0,0),new(6,7,8))));

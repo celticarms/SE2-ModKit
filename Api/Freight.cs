@@ -5,9 +5,12 @@ public sealed record FreightStop(FreightAddress Port,FreightAddress Peer,Freight
     FreightAddress To,int DestinationIndex,Guid Item,decimal Amount);
 public sealed record FreightPlan(FreightStop[] Stops,int Next=0,bool CheckTransfer=false)
 {
+    public FreightAddress? Pilot {get;init;}
+    public double CruiseSpeed {get;init;}=2;
+    public int Priority {get;init;}=50;
     internal FreightPlan Validate()
     {
-        if(Stops==null || Stops.Length>32 || Next<0 || Next>Stops.Length || CheckTransfer && Next==Stops.Length)
+        if(!(CruiseSpeed is >0 and <=5) || Priority is <0 or >100 || Stops==null || Stops.Length>32 || Next<0 || Next>Stops.Length || CheckTransfer && Next==Stops.Length)
             throw new ArgumentException("Invalid freight progress or more than 32 stops.");
         foreach(var stop in Stops)
         {
@@ -61,13 +64,23 @@ internal sealed partial class ScriptWorld
         return result;
     }
 
-    private async Task FreightRun(long cockpit,double speed,CancellationToken ct)
+    private Task FreightResume(CancellationToken ct)
+    {
+        var plan=LiveStation.Freight;
+        priority=plan.Priority;
+        return FreightRun(Locate(plan.Pilot??throw new InvalidOperationException("No saved pilot.")),plan.CruiseSpeed,ct);
+    }
+
+    private async Task FreightRun(long cockpit,double speed,CancellationToken ct,FreightPlan? assignment=null,Action<FreightPlan>? persist=null)
     {
         Target(cockpit);
         if(!(speed is >0 and <=5) || api.GetShipController(cockpit)==null)throw new ArgumentException("Use a cockpit and speed up to 5 m/s.");
-        var plan=LiveStation.Freight;
+        var plan=(assignment??LiveStation.Freight).Validate();
+        persist??=LiveStation.SaveFreight;
         if(plan.CheckTransfer)throw new InvalidOperationException("Inspect both inventories before FreightResolve.");
         if(plan.Next>=plan.Stops.Length)throw new InvalidOperationException("No remaining freight stops.");
+        plan=plan with {Pilot=Address(cockpit),CruiseSpeed=speed,Priority=priority};
+        persist(plan);
         while(plan.Next<plan.Stops.Length)
         {
             ct.ThrowIfCancellationRequested();
@@ -101,17 +114,17 @@ internal sealed partial class ScriptWorld
                         if(guide.Range<=20)break;
                         var entry=Guidance.Add(Location(peer),FlightMath.Scale(Guidance.WorldAxis(remote,geometry.Forward),8));
                         var delta=DistanceVector.Sub(entry,Location(port));
-                        var step=FlightMath.Scale(delta,Math.Min(1,speed*45/DistanceVector.Length(delta)));
-                        await Flight(cockpit,Guidance.Add(Location(cockpit),step),speed,ct);
+                        var step=FlightMath.Scale(delta,Math.Min(1,speed*120/DistanceVector.Length(delta)));
+                        await Flight(cockpit,Guidance.Add(Location(cockpit),step),speed,ct,cruise:true);
                     }
                     if(api.DockGuidance(port,peer) is not {Range:<=20})throw new InvalidOperationException("Transit limit. Resume to continue.");
                     await api.ReserveDockAsync(port,peer,priority,150,ct);
                     claimed=true;
                 }
                 await Deliver(cockpit,port,peer,new(source,stop.SourceIndex),new(dest,stop.DestinationIndex),
-                    stop.Item,stop.Amount,ct,true,()=>LiveStation.SaveFreight(plan with {CheckTransfer=true}));
+                    stop.Item,stop.Amount,ct,true,()=>persist(plan with {CheckTransfer=true}));
                 plan=plan with {Next=plan.Next+1};
-                LiveStation.SaveFreight(plan);
+                persist(plan);
             }
             finally{if(claimed)api.ReleaseDock(port,peer);}
         }

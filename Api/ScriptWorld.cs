@@ -73,6 +73,8 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             var ids=Match(S(0));int i=(int)Integer(1);
             return i<ids.Length?(double)ids[i]:throw new InvalidOperationException("No matching block at this index.");
         }
+        if(name=="FreightResume")return Defer(FreightResume);
+        if(name=="DispatchResume")return Defer(ct=>Dispatch(0,0,default,0,true,ct));
         if(name=="RouteResume")return Defer(ct=>ResumeRoute(host.BlockId,ct));
         long id=Id(0);
         if(name=="DockOwner")return (double)(api.GetDockReservation(id)?.Port??0);
@@ -131,6 +133,12 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             case "FuelPercent":case "FuelLiters":
                 var fuel=api.ReadTankLevel(id)??throw new InvalidOperationException("Choose a gas tank with a known capacity.");
                 return name=="FuelPercent"?fuel.Percent:fuel.Liters;
+            case "ScanOre":return Defer(ct=>Survey(id,N(1),ct));
+            case "OreCount":return (double)LiveStation.Survey.Length;
+            case "OreName":case "OreRange":
+                var sample=LiveStation.Survey.ElementAtOrDefault(Index(1))??throw new InvalidOperationException("Run ScanOre first and choose a valid result.");
+                return name=="OreName"?sample.Name:sample.Distance;
+            case "Excavate":return Defer(ct=>Excavate(id,Id(1),S(2),N(3),(decimal)N(4),(int)Integer(5,1,120),ct));
             case "Mine":return Defer(ct=>api.MineAsync(id,(decimal)N(1),(int)Integer(2,1,120),ct));
             case "Refuel":return Defer(ct=>Service(id,Id(1),N(3),(int)Integer(4,1,300),ct,Id(2)));
             case "Service":return Defer(ct=>Service(id,Id(1),N(2),(int)Integer(3,1,300),ct));
@@ -144,6 +152,14 @@ internal sealed partial class ScriptWorld(ModContext api,BlockProgram host,long 
             });
             case "Traffic":return api.FleetConflict(grid);
             case "LandNear":return Defer(ct=>SurfaceFlight(id,new(N(1),N(2),N(3)),3,.6,true,ct,near:true));
+            case "PostJob":return Defer(ct=>{
+                Target(id);PostJob(S(1),Id(2),Id(3),Index(4),Definition(S(5),false),(decimal)N(6),(int)Integer(7,0,100));
+                return Task.CompletedTask;
+            });
+            case "JobStatus":return api.FleetJobs.FirstOrDefault(x=>x.Name==S(1))?.Status??"Unknown";
+            case "JobResolve":return Defer(ct=>{ResolveJob(S(1),Integer(2,0,1)==1);return Task.CompletedTask;});
+            case "Dispatch":return Defer(ct=>Dispatch(id,Id(1),new(Id(2),Index(3)),N(4),false,ct));
+            case "Unload":return Defer(ct=>Unload(id,Id(1),new(Id(2),Index(3)),new(Id(4),Index(5)),ct));
             case "FreightNext":return (double)LiveStation.Freight.Next;
             case "FreightClear":return Defer(ct=>{
                 Target(id);

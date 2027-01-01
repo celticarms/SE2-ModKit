@@ -41,11 +41,11 @@ internal sealed partial class ScriptWorld
     private WorldPoint Location(long id)=>api.GetEntity(id)?.Position??throw new InvalidOperationException("Missing position.");
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long,byte> flying=new();
     private async Task Flight(long cockpit,WorldPoint goal,double speed,CancellationToken token,
-        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false,ConnectorPair? departing=null)
+        long port=0,long peer=0,WorldPoint turn=default,bool brake=false,FlightAttitude? align=null,long track=0,int seconds=0,bool combined=false,bool moving=false,bool surface=false,bool automatic=false,ConnectorPair? departing=null,bool cruise=false)
     {
         if(!surface && !flying.TryAdd(grid,0))throw new InvalidOperationException("Grid is already under script control.");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(120));
+        limit.CancelAfter(TimeSpan.FromSeconds(cruise?240:120));
         var ct=limit.Token;
         try
         {

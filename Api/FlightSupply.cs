@@ -38,7 +38,7 @@ public sealed partial class ModContext
 internal sealed partial class ScriptWorld
 {
     private async Task Deliver(long cockpit,long port,long peer,InventoryKey from,InventoryKey to,Guid item,
-        decimal amount,CancellationToken ct,bool route=false,Action? beforeSend=null)
+        decimal amount,CancellationToken ct,bool route=false,Action? beforeSend=null,bool dockedOnly=false)
     {
         if(amount is <=0 or >1000000)throw new ArgumentException("Invalid shipment quantity.");
         void Access()
@@ -57,7 +57,7 @@ internal sealed partial class ScriptWorld
         if(CountItem(from)<amount)throw new InvalidOperationException("Insufficient cargo.");
         _=CountItem(to);
         if(route)await LeaveStop(cockpit,port,peer,ct);
-        if(api.GetConnectorPair(port)==null)
+        if(!dockedOnly && api.GetConnectorPair(port)==null)
             await Flight(cockpit,default,.35,ct,port,peer,moving:true,automatic:true);
         Access();
         if(api.GetConnectorPair(port) is not {} pair || pair.RemoteBlock!=peer)

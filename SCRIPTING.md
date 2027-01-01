@@ -1,4 +1,4 @@
-# SE2ML 0.35.10 scripting guide
+# SE2ML 0.35.11 scripting guide
 
 ## Factory services in 0.34.1
 
@@ -2061,7 +2061,7 @@ Call station.Schedule(TimeSpan.FromSeconds(5), "check") for a session-only loop.
 
 ### Event and ship scripts
 
-Use ScriptDesk 1.10.0 with 0.35.10 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
+Use ScriptDesk 1.11.0 with 0.35.11 or newer. See [Watch a timer](Players/README.md#watch-a-timer) for the editor. SDK mods can subscribe directly on an installed ScriptStation.
 
 ```csharp
 station.Install("Echo(Trigger + \" on \" + Name(SourceId));");
@@ -2098,7 +2098,7 @@ Use RunAsync for writes. Native commands can complete after a timeout or cancell
 
 ## Flight and messages
 
-ScriptDesk 1.10.0 and API 0.35.10 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
+ScriptDesk 1.11.0 and API 0.35.11 support the following calls in all four restricted profiles. [Link two terminals](Players/README.md#link-two-terminals) walks through the editor.
 
 ```csharp
 station.Install("Storage = Trigger + \" \" + Argument;");
@@ -2188,6 +2188,50 @@ Check Docked and Peer on a **separate run** for post-flight status. Reads in the
 
 ### Routes and attitude control
 
+### Fleet dispatch and mining
+
+Use ScriptDesk 1.11.0 in a saved single-player world. Replace the example IDs with live block IDs. Each ship and depot needs a unique grid name. Commands execute in order after script evaluation, so read the results on a later run.
+
+#### Dispatch from a shared board
+
+On a dispatcher panel, use a local block (301) and a receiving connector (201) on an owned remote grid. This order sends four plates to inventory zero of the connector itself. Use a unique item name or definition GUID.
+
+```csharp
+PostJob(301,"run-01",201,201,0,"SteelPlate",4,90);
+```
+
+On the loaded courier, use cockpit 101 and connector 102. In this example the cargo is in the connector. To use a hold, replace the third argument with the connected hold ID.
+
+```csharp
+Dispatch(101,102,102,0,5);
+```
+
+Dispatch claims one open order per ship, highest priority first (0–100), oldest first on ties. It skips insufficient stock, unavailable receivers and docks reserved by another port. Start undocked. Cruise speed is above zero through 5 m/s. Each leg requires loaded grids within 5 km. A single run allows 64 cruise steps up to 120 seconds of nominal travel each. Allow extra time for braking and docking. Use clear approaches and compatible connector orientations. The board holds up to 128 orders and prunes completed jobs when full.
+
+By default the courier only sends the ordered quantity. To automatically empty the source on arrival, append this second command to the dispatch script **only if all eligible jobs use receiver 201**. Otherwise run it from a dock event after checking the destination.
+
+```csharp
+Unload(101,102,102,0,201,0);
+```
+
+Unload needs an existing connection. It groups at most 64 item types, checks the conveyor route and verifies both inventories for each transfer. A later failure can leave earlier items delivered. Inspect both sides before retrying.
+
+#### Recover a flight
+
+Read `JobStatus(301,"run-01")` from a local block on any panel of the same mod and world. After a restart use `DispatchResume();` on the assigned panel for an Assigned job, or `FreightResume();` for a private route. These calls locate blocks by grid name, cell and definition. Keep the panel, cockpit and cargo blocks in place. Flight never starts just because a save was loaded.
+
+A Review state prevents automatic replay when a transfer was submitted without a confirmed outcome. Inspect both sides. On the assigned panel `JobResolve(101,"run-01",1);` confirms delivery in Review. Use 0 to release an Assigned or Review order back to Open only when the full quantity still needs shipping. Delivered orders cannot resume. Unknown means the name is absent. Mod settings are separate from game snapshots. After restoring an older save, reconcile the inventories with the board before issuing another order.
+
+#### Scan and excavate
+
+Run `ScanOre(104,12);` on drill 104. On a subsequent run use `OreCount(104)`, then `OreName(104,0)` and `OreRange(104,0)` for the nearest result if the count is positive. Results are local to the live station. The range is in metres. A sample describes a material's potential yield.
+
+```csharp
+Excavate(101,104,"Iron",12,5,12);
+```
+
+This example rescans within 12 m, approaches a surface sample and runs the drill until it gains at least 5 kg or reaches the 12 second mining limit. Use a yield name, material subtype, item GUID or "*" for nearest. The mass limit counts all drill inventory gain, so check the actual contents afterwards. Use a 2–24 m radius and 1–120 seconds. Start level and stationary in atmosphere with dampeners, an empty cockpit, spare capacity and a powered downward drill projecting at least 1 m below the hull. Keep the horizontal offset within 12 m. Clear the entire hull path yourself. Terrain rays check the drill path only. The ship stays at the excavation site after one pass. Before repeating, rise into clear air. Sideways travel requires at least 1 m beyond the drill tip along the sampled path.
+
 ### Persistent freight
 
 Give each grid a unique name. All referenced grids must be loaded when defining and running the route. Save the plan on the same Control Panel you intend to run. In this example 101 is the cockpit, 102 is the forward connector and 201 is a receiving connector. Replace all example IDs and item names.
@@ -2275,7 +2319,7 @@ FlyTo(c,WorldX(c)+3,WorldY(c)+1,WorldZ(c)-1,0.8,0.2,0.12,-1,0.08,1,0);
 
 Use this example only in open space. In atmosphere, use a separate script such as `Land(c,WorldX(c),WorldY(c),WorldZ(c));` to descend directly below the current cockpit.
 
-Use ScriptDesk 1.10.0 with SE2API 0.35.10 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
+Use ScriptDesk 1.11.0 with SE2API 0.35.11 in an owned, uniquely named single-player grid. The commands use a cockpit ID c. [Save and fly a route](Players/README.md#save-and-fly-a-route) gives a round trip in C# mode.
 
 | Call | Behaviour |
 |---|---|
